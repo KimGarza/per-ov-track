@@ -1,4 +1,8 @@
-import { SubscriptionProvider, useSubscription } from '@/src/providers/SubscriptionProvider';
+import { SyncProvider } from '@/src/providers/SyncProvider';
+import {
+  SubscriptionProvider,
+  useSubscription,
+} from '@/src/providers/SubscriptionProvider';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -11,8 +15,6 @@ import { AppThemeProvider, useAppTheme } from '@/components/ThemeProvider';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
-
-
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -48,29 +50,71 @@ export default function RootLayout() {
     return null;
   }
 
-  return <GestureHandlerRootView style={{ flex: 1 }}><AppThemeProvider><AuthProvider><AccountApp /></AuthProvider></AppThemeProvider></GestureHandlerRootView>;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppThemeProvider>
+        <AuthProvider>
+          <AccountApp />
+        </AuthProvider>
+      </AppThemeProvider>
+    </GestureHandlerRootView>
+  );
 }
 
 function AccountApp() {
   const { profile } = useAuth();
-  return <SubscriptionProvider key={profile?.sub ?? 'signed-out'}><AccountPreferencesSync /><CycleDataProvider><RootLayoutNav /></CycleDataProvider></SubscriptionProvider>;
+  return (
+    <SubscriptionProvider key={profile?.sub ?? 'signed-out'}>
+      <SyncProvider>
+        <AccountPreferencesSync />
+        <CycleDataProvider>
+          <RootLayoutNav />
+        </CycleDataProvider>
+      </SyncProvider>
+    </SubscriptionProvider>
+  );
 }
 
 function RootLayoutNav() {
   const { theme } = useAppTheme();
   const { ready, session } = useAuth();
   const { canEnter } = useSubscription();
-  if (!ready) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>;
-
+  if (!ready)
+    return (
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        <ActivityIndicator />
+      </View>
+    );
 
   return (
-    <ThemeProvider value={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: theme.colors.background, card: theme.colors.surface, text: theme.colors.text, primary: theme.colors.rose, border: theme.colors.border } }}>
+    <ThemeProvider
+      value={{
+        ...DefaultTheme,
+        colors: {
+          ...DefaultTheme.colors,
+          background: theme.colors.background,
+          card: theme.colors.surface,
+          text: theme.colors.text,
+          primary: theme.colors.rose,
+          border: theme.colors.border,
+        },
+      }}
+    >
       <StatusBar style={theme.statusBar} />
       <Stack>
+        <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
+        <Stack.Screen name="terms" options={{ title: 'Terms of Use' }} />
+        <Stack.Screen
+          name="delete-account"
+          options={{ title: 'Account deletion' }}
+        />
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Protected guard={!!session && canEnter}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="cloud-check" options={{ title: 'Cloud connection test' }} />
+          <Stack.Screen
+            name="cloud-check"
+            options={{ title: 'Cloud connection test' }}
+          />
         </Stack.Protected>
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="subscribe" options={{ headerShown: false }} />
@@ -81,12 +125,20 @@ function RootLayoutNav() {
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ headerShown: false }} />
           <Stack.Screen name="verify-email" options={{ headerShown: false }} />
-          <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
-          <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="forgot-password"
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="reset-password"
+            options={{ headerShown: false }}
+          />
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session && canEnter}><Stack.Screen name="modal" options={{ presentation: 'modal' }} /></Stack.Protected>
+        <Stack.Protected guard={!!session && canEnter}>
+          <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        </Stack.Protected>
       </Stack>
     </ThemeProvider>
   );

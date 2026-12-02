@@ -40,7 +40,8 @@
         }
       ],
       "expo-secure-store",
-      "./plugins/withRevenueCat"
+      "./plugins/withRevenueCat",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

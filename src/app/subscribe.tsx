@@ -13,23 +13,91 @@ export default function SubscribeScreen() {
   const { signOut } = useAuth();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.accessKind === 'free';
-  return <SafeAreaView style={g.screen}><ScrollView contentContainerStyle={[g.content, { maxWidth: 520 }]}>
-    <View style={[g.card, g.stack]}>
-      <Text accessibilityRole="header" style={g.heading}>Choose your plan</Text>
-      {status === 'loading' ? <ActivityIndicator accessibilityLabel="Checking access" /> : <>
-        <Text style={g.body}>{status === 'error' ? 'We couldn’t check your access. Try again to continue.' : free ? 'You have 3 days of free access. After that, you’ll need an active subscription to keep using Crimson Rhythm.' : access?.subscriptionActive ? 'Your subscription includes full access to Crimson Rhythm.' : 'An active subscription is needed to continue using Crimson Rhythm.'}</Text>
-        {free && access?.freeAccessEndsAt && <Text style={g.caption}>Free access ends {new Date(access.freeAccessEndsAt).toLocaleString()}.</Text>}
-        <BillingContent paywall />
-        {free && <ActionButton disabled={busy} onPress={() => { setBusy(true);setError('');void chooseLater().then(()=>router.replace('/(tabs)')).catch(()=>setError('Could not confirm access. Please try again.')).finally(()=>setBusy(false)); }}>Choose later</ActionButton>}
-        {canEnter && <ActionButton onPress={() => router.replace('/(tabs)')}>Back to app</ActionButton>}
-        {status === 'error' && <ActionButton onPress={() => { void refresh(); }}>Try again</ActionButton>}
-        {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
-      </>}
-      <ActionButton variant="quiet" onPress={() => { void signOut(); }}>Sign out</ActionButton>
-    </View>
-  </ScrollView></SafeAreaView>;
+  return (
+    <SafeAreaView style={g.screen}>
+      <ScrollView contentContainerStyle={[g.content, { maxWidth: 520 }]}>
+        <View style={[g.card, g.stack]}>
+          <Text accessibilityRole="header" style={g.heading}>
+            Choose your plan
+          </Text>
+          {status === 'loading' ? (
+            <ActivityIndicator accessibilityLabel="Checking access" />
+          ) : (
+            <>
+              <Text style={g.body}>
+                {status === 'error'
+                  ? 'We couldn’t check your access. Try again to continue.'
+                  : free
+                    ? 'You have 3 days of free access. After that, you’ll need an active subscription to keep using Crimson Rhythm.'
+                    : access?.subscriptionActive
+                      ? 'Your subscription includes full access to Crimson Rhythm.'
+                      : 'An active subscription is needed to continue using Crimson Rhythm.'}
+              </Text>
+              {free && access?.freeAccessEndsAt && (
+                <Text style={g.caption}>
+                  Free access ends{' '}
+                  {new Date(access.freeAccessEndsAt).toLocaleString()}.
+                </Text>
+              )}
+              <BillingContent paywall />
+              {free && (
+                <ActionButton
+                  disabled={busy}
+                  onPress={() => {
+                    setBusy(true);
+                    setError('');
+                    void chooseLater()
+                      .then(() => router.replace('/(tabs)'))
+                      .catch(() =>
+                        setError('Could not confirm access. Please try again.'),
+                      )
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Choose later
+                </ActionButton>
+              )}
+              {canEnter && (
+                <ActionButton onPress={() => router.replace('/(tabs)')}>
+                  Back to app
+                </ActionButton>
+              )}
+              {status === 'error' && (
+                <ActionButton
+                  onPress={() => {
+                    void refresh();
+                  }}
+                >
+                  Try again
+                </ActionButton>
+              )}
+              {!!error && (
+                <Text accessibilityRole="alert" style={g.errorText}>
+                  {error}
+                </Text>
+              )}
+            </>
+          )}
+          <ActionButton onPress={() => router.push('/account')}>
+            My Account &amp; Privacy
+          </ActionButton>
+          <ActionButton onPress={() => router.push('/support')}>
+            Help &amp; Support
+          </ActionButton>
+          <ActionButton
+            variant="quiet"
+            onPress={() => {
+              void signOut();
+            }}
+          >
+            Sign out
+          </ActionButton>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
 }

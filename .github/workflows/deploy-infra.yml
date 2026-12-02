@@ -517,9 +517,10 @@ jobs:
           if ! aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text > "$RUNNER_TEMP/endpoint-status" 2> "$RUNNER_TEMP/endpoint-error"; then
             if ! grep -q 'does not exist' "$RUNNER_TEMP/endpoint-error"; then cat "$RUNNER_TEMP/endpoint-error"; exit 1; fi
             aws cloudformation deploy --template-file infra/templates/secrets-endpoint.yml --stack-name "$STACK" --parameter-overrides "env=$TARGET_ENV" --region us-east-1 --no-fail-on-empty-changeset
-          elif [[ "$(cat "$RUNNER_TEMP/endpoint-status")" != "CREATE_COMPLETE" && "$(cat "$RUNNER_TEMP/endpoint-status")" != "UPDATE_COMPLETE" ]]; then
+          elif [[ "$(cat "$RUNNER_TEMP/endpoint-status")" != "CREATE_COMPLETE" && "$(cat "$RUNNER_TEMP/endpoint-status")" != "UPDATE_COMPLETE" && "$(cat "$RUNNER_TEMP/endpoint-status")" != "UPDATE_ROLLBACK_COMPLETE" ]]; then
             echo "::error::$STACK is not ready"; exit 1
           fi
+          aws cloudformation deploy --template-file infra/templates/secrets-endpoint.yml --stack-name "$STACK" --parameter-overrides "env=$TARGET_ENV" --region us-east-1 --no-fail-on-empty-changeset
 
       - name: Package and upload Lambda API when changed or missing
         id: api_artifact

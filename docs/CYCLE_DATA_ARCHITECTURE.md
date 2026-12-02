@@ -1,3 +1,7 @@
+# Current implementation
+
+See [UNIFIED_SYNC_RELEASE.md](UNIFIED_SYNC_RELEASE.md) for the unified protocol, migration, offline authorization, and remaining release checks. The notes below are historical and may describe superseded limitations.
+
 # Cycle data, synchronization and migrations
 
 ## Identity and privacy

@@ -1,0 +1,492 @@
+import { createHash } from 'node:crypto';
+import { parseResetRange } from './reset-range.mjs';
+const json = (statusCode, body) => ({
+  statusCode,
+  headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+  body: JSON.stringify(body),
+});
+const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const date = (v) =>
+  typeof v === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(v)) &&
+  new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) === v;
+const canonical = (v) =>
+  v === null || typeof v !== 'object'
+    ? v
+    : Array.isArray(v)
+      ? v.map(canonical)
+      : Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, canonical(v[k])]),
+        );
+const equal = (a, b) =>
+  JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+export function validateDocument(key, v) {
+  if (v === null) return key.startsWith('day:');
+  if (!object(v) || JSON.stringify(v).length > 60000) return false;
+  if (key.startsWith('day:')) {
+    const d = key.slice(4);
+    const latest = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    return (
+      date(d) &&
+      d <= latest &&
+      Object.keys(v).every((k) =>
+        [
+          'date',
+          'kind',
+          'confirmed',
+          'flow',
+          'mucus',
+          'mood',
+          'symptoms',
+          'notes',
+          'diary',
+          'diaryStyle',
+          'reflection',
+          'deleted',
+        ].includes(k),
+      ) &&
+      (v.date == null || v.date === d) &&
+      [undefined, null, 'menstrual', 'ovulation'].includes(v.kind) &&
+      [undefined, null, 'spotting', 'light', 'normal', 'heavy'].includes(
+        v.flow,
+      ) &&
+      [
+        undefined,
+        null,
+        'dry',
+        'sticky',
+        'creamy',
+        'watery',
+        'stretchy',
+      ].includes(v.mucus) &&
+      ['mood', 'symptoms', 'notes', 'diary'].every(
+        (k) =>
+          v[k] == null ||
+          (typeof v[k] === 'string' &&
+            v[k].length <= (k === 'diary' ? 20000 : k === 'mood' ? 200 : 5000)),
+      )
+    );
+  }
+  if (key === 'theme')
+    return (
+      Object.keys(v).length === 1 &&
+      ['grace', 'petal', 'burgundy', 'sanctuary'].includes(v.name)
+    );
+  if (key === 'avatar')
+    return (
+      Object.keys(v).length === 1 &&
+      ['flower', 'dove', 'heart', 'cross', 'sun', 'leaf'].includes(v.id)
+    );
+  if (key === 'settings')
+    return (
+      Object.keys(v).every((k) =>
+        [
+          'completed',
+          'lastPeriodStart',
+          'lastOvulation',
+          'pregnancyIntent',
+          'cycleLength',
+          'periodLength',
+          'ovulationDay',
+          'predictionStart',
+          'useCustomLengths',
+          'predictionsEnabled',
+        ].includes(k),
+      ) &&
+      Number.isInteger(v.cycleLength) &&
+      v.cycleLength >= 21 &&
+      v.cycleLength <= 45 &&
+      Number.isInteger(v.periodLength) &&
+      v.periodLength >= 1 &&
+      v.periodLength <= 10 &&
+      ['lastPeriodStart', 'lastOvulation', 'predictionStart'].every(
+        (k) => v[k] == null || date(v[k]),
+      ) &&
+      [
+        undefined,
+        null,
+        'trying',
+        'struggling',
+        'no',
+        'pregnant',
+        'unsure',
+      ].includes(v.pregnancyIntent) &&
+      ['completed', 'useCustomLengths', 'predictionsEnabled'].every(
+        (k) => v[k] == null || typeof v[k] === 'boolean',
+      ) &&
+      (v.ovulationDay == null ||
+        (Number.isInteger(v.ovulationDay) &&
+          v.ovulationDay >= 1 &&
+          v.ovulationDay <= v.cycleLength))
+    );
+  return false;
+}
+// Coupled settings and delete-vs-edit are indivisible; other independent fields merge.
+export function reconcile(base, local, remote, key) {
+  if (equal(local, remote)) return { value: remote };
+  if (equal(base, remote)) return { value: local };
+  if (equal(base, local)) return { value: remote };
+  if (!base || !local || !remote || key === 'settings')
+    return { conflict: true };
+  if (key.startsWith('day:')) {
+    const group = (v) => ({
+      kind: v.kind ?? null,
+      flow: v.flow ?? null,
+      mucus: v.mucus ?? null,
+      confirmed: v.confirmed ?? true,
+    });
+    if (
+      !equal(group(base), group(local)) &&
+      !equal(group(base), group(remote)) &&
+      !equal(group(local), group(remote))
+    )
+      return { conflict: true };
+  }
+  const value = { ...remote };
+  for (const field of new Set([...Object.keys(base), ...Object.keys(local)])) {
+    if (equal(base[field], local[field])) continue;
+    if (
+      !equal(base[field], remote[field]) &&
+      !equal(local[field], remote[field])
+    )
+      return { conflict: true };
+    if (field in local) value[field] = local[field];
+    else delete value[field];
+  }
+  return { value };
+}
+async function append(c, uid, key, value, generation) {
+  const s = await c.query(
+    'UPDATE sync_accounts SET revision=revision+1 WHERE user_id=$1 RETURNING revision',
+    [uid],
+  );
+  const revision = Number(s.rows[0].revision);
+  await c.query(
+    'INSERT INTO sync_documents(user_id,key,value,revision) VALUES($1,$2,$3::jsonb,$4) ON CONFLICT(user_id,key) DO UPDATE SET value=EXCLUDED.value,revision=EXCLUDED.revision',
+    [uid, key, JSON.stringify(value), revision],
+  );
+  await c.query(
+    'INSERT INTO sync_changes(user_id,revision,key,value,generation) VALUES($1,$2,$3,$4::jsonb,$5)',
+    [uid, revision, key, JSON.stringify(value), generation],
+  );
+  return { key, value, revision };
+}
+async function initialize(c, uid) {
+  const inserted = await c.query(
+    'INSERT INTO sync_accounts(user_id) VALUES($1) ON CONFLICT DO NOTHING RETURNING user_id',
+    [uid],
+  );
+  await c.query(
+    'SELECT user_id FROM sync_accounts WHERE user_id=$1 FOR UPDATE',
+    [uid],
+  );
+  if (!inserted.rows.length) return;
+  const days = await c.query(
+    'SELECT to_char(entry_date,\'YYYY-MM-DD\') AS date,kind,confirmed,flow,cervical_mucus AS mucus,mood,symptoms,notes,diary,diary_style AS "diaryStyle",reflection,deleted_at FROM cycle_day_entries WHERE user_id=$1',
+    [uid],
+  );
+  for (const d of days.rows) {
+    const deleted = d.deleted_at;
+    delete d.deleted_at;
+    await append(c, uid, 'day:' + d.date, deleted ? null : d, 0);
+  }
+  const p = await c.query('SELECT * FROM cycle_profiles WHERE user_id=$1', [
+    uid,
+  ]);
+  if (p.rows[0]) {
+    const v = p.rows[0];
+    const d = (x) => (x ? new Date(x).toISOString().slice(0, 10) : undefined);
+    await append(
+      c,
+      uid,
+      'settings',
+      {
+        completed: !!v.onboarding_completed_at,
+        lastPeriodStart: d(v.last_period_start),
+        lastOvulation: d(v.last_ovulation_date),
+        pregnancyIntent: v.pregnancy_intent,
+        cycleLength: v.cycle_length_days,
+        periodLength: v.period_length_days,
+        ovulationDay: v.ovulation_day,
+        predictionStart: d(v.prediction_start),
+        useCustomLengths: v.use_custom_lengths,
+        predictionsEnabled: v.predictions_enabled,
+      },
+      0,
+    );
+  }
+  const pref = (
+    await c.query('SELECT theme FROM user_preferences WHERE user_id=$1', [uid])
+  ).rows[0];
+  if (pref) await append(c, uid, 'theme', { name: pref.theme }, 0);
+  const account = (await c.query('SELECT avatar FROM users WHERE id=$1', [uid]))
+    .rows[0];
+  if (account?.avatar)
+    await append(c, uid, 'avatar', { id: account.avatar }, 0);
+}
+export async function handleUnifiedSync(db, sub, method, input) {
+  const c = await db.connect();
+  try {
+    await c.query('BEGIN');
+    const u = await c.query('SELECT id FROM users WHERE cognito_sub=$1', [sub]);
+    if (!u.rows.length) {
+      await c.query('ROLLBACK');
+      return json(404, { error: 'Account unavailable' });
+    }
+    const uid = u.rows[0].id;
+    await initialize(c, uid);
+    const state = (
+      await c.query('SELECT * FROM sync_accounts WHERE user_id=$1', [uid])
+    ).rows[0];
+    const generation = Number(state.generation);
+    if (method === 'GET') {
+      if (input.snapshot === '1') {
+        const after = typeof input.after === 'string' ? input.after : '';
+        const boundary = Number(input.boundary ?? state.revision);
+        if (
+          !Number.isSafeInteger(boundary) ||
+          boundary < 0 ||
+          boundary > Number(state.revision)
+        ) {
+          await c.query('ROLLBACK');
+          return json(400, { error: 'Invalid snapshot boundary' });
+        }
+        const rows = (
+          await c.query(
+            'SELECT key,value,revision FROM sync_documents WHERE user_id=$1 AND key>$2 ORDER BY key LIMIT 201',
+            [uid, after],
+          )
+        ).rows;
+        const documents = rows
+          .slice(0, 200)
+          .map((x) => ({ ...x, revision: Number(x.revision) }));
+        await c.query('COMMIT');
+        return json(200, {
+          documents,
+          boundary,
+          after: documents.at(-1)?.key ?? after,
+          more: rows.length > 200,
+        });
+      }
+      if (Number(input.cursor ?? 0) < Number(state.floor_revision)) {
+        await c.query('ROLLBACK');
+        return json(410, { error: 'SNAPSHOT_REQUIRED' });
+      }
+
+      const cursor = Number(input.cursor ?? 0),
+        boundary = Number(input.boundary ?? state.revision);
+      if (
+        !Number.isSafeInteger(cursor) ||
+        cursor < 0 ||
+        !Number.isSafeInteger(boundary) ||
+        boundary < cursor ||
+        boundary > Number(state.revision)
+      ) {
+        await c.query('ROLLBACK');
+        return json(400, { error: 'Invalid cursor' });
+      }
+      const rows = (
+        await c.query(
+          'SELECT revision,key,value,generation FROM sync_changes WHERE user_id=$1 AND revision>$2 AND revision<=$3 ORDER BY revision LIMIT 201',
+          [uid, cursor, boundary],
+        )
+      ).rows;
+      const changes = rows.slice(0, 200).map((x) => ({
+        ...x,
+        revision: Number(x.revision),
+        generation: Number(x.generation),
+      }));
+      const resets = (
+        await c.query(
+          'SELECT generation,revision,from_date AS "from",through_date AS "through" FROM sync_resets WHERE user_id=$1 AND generation>$2 ORDER BY generation',
+          [uid, Number(input.generation ?? 0)],
+        )
+      ).rows;
+      await c.query('COMMIT');
+      return json(200, {
+        changes,
+        resets,
+        generation,
+        boundary,
+        cursor: rows.length > 200 ? changes.at(-1).revision : boundary,
+        more: rows.length > 200,
+      });
+    }
+    const id = input.id;
+    if (
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9-]{16,80}$/.test(id) ||
+      input.version !== 1
+    ) {
+      await c.query('ROLLBACK');
+      return json(400, { error: 'Invalid operation' });
+    }
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify(canonical(input)))
+      .digest('hex');
+    const receipt = (
+      await c.query(
+        'SELECT fingerprint,result FROM sync_receipts WHERE user_id=$1 AND operation_id=$2',
+        [uid, id],
+      )
+    ).rows[0];
+    if (receipt) {
+      await c.query('COMMIT');
+      return equal(receipt.fingerprint, fingerprint)
+        ? json(200, receipt.result)
+        : json(409, { error: 'OPERATION_ID_REUSED' });
+    }
+    let result;
+    if (input.action === 'reset') {
+      const range = parseResetRange(input.range);
+      if (!range) {
+        await c.query('ROLLBACK');
+        return json(400, { error: 'Invalid range' });
+      }
+      if (
+        input.generation !== generation ||
+        input.baseRevision !== Number(state.revision)
+      ) {
+        await c.query('ROLLBACK');
+        return json(409, { error: 'RESET_REVIEW_REQUIRED' });
+      }
+      const nextGeneration = generation + 1;
+      await c.query('UPDATE sync_accounts SET generation=$2 WHERE user_id=$1', [
+        uid,
+        nextGeneration,
+      ]);
+      await c.query(
+        'INSERT INTO sync_resets(user_id,generation,from_date,through_date,revision) VALUES($1,$2,$3,$4,$5)',
+        [
+          uid,
+          nextGeneration,
+          range.from,
+          range.through,
+          Number(state.revision) + 1,
+        ],
+      );
+      const docs = (
+        await c.query(
+          "SELECT key FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
+          [uid],
+        )
+      ).rows;
+      for (const { key } of docs)
+        if (
+          range.scope === 'all' ||
+          (key.startsWith('day:') &&
+            key.slice(4) >= range.from &&
+            key.slice(4) <= range.through)
+        ) {
+          await c.query(
+            'UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=$2',
+            [uid, key],
+          );
+          await c.query(
+            "UPDATE sync_receipts SET result=jsonb_set(result,'{value}','null'::jsonb) WHERE user_id=$1 AND result->>'key'=$2",
+            [uid, key],
+          );
+          await append(c, uid, key, null, nextGeneration);
+        }
+      // Retire legacy caches too. Old clients cannot write after unified initialization.
+      await c.query(
+        range.scope === 'all'
+          ? 'DELETE FROM cycle_day_entries WHERE user_id=$1'
+          : 'DELETE FROM cycle_day_entries WHERE user_id=$1 AND entry_date BETWEEN $2::date AND $3::date',
+        range.scope === 'all' ? [uid] : [uid, range.from, range.through],
+      );
+      if (range.scope === 'all')
+        await c.query('DELETE FROM cycle_profiles WHERE user_id=$1', [uid]);
+      result = { reset: true, generation: nextGeneration };
+    } else {
+      const { key, value, base, baseRevision } = input;
+      if (
+        typeof key !== 'string' ||
+        !validateDocument(key, value) ||
+        !Number.isSafeInteger(baseRevision) ||
+        baseRevision < 0 ||
+        !Number.isSafeInteger(input.generation) ||
+        input.generation > generation
+      ) {
+        await c.query('ROLLBACK');
+        return json(400, { error: 'Invalid document' });
+      }
+      if (
+        (key.startsWith('day:') || key === 'settings') &&
+        input.generation !== generation
+      ) {
+        await c.query('ROLLBACK');
+        return json(409, { error: 'RESET_GENERATION_CHANGED' });
+      }
+      const remote = (
+        await c.query(
+          'SELECT value,revision FROM sync_documents WHERE user_id=$1 AND key=$2',
+          [uid, key],
+        )
+      ).rows[0] ?? { value: null, revision: 0 };
+      if (baseRevision > 0) {
+        const original = (
+          await c.query(
+            'SELECT value FROM sync_changes WHERE user_id=$1 AND revision=$2 AND key=$3 UNION ALL SELECT value FROM sync_documents WHERE user_id=$1 AND revision=$2 AND key=$3',
+            [uid, baseRevision, key],
+          )
+        ).rows[0];
+        if (!original || !equal(original.value, base)) {
+          await c.query('ROLLBACK');
+          return json(409, {
+            error: 'ENTRY_CONFLICT',
+            remote: {
+              key,
+              value: remote.value,
+              revision: Number(remote.revision),
+            },
+          });
+        }
+      } else if (base != null) {
+        await c.query('ROLLBACK');
+        return json(400, { error: 'Invalid base' });
+      }
+      const merged =
+        Number(remote.revision) === baseRevision
+          ? { value }
+          : reconcile(base, value, remote.value, key);
+      if (merged.conflict || !validateDocument(key, merged.value)) {
+        await c.query('ROLLBACK');
+        return json(409, {
+          error: 'ENTRY_CONFLICT',
+          remote: {
+            key,
+            value: remote.value,
+            revision: Number(remote.revision),
+          },
+        });
+      }
+      if (merged.value === null) {
+        await c.query(
+          'UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=$2',
+          [uid, key],
+        );
+        await c.query(
+          "UPDATE sync_receipts SET result=jsonb_set(result,'{value}','null'::jsonb) WHERE user_id=$1 AND result->>'key'=$2",
+          [uid, key],
+        );
+      }
+      result = await append(c, uid, key, merged.value, generation);
+    }
+    await c.query(
+      'INSERT INTO sync_receipts(user_id,operation_id,fingerprint,result) VALUES($1,$2,$3,$4::jsonb)',
+      [uid, id, fingerprint, JSON.stringify(result)],
+    );
+    await c.query('COMMIT');
+    return json(200, result);
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    console.error('Unified sync unavailable', { code: e.code, name: e.name });
+    return json(503, { error: 'Synchronization unavailable' });
+  } finally {
+    c.release();
+  }
+}

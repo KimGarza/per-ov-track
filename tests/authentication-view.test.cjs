@@ -1,46 +1,110 @@
-const {test}=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const ts=require('typescript');
-const vm=require('node:vm');
-const React=require('react');
-const {renderToStaticMarkup}=require('react-dom/server');
-const native=require('react-native-web');
-function render(mode){
- let palette;
- const cache=new Map();
- const load=relative=>{
-  if(cache.has(relative))return cache.get(relative);
-  const exports={};cache.set(relative,exports);
-  const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:name=>{
-   if(name.endsWith('.png'))return {uri:'/assets/'+path.basename(name)};
-   if(name==='react'||name==='react/jsx-runtime')return require(name);
-   if(name==='react-native')return native;
-   if(name==='react-native-safe-area-context')return {SafeAreaView:native.View};
-   if(name==='expo-router')return {useLocalSearchParams:()=>({}),router:{},Redirect:()=>null};
-   if(name.includes('AuthProvider'))return {useAuth:()=>({session:null,signIn:()=>{throw Error('Must be explicitly clicked');}})};
-   if(name.endsWith('/ThemeProvider'))return {useAppTheme:()=>({theme:palette.themes.grace,styles:palette.createGlobalStyles(palette.themes.grace)})};
-   if(name==='./Themed')return {Text:native.Text};
-   if(name==='./AuthButton')return load('components/AuthButton.tsx');
-   if(name.includes('authValidation'))return load('utils/authValidation.ts');
-   if(name.includes('services/cognito'))return {};
-   throw Error(name);
-  }});return exports;
- };
- palette=load('constants/Theme.ts');
- const {AuthForm}=load('components/AuthForm.tsx');
- return renderToStaticMarkup(React.createElement(AuthForm,{mode}));
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const vm = require('node:vm');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const native = require('react-native-web');
+function render(mode) {
+  let palette;
+  const cache = new Map();
+  const load = (relative) => {
+    if (cache.has(relative)) return cache.get(relative);
+    const exports = {};
+    cache.set(relative, exports);
+    const source = fs.readFileSync(
+      path.join(__dirname, '..', relative),
+      'utf8',
+    );
+    vm.runInNewContext(
+      ts.transpileModule(source, {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      }).outputText,
+      {
+        exports,
+        require: (name) => {
+          if (name.endsWith('.png'))
+            return { uri: '/assets/' + path.basename(name) };
+          if (name === 'react' || name === 'react/jsx-runtime')
+            return require(name);
+          if (name === 'react-native') return native;
+          if (name === 'react-native-safe-area-context')
+            return { SafeAreaView: native.View };
+          if (name === 'expo-router')
+            return {
+              useLocalSearchParams: () => ({}),
+              router: {},
+              Redirect: () => null,
+            };
+          if (name.includes('AuthProvider'))
+            return {
+              useAuth: () => ({
+                session: null,
+                signIn: () => {
+                  throw Error('Must be explicitly clicked');
+                },
+              }),
+            };
+          if (name.endsWith('/ThemeProvider'))
+            return {
+              useAppTheme: () => ({
+                theme: palette.themes.grace,
+                styles: palette.createGlobalStyles(palette.themes.grace),
+              }),
+            };
+          if (name === './Themed') return { Text: native.Text };
+          if (name === './LegalContent')
+            return {
+              LegalLinks: () =>
+                React.createElement(
+                  native.Text,
+                  null,
+                  'Privacy policy · Terms of Use',
+                ),
+            };
+          if (name === './AuthButton') return load('components/AuthButton.tsx');
+          if (name.includes('authValidation'))
+            return load('utils/authValidation.ts');
+          if (name.includes('services/cognito')) return {};
+          throw Error(name);
+        },
+      },
+    );
+    return exports;
+  };
+  palette = load('constants/Theme.ts');
+  const { AuthForm } = load('components/AuthForm.tsx');
+  return renderToStaticMarkup(React.createElement(AuthForm, { mode }));
 }
-test('signup shows email/password confirmation and both social choices, without address or phone',()=>{
- const html=render('signup');
- assert.equal((html.match(/<input\b/g)||[]).length,3);
- for(const name of ['Email','Create password','Confirm password','Google','Apple','Create account'])assert.ok(html.includes(name));
- assert.doesNotMatch(html,/aria-label="(?:Address|Phone)|type="tel"/);
+test('signup shows email/password confirmation and both social choices, without address or phone', () => {
+  const html = render('signup');
+  assert.equal((html.match(/<input\b/g) || []).length, 3);
+  for (const name of [
+    'Email',
+    'Create password',
+    'Confirm password',
+    'Google',
+    'Apple',
+    'Create account',
+  ])
+    assert.ok(html.includes(name));
+  assert.doesNotMatch(html, /aria-label="(?:Address|Phone)|type="tel"/);
 });
-test('signin, verification and password recovery expose the appropriate dedicated controls',()=>{
- for(const [mode,count,action] of [['signin',2,'Forgot password?'],['verify',2,'Resend verification code'],['forgot',1,'Send reset code'],['reset',4,'Save new password']]){
-  const html=render(mode);assert.equal((html.match(/<input\b/g)||[]).length,count,mode);assert.ok(html.includes(action),mode);
- }
+test('signin, verification and password recovery expose the appropriate dedicated controls', () => {
+  for (const [mode, count, action] of [
+    ['signin', 2, 'Forgot password?'],
+    ['verify', 2, 'Resend verification code'],
+    ['forgot', 1, 'Send reset code'],
+    ['reset', 4, 'Save new password'],
+  ]) {
+    const html = render(mode);
+    assert.equal((html.match(/<input\b/g) || []).length, count, mode);
+    assert.ok(html.includes(action), mode);
+  }
 });
