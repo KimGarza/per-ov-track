@@ -5,9 +5,9 @@ import { useAppTheme } from '@/components/ThemeProvider';
 type Provider = 'google' | 'apple';
 function ProviderIcon({ provider }: { provider: Provider }) {
   if (provider === 'google') {
-    return <Image accessibilityLabel="Google" source={{ uri: 'https://developers.google.com/identity/images/g-logo.png' }} style={{ width: 20, height: 20 }} resizeMode="contain" />;
+    return <Image accessibilityLabel="Google" source={require('../assets/images/provider-google.png')} style={{ width: 20, height: 20 }} resizeMode="contain" />;
   }
-  return <Image accessibilityLabel="Apple" source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Apple_logo_black.svg/64px-Apple_logo_black.svg.png" }} style={{ width: 20, height: 24 }} resizeMode="contain" />;
+  return <Image accessibilityLabel="Apple" source={require('../assets/images/provider-apple.png')} style={{ width: 20, height: 24 }} resizeMode="contain" />;
 }
 export function AuthButton({ label, onPress, primary = false, provider, disabled = false }: {
   label: string; onPress: (event: GestureResponderEvent) => void; primary?: boolean; provider?: Provider; disabled?: boolean;

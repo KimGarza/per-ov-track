@@ -15,6 +15,7 @@ function render(mode){
   const exports={};cache.set(relative,exports);
   const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:name=>{
+   if(name.endsWith('.png'))return {uri:'/assets/'+path.basename(name)};
    if(name==='react'||name==='react/jsx-runtime')return require(name);
    if(name==='react-native')return native;
    if(name==='react-native-safe-area-context')return {SafeAreaView:native.View};

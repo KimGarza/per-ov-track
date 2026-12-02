@@ -35,9 +35,11 @@ test('wrong/expired confirmation codes have distinct recovery errors; challenge 
  const auth=load('src/services/cognito.ts',{require:name=>name.includes('authValidation')?{normalizeEmail:v=>v}:{authConfig:()=>({clientId:'client',region:'us-east-1'}),toSession:()=>{throw Error('Must not accept challenge');}},fetch:async()=>({ok:true,json:async()=>({ChallengeName:'SMS_MFA'})})});
  await assert.rejects(auth.emailSignIn('a@example.test','Password!123'),e=>e.code==='ChallengeRequired');
 });
-test('shared password policy matches the deployed 12-character Cognito requirements',()=>{
+test('shared password policy matches the deployed 8-character Cognito requirements',()=>{
  const validation=load('utils/authValidation.ts');
- for(const password of ['Short!123','alllowercase123!','ALLUPPERCASE123!','NoNumbersHere!','NoSymbolsHere123'])assert.equal(validation.validPassword(password),false,password);
+ for(const password of ['Good!12','alllowercase123!','ALLUPPERCASE123!','NoNumbersHere!','NoSymbolsHere123'])assert.equal(validation.validPassword(password),false,password);
  assert.equal(validation.validPassword('CorrectPassword!123'),true);
+ assert.equal(validation.validPassword('Good!123'),true);
+ assert.match(fs.readFileSync(path.join(__dirname,'../infra/templates/cognito-base.yml'),'utf8'),/MinimumLength: 8[,}]/);
  assert.equal(validation.validEmail('kim@example.test'),true);assert.equal(validation.validEmail('bad email'),false);
 });

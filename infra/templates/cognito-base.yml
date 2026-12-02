@@ -23,7 +23,7 @@ Resources:
       AccountRecoverySetting:
         RecoveryMechanisms: [{Name: verified_email, Priority: 1}]
       Policies:
-        PasswordPolicy: {MinimumLength: 12, RequireUppercase: true, RequireLowercase: true, RequireNumbers: true, RequireSymbols: true}
+        PasswordPolicy: {MinimumLength: 8, RequireUppercase: true, RequireLowercase: true, RequireNumbers: true, RequireSymbols: true}
       EmailConfiguration: !If
         - UseVerifiedSes
         - EmailSendingAccount: DEVELOPER

@@ -9,6 +9,10 @@ export function getApiBaseUrl(): string | undefined {
   return configuredBaseUrl;
 }
 
+export class ApiError extends Error {
+  constructor(public status: number | null, public reason: 'http' | 'network' | 'timeout' | 'invalid-response', message: string) { super(message); }
+}
+
 async function apiRequest<T>(path: string, options: { token?: string; timeoutMs?: number; method?: string; body?: unknown } = {}): Promise<T> {
   if (!configuredBaseUrl) throw new Error('EXPO_PUBLIC_API_URL is not configured for this build.');
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API path must start with a single slash.');
@@ -20,8 +24,13 @@ async function apiRequest<T>(path: string, options: { token?: string; timeoutMs?
       headers: { ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...developmentBrowserHeaders(), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`API request failed (HTTP ${response.status})`);
-    return await response.json() as T;
+    if (!response.ok) throw new ApiError(response.status, 'http', 'The app service could not complete this request. Please try again.');
+    try { return await response.json() as T; }
+    catch { throw new ApiError(response.status, 'invalid-response', 'The app service returned an unexpected response. Please try again.'); }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    const timeout = !!error && typeof error === 'object' && 'name' in error && error.name === 'AbortError';
+    throw new ApiError(null, timeout ? 'timeout' : 'network', timeout ? 'The app service took too long to respond. Please try again.' : 'Could not reach the app service. Check your connection or try again shortly.');
   } finally {
     clearTimeout(timer);
   }

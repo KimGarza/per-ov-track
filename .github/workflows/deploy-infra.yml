@@ -65,6 +65,9 @@ jobs:
               - 'infra/templates/artifacts.yml'
               - 'infra/templates/secrets-endpoint.yml'
               - 'server/api/**'
+              - 'scripts/package-api.sh'
+              - 'scripts/verify-api-artifact.mjs'
+              - '.github/workflows/deploy-infra.yml'
             routing:
               - 'infra/templates/routing.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
@@ -529,11 +532,10 @@ jobs:
           KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix lambda/ --query 'sort_by(Contents || `[]`, &LastModified)[-1].Key' --output text)
           if [[ "$SOURCE_CHANGED" == "true" || -z "$KEY" || "$KEY" == "None" ]]; then
             KEY="lambda/api-${GITHUB_SHA}.zip"
-            npm install --prefix server/api --omit=dev --no-audit --no-fund
+            npm ci --prefix server/api --omit=dev --no-audit --no-fund
             curl --fail --silent --show-error --location https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem --output server/api/rds-ca.pem
-            # Fail before uploading broken JavaScript to Lambda.
-            for module in server/api/*.mjs; do node --check "$module"; done
-            (cd server/api && zip -qr "$RUNNER_TEMP/crimson-api.zip" index.mjs migrate.mjs cycle-sync.mjs billing.mjs subscription-access.mjs reset-range.mjs migrations rds-ca.pem node_modules)
+            # Package every runtime module and load the extracted artifact before upload.
+            bash scripts/package-api.sh "$RUNNER_TEMP/crimson-api.zip"
             aws s3 cp "$RUNNER_TEMP/crimson-api.zip" "s3://$BUCKET/$KEY" --only-show-errors
           fi
           echo "key=$KEY" >> "$GITHUB_OUTPUT"
