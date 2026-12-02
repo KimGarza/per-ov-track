@@ -1,3 +1,4 @@
+import { developmentBrowserHeaders } from '@/src/services/developmentAccess';
 import { clearDataRange } from '@/utils/clearCycleData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CycleData } from '@/utils/cycle';
@@ -54,7 +55,7 @@ export function applyRemote(data: CycleData, entry: SyncEntry): CycleData {
 export async function syncAccount(api: string, token: string, sub: string, data: CycleData, persist: (data: CycleData) => Promise<void>) {
   let state = await loadSyncState(sub);
   const request = async (url: string, init?: RequestInit) => {
-    const response = await fetch(`${api}${url}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } });
+    const response = await fetch(`${api}${url}`, { ...init, headers: { ...developmentBrowserHeaders(), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } });
     const body = await response.json();
     return { status: response.status, body };
   };

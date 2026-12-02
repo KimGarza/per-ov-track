@@ -73,3 +73,26 @@ test('server-verified purchase persists access; failed verification never grants
   for(const route of ['/billing/status','/users/me','/support/messages','/health'])assert.equal(isPaidRoute(route),false);
  }finally{await db.close();}
 });
+
+test('development browser access reaches RLS without RevenueCat and cannot grant production access', async () => {
+ const {allowsDevelopmentBrowser,verifyAndSaveAccess,entitledPool}=await import('../server/api/subscription-access.mjs');
+ const event={headers:{origin:'http://localhost:8081','x-crimson-dev-browser':'1'}};
+ assert.equal(allowsDevelopmentBrowser(event,'dev','true'),true);
+ for(const [request,env,enabled] of [[event,'prod','true'],[event,'stage','true'],[event,'dev','false'],[{headers:{...event.headers,origin:'https://example.com'}},'dev','true'],[{headers:{origin:event.headers.origin}},'dev','true']]) assert.equal(allowsDevelopmentBrowser(request,env,enabled),false);
+ const db=new PGlite();
+ try {
+  const dir=path.join(__dirname,'../server/api/migrations');
+  for(const name of fs.readdirSync(dir).filter(name=>name.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
+  const adapter={connect:async()=>({query:db.query.bind(db),release(){}})};
+  const options={db:adapter,userId:'browser-tester',environment:'dev',developmentBrowser:true,fetchImpl:()=>{throw Error('RevenueCat must not be contacted');}};
+  const access=await verifyAndSaveAccess(options);
+  assert.equal(access.active,true);
+  const paid=entitledPool(adapter,'browser-tester','dev');
+  await paid.query('INSERT INTO cycle_profiles(user_id) SELECT id FROM users WHERE cognito_sub=$1',['browser-tester']);
+  assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,1);
+  assert.equal((await entitledPool(adapter,'browser-tester','prod').query('SELECT * FROM cycle_profiles')).rows.length,0);
+  await assert.rejects(verifyAndSaveAccess({...options,environment:'prod'}),/forbidden/);
+  await db.query("UPDATE subscription_access SET expires_at=NOW()-INTERVAL '1 second'");
+  assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,0);
+ } finally {await db.close();}
+});

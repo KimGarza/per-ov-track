@@ -1,3 +1,4 @@
+import { developmentBrowserHeaders } from '@/src/services/developmentAccess';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 import { clearDataRange } from '@/utils/clearCycleData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -45,7 +46,7 @@ function useCycleState() {
       setReady(true);
       if (session && api && !await AsyncStorage.getItem(`${accountOnboardingKey}:pending`)) {
         try {
-          const response = await fetch(`${api}/cycle/profile`, { headers: { Authorization: `Bearer ${session.idToken}` } });
+          const response = await fetch(`${api}/cycle/profile`, { headers: { ...developmentBrowserHeaders(), Authorization: `Bearer ${session.idToken}` } });
           if (response.ok && active()) {
             const remote = (await response.json()).profile;
             if (remote?.onboarding_completed_at && active()) {
@@ -136,7 +137,7 @@ function useCycleState() {
     await AsyncStorage.setItem(accountOnboardingKey, JSON.stringify(answers));
     await AsyncStorage.setItem(`${accountOnboardingKey}:pending`, 'true');
     if (session && api) {
-      try { const response = await fetch(`${api}/cycle/profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(answers) }); if (response.ok) await AsyncStorage.removeItem(`${accountOnboardingKey}:pending`); }
+      try { const response = await fetch(`${api}/cycle/profile`, { method: 'PUT', headers: { ...developmentBrowserHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(answers) }); if (response.ok) await AsyncStorage.removeItem(`${accountOnboardingKey}:pending`); }
       catch { console.warn('Profile cloud sync unavailable'); }
     }
     setOnboarding(answers);
@@ -172,7 +173,7 @@ function useCycleState() {
         if (saved) {
           const response = await fetch(`${baseUrl}/cycle/profile`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            headers: { ...developmentBrowserHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: saved,
           });
           if (response.ok) await AsyncStorage.removeItem(`${profileKey}:pending`);
@@ -204,7 +205,7 @@ function useCycleState() {
     // Serialize with outstanding writes so an older upload cannot restore deleted entries.
     const operation = queue.current.then(async () => {
       // Delete remotely before touching local records; never re-upload deleted days.
-      const response = await fetch(`${api}/cycle/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(from ? { scope: 'from', from, through } : { scope: 'all' }) });
+      const response = await fetch(`${api}/cycle/reset`, { method: 'POST', headers: { ...developmentBrowserHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(from ? { scope: 'from', from, through } : { scope: 'all' }) });
       if (!response.ok) throw new Error('Could not reset cloud data. Nothing was deleted locally.');
       const responseBody = await response.json();
       const previousSync = await loadSyncState(accountId!);

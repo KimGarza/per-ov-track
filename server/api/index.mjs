@@ -1,5 +1,5 @@
 import { parseResetRange } from './reset-range.mjs';
-import { entitledPool, isPaidRoute, verifyAndSaveAccess } from './subscription-access.mjs';
+import { allowsDevelopmentBrowser, entitledPool, isPaidRoute, verifyAndSaveAccess } from './subscription-access.mjs';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
@@ -71,6 +71,11 @@ export async function handler(event) {
   let paidDb;
   const pool = async () => paidDb ?? await rawPool();
   const verifyAccess = async () => {
+    if (allowsDevelopmentBrowser(event, process.env.APP_ENV, process.env.DEV_BROWSER_BYPASS)) {
+      return verifyAndSaveAccess({ db: await rawPool(), userId,
+        email: event.requestContext.authorizer.jwt.claims.email,
+        environment: process.env.APP_ENV, developmentBrowser: true });
+    }
     if (!process.env.REVENUECAT_SECRET_ARN) throw new Error('Billing not configured');
     const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
     return verifyAndSaveAccess({ db: await rawPool(), userId,
