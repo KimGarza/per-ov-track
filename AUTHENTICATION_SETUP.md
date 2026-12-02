@@ -4,7 +4,7 @@ This branch adapts WhoAmI’s native-email and federated Cognito approach to Exp
 
 ## User flows
 
-- Welcome leads to distinct Sign up and Sign in screens. Email signup sends Cognito’s confirmation code, then asks the user to sign in after verification. Resend, wrong/expired codes, password visibility, inline validation and password recovery are included. The password rule matches the pool: 12+ characters with uppercase, lowercase, number and symbol.
+- Welcome leads to distinct Sign up and Sign in screens. Email signup sends Cognito’s confirmation code, then asks the user to sign in after verification. Resend, wrong/expired codes, password visibility, inline validation and password recovery are included. The password rule matches the pool: 8+ characters with uppercase, lowercase, number and symbol.
 - Email/password operations call Cognito’s public client APIs directly over HTTPS. Passwords/codes are never written to the application database or persistent storage. The account API accepts only API Gateway-verified claims.
 - Google and Apple are launched only after explicit selection using Cognito authorization-code/PKCE. Google requests select_account; Apple requests reauthentication. The iOS authentication session prefers ephemeral cookies. These are Cognito-federated system-browser flows, not separate native provider SDKs.
 - A social signup for an already-provisioned identity explains that the account already exists and asks the user to choose Sign in. Matching emails are not automatically merged. Provider identity conflicts fail closed. This does not add a user-facing account-merging feature.
@@ -29,3 +29,13 @@ Development-only local browser access intentionally skips payment verification f
 ## Shared UI
 
 Authentication uses a 440px maximum width and common fields, buttons, feedback and spacing. Settings panels use a 640px content limit; calendar width stays independent. Primary/secondary actions share hover, pressed, disabled and keyboard-focus states. The existing palette icon and speech-bubble theme selector remain on this branch. Palette colors and decoration choices are preserved.
+
+## Deployment repair: missing account module
+
+The previous workflow hard-coded the ZIP entry list and omitted accounts.mjs, so Lambda failed during module loading before migrations, preflight, or account synchronization could run. That affected both email and Google signin after Cognito authentication.
+
+The existing workflow now installs locked runtime dependencies and runs scripts/package-api.sh. It packages every root runtime module, extracts the ZIP into an isolated temporary directory, imports the actual handler and checks unauthenticated OPTIONS (204) and protected requests (401) before uploading. Missing imports fail the build. Package/validator/workflow changes trigger a new artifact rather than reusing the broken ZIP. Tests also deliberately remove accounts.mjs to confirm the validator catches it.
+
+After merging the repair, let the dev infrastructure workflow finish, including migration 011 and routing, then restart Metro. Signup/reset validation and the Cognito base template now use an 8-character minimum with uppercase/lowercase/number/symbol, matching WhoAmI. Existing longer passwords remain valid. The policy change takes effect in AWS when cognito-base deploys; no database password migration is needed. Provider icons are local PNG assets.
+
+Actual Google login and verified-email signin still require a successful deployment; unit tests mock the provider interaction and exercise the shared account-initialization path. No account credentials are needed for the artifact check.

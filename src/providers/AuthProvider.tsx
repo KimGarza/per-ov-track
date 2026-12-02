@@ -1,3 +1,4 @@
+import { initializeAccount } from '@/src/services/accountSession';
 import { apiPost } from '@/src/services/api';
 import { AppState, Platform } from 'react-native';
 import { emailSignIn } from '@/src/services/cognito';
@@ -39,11 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const finishSignIn = useCallback(async (next: Session, mode: 'login' | 'signup' = 'login', attempt = generation.current) => {
-    const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-    if (!base) throw new Error('Account service is not configured.');
-    const response = await fetch(`${base}/users/me/sync`, { method: 'POST', headers: { Authorization: `Bearer ${next.idToken}` }, signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error(response.status === 403 ? 'Please verify your email before continuing.' : 'Your account could not be initialized. Please try again.');
-    const result = await response.json();
+    const result = await initializeAccount(next.idToken);
     if (mode === 'signup' && result.created === false) {
       await revokeSession(next);
       throw new Error('This account is already registered. Choose Sign in to continue.');
