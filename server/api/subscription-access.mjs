@@ -3,9 +3,12 @@ import { fetchBillingStatus } from './billing.mjs';
 
 // Origin is only a development scope check, not proof of an authentic browser/app.
 export function allowsDevelopmentBrowser(event, environment, enabled) {
+  let origin;
+  try { origin = new URL(event.headers?.origin); } catch { return false; }
   return environment === 'dev' && enabled === 'true'
     && event.headers?.['x-crimson-dev-browser'] === '1'
-    && event.headers?.origin === 'http://localhost:8081';
+    && ['http:', 'https:'].includes(origin.protocol)
+    && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
 }
 export const isPaidRoute = path => /\/cycle(?:\/|$)/.test(path);
 export async function verifyAndSaveAccess({ db, userId, email, apiKey, environment, fetchImpl, developmentBrowser = false }) {

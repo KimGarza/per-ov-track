@@ -1,7 +1,13 @@
 import { Platform } from 'react-native';
 
-// Public request hint, never authorization. The server separately enforces dev-only access.
+export function isDevelopmentBrowser(): boolean {
+  const environment = process.env.EXPO_PUBLIC_APP_ENV;
+  return __DEV__ && Platform.OS === 'web' && (!environment || environment === 'dev')
+    && typeof window !== 'undefined'
+    && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+}
+
+// A request hint only: the backend separately checks its own environment.
 export function developmentBrowserHeaders(): Record<string, string> {
-  return __DEV__ && Platform.OS === 'web' && process.env.EXPO_PUBLIC_APP_ENV === 'dev'
-    ? { 'X-Crimson-Dev-Browser': '1' } : {};
+  return isDevelopmentBrowser() ? { 'X-Crimson-Dev-Browser': '1' } : {};
 }
