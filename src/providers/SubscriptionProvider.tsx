@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState } from 'react-native';
 import { useAuth } from './AuthProvider';
 import { apiGet } from '@/src/services/api';
-export type AccessStatus = { active: boolean; expiresAt: string | null };
+import { isDevelopmentBrowser } from '@/src/services/developmentAccess';
+import { resolveSubscriptionAccess, type AccessStatus } from '@/src/services/subscriptionAccess';
+export type { AccessStatus } from '@/src/services/subscriptionAccess';
 const Context = createContext<{ status: 'loading' | 'active' | 'locked' | 'error'; refresh: () => Promise<AccessStatus | null> } | null>(null);
 export function useSubscription() {
   const context = useContext(Context);
@@ -11,13 +13,14 @@ export function useSubscription() {
 }
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const [status, setStatus] = useState<'loading' | 'active' | 'locked' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'active' | 'locked' | 'error'>(session && isDevelopmentBrowser() ? 'active' : 'loading');
   const request = useRef(0);
   const refresh = useCallback(async () => {
     const id = ++request.current;
     if (!session) return null;
     try {
-      const result = await apiGet<AccessStatus>('/billing/status', { token: session.idToken });
+      const result = await resolveSubscriptionAccess(session.idToken, () => apiGet<AccessStatus>('/billing/status', { token: session.idToken }));
+      if (!result) return null;
       const active = result.active === true && !!result.expiresAt && Date.parse(result.expiresAt) > Date.now();
       if (id === request.current) setStatus(active ? 'active' : 'locked');
       return { ...result, active };

@@ -3,6 +3,8 @@ Parameters:
   env:
     Type: String
     AllowedValues: [dev, stage, prod]
+Conditions:
+  IsDevelopment: !Equals [!Ref env, dev]
 Resources:
   HttpApi:
     Type: AWS::ApiGatewayV2::Api
@@ -12,6 +14,10 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           - 'http://localhost:8081'
+          - !If [IsDevelopment, 'http://127.0.0.1:8081', !Ref 'AWS::NoValue']
+          - !If [IsDevelopment, 'http://localhost:8082', !Ref 'AWS::NoValue']
+          - !If [IsDevelopment, 'http://127.0.0.1:8082', !Ref 'AWS::NoValue']
+          - !If [IsDevelopment, 'http://[::1]:8081', !Ref 'AWS::NoValue']
         AllowMethods:
           - GET
           - POST

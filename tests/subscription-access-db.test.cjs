@@ -78,6 +78,8 @@ test('development browser access reaches RLS without RevenueCat and cannot grant
  const {allowsDevelopmentBrowser,verifyAndSaveAccess,entitledPool}=await import('../server/api/subscription-access.mjs');
  const event={headers:{origin:'http://localhost:8081','x-crimson-dev-browser':'1'}};
  assert.equal(allowsDevelopmentBrowser(event,'dev','true'),true);
+ for(const origin of ['http://127.0.0.1:8081','http://localhost:8082','http://[::1]:8081']) assert.equal(allowsDevelopmentBrowser({headers:{...event.headers,origin}},'dev','true'),true);
+ for(const origin of ['http://localhost.evil.test:8081','null','malformed']) assert.equal(allowsDevelopmentBrowser({headers:{...event.headers,origin}},'dev','true'),false);
  for(const [request,env,enabled] of [[event,'prod','true'],[event,'stage','true'],[event,'dev','false'],[{headers:{...event.headers,origin:'https://example.com'}},'dev','true'],[{headers:{origin:event.headers.origin}},'dev','true']]) assert.equal(allowsDevelopmentBrowser(request,env,enabled),false);
  const db=new PGlite();
  try {
