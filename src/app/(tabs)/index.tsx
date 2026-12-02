@@ -1,29 +1,29 @@
-import { FreeAccessNotice } from '@/components/FreeAccessNotice';
-import { predictionData } from '@/utils/cycleSettings';
-import { JournalBook, JournalIconButton } from '@/components/JournalBook';
-import { router, useLocalSearchParams } from 'expo-router';
-import { panelTitles, type PrimaryPanel } from '@/components/PrimaryPanels';
-import { IllustrationPlaceholder } from '@/components/IllustrationPlaceholder';
-import { MenuButton, usePrimaryPanel } from '@/components/SideMenu';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text } from '@/components/Themed';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FaithBackdrop, ThemeFloralAccent } from '@/components/FaithBackdrop';
-import { DailyVerseReference, VerseIconButton, VersePopup } from '@/components/DailyVerse';
-import { DecorativeFrame, OrnamentalDivider, TitleFlourish } from '@/components/DecorativeFrame';
-import { CalendarSwipeArea } from '@/components/CalendarSwipeArea';
 import { CalendarGrid, CalendarLegend, MonthNavigation } from '@/components/CalendarGrid';
-import { CycleOnboardingModal } from '@/components/CycleOnboardingModal';
-import { predictedCalendar } from '@/utils/onboarding';
-import { JumpToDateModal } from '@/components/JumpToDateModal';
-import { DayEditor } from '@/components/DayEditor';
+import { CalendarSwipeArea } from '@/components/CalendarSwipeArea';
 import { useCycleData } from '@/components/CycleDataProvider';
+import { CycleOnboardingModal } from '@/components/CycleOnboardingModal';
+import { DailyVerseReference, VerseIconButton, VersePopup } from '@/components/DailyVerse';
+import { DayEditor } from '@/components/DayEditor';
+import { DecorativeFrame, OrnamentalDivider, TitleFlourish } from '@/components/DecorativeFrame';
+import { FaithBackdrop, ThemeFloralAccent } from '@/components/FaithBackdrop';
+import { FreeAccessNotice } from '@/components/FreeAccessNotice';
+import { IllustrationPlaceholder } from '@/components/IllustrationPlaceholder';
+import { JournalBook, JournalIconButton } from '@/components/JournalBook';
+import { JumpToDateModal } from '@/components/JumpToDateModal';
+import { panelTitles, type PrimaryPanel } from '@/components/PrimaryPanels';
+import { MenuButton, usePrimaryPanel } from '@/components/SideMenu';
+import { Text } from '@/components/Themed';
+import { useAppTheme } from '@/components/ThemeProvider';
 import { useToday } from '@/components/useToday';
 import { createGlobalStyles, type Theme } from '@/constants/Theme';
-import { useAppTheme } from '@/components/ThemeProvider';
+import { cycleDay, dateKey, daysBetween, estimateCyclePhases, parseDate, type JournalEntry } from '@/utils/cycle';
+import { predictionData } from '@/utils/cycleSettings';
 import { dailyVerse } from '@/utils/faith';
-import { cycleDay, dateKey, parseDate, daysBetween, estimateCyclePhases, type JournalEntry } from '@/utils/cycle';
+import { predictedCalendar } from '@/utils/onboarding';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Editor = { type: 'day'; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
@@ -71,6 +71,7 @@ export default function HomeScreen() {
         <Text accessibilityLiveRegion="polite" style={g.body}>{error ?? 'Loading your calendar…'}</Text>
         {error && <Pressable accessibilityRole="button" onPress={() => { void retry(); }} style={g.button}><Text style={g.buttonText}>Try again</Text></Pressable>}
       </View> : <>
+      <Text style={[g.caption, { textAlign: 'center', paddingVertical: theme.spacing.md, color: theme.colors.onBackground }]}>♡ Select day to track the story of your cycle.</Text>
         <CalendarSwipeArea onPrevious={() => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} onNext={() => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
           <View style={[g.card, s.calendar]}>
           <ThemeFloralAccent />
@@ -87,7 +88,7 @@ export default function HomeScreen() {
           <Text style={[g.body, { fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28 }]}>{dailyVerse(today).text}</Text>
           <Text style={s.savedPreview}>{dailyVerse(today).reference} · KJV · Tap to reflect</Text>
         </Pressable>
-        <Text style={[g.caption, { textAlign: 'center', paddingVertical: theme.spacing.md, color: theme.colors.onBackground }]}>♡ Pick a day on your calendar—make a little space for your story.</Text>
+
         <View style={{ marginTop: theme.spacing.md }}><IllustrationPlaceholder /></View>
       </>}
     </ScrollView>

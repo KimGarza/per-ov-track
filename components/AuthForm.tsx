@@ -1,16 +1,16 @@
+import { useAuth } from '@/src/providers/AuthProvider';
+import { AuthenticationError, confirmEmailAccount, confirmPasswordReset, createEmailAccount, requestPasswordReset, resendEmailCode } from '@/src/services/cognito';
+import { normalizeEmail, passwordRequirements, validEmail, validPassword } from '@/utils/authValidation';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthButton } from './AuthButton';
 import { Text } from './Themed';
 import { useAppTheme } from './ThemeProvider';
-import { AuthButton } from './AuthButton';
-import { useAuth } from '@/src/providers/AuthProvider';
-import { AuthenticationError, createEmailAccount, confirmEmailAccount, resendEmailCode, requestPasswordReset, confirmPasswordReset } from '@/src/services/cognito';
-import { normalizeEmail, validEmail, validPassword, passwordRequirements } from '@/utils/authValidation';
 
 type Mode = 'signin' | 'signup' | 'verify' | 'forgot' | 'reset';
-const titles = { signin: 'Welcome back', signup: 'Create your account', verify: 'Verify your email', forgot: 'Forgot your password?', reset: 'Choose a new password' };
+const titles = { signin: 'Hello lovely <3', signup: 'Create your account', verify: 'Verify your email', forgot: 'Forgot your password?', reset: 'Choose a new password' };
 export function AuthField({ label, value, onChange, password = false, error, code = false, disabled = false, onSubmit }: { label: string; value: string; onChange: (value: string) => void; password?: boolean; error?: string; code?: boolean; disabled?: boolean; onSubmit?: () => void }) {
   const { styles: g, theme } = useAppTheme();
   const [visible, setVisible] = useState(false);
@@ -79,7 +79,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <View style={[g.card, g.authCard]}>
           <Text style={[g.sectionHeading, { textAlign: 'center' }]}>Crimson Rhythm</Text>
           <Text accessibilityRole="header" style={[g.heading, { textAlign: 'center', fontSize: 32 }]}>{titles[mode]}</Text>
-          <Text style={[g.caption, { textAlign: 'center' }]}>{mode === 'signup' ? 'A little space to care for you.' : mode === 'verify' ? 'Check your email for your confirmation code.' : mode === 'forgot' ? 'We’ll email you a password reset code.' : mode === 'reset' ? 'Enter your emailed code and choose a new password.' : 'Choose how you want to continue.'}</Text>
+          <Text style={[g.caption, { textAlign: 'center' }]}>{mode === 'signup' ? 'A little space to care for you.' : mode === 'verify' ? 'Check your email for your confirmation code.' : mode === 'forgot' ? 'We’ll email you a password reset code.' : mode === 'reset' ? 'Enter your emailed code and choose a new password.' : 'Choose how you want to sign-in.'}</Text>
           {!!params.notice && <Text accessibilityLiveRegion="polite" style={g.body}>{params.notice}</Text>}
           <AuthField label="Email" value={email} onChange={setEmail} error={emailError} disabled={busy} onSubmit={mode === 'forgot' ? submit : undefined} />
           {['verify', 'reset'].includes(mode) && <AuthField label="Verification code" value={code} onChange={setCode} error={codeError} disabled={busy} code onSubmit={mode === 'verify' ? submit : undefined} />}

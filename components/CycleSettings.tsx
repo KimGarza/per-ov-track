@@ -1,14 +1,14 @@
+import { type CervicalMucus, type CycleKind, type DateRange, type PeriodFlow } from '@/utils/cycle';
 import { recordedDates } from '@/utils/cycleSettings';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import { ActionButton } from './ActionButton';
+import { ClearCycleData } from './ClearCycleData';
+import { useCycleData } from './CycleDataProvider';
+import { CycleOptions } from './CycleOptions';
+import { DateSelection } from './DateSelection';
 import { Text } from './Themed';
 import { useAppTheme } from './ThemeProvider';
-import { useCycleData } from './CycleDataProvider';
-import { ClearCycleData } from './ClearCycleData';
-import { DateSelection } from './DateSelection';
-import { ActionButton } from './ActionButton';
-import { CycleOptions } from './CycleOptions';
-import { type CycleKind, type DateRange, type PeriodFlow, type CervicalMucus } from '@/utils/cycle';
 export function CycleSettings() {
   const {styles:g}=useAppTheme();
   const {data,onboarding,saveCycleSettings,saveRange}=useCycleData();

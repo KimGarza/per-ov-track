@@ -1,14 +1,14 @@
-import { AuthField } from './AuthForm';
-import { requestPasswordReset, confirmPasswordReset } from '@/src/services/cognito';
-import { validPassword, passwordRequirements } from '@/utils/authValidation';
+import { ActionButton } from '@/components/ActionButton';
+import { useAppTheme } from '@/components/ThemeProvider';
+import { useAuth } from '@/src/providers/AuthProvider';
+import { confirmPasswordReset, requestPasswordReset } from '@/src/services/cognito';
+import { passwordRequirements, validPassword } from '@/utils/authValidation';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
-import { router } from 'expo-router';
-import { useAuth } from '@/src/providers/AuthProvider';
-import { useAppTheme } from '@/components/ThemeProvider';
-import { ActionButton } from '@/components/ActionButton';
+import { AuthField } from './AuthForm';
 
 export const avatarChoices = [
   { id: 'flower', icon: '✿' }, { id: 'dove', icon: '🕊' }, { id: 'heart', icon: '♡' },
