@@ -40,6 +40,10 @@ async function rawPool() {
   return poolPromise;
 }
 export async function handler(event) {
+  // Browsers send preflight without bearer credentials. API Gateway owns CORS headers.
+  if (event?.requestContext?.http?.method === 'OPTIONS') {
+    return { statusCode: 204, headers: { 'cache-control': 'no-store' }, body: '' };
+  }
   // Direct IAM-authorized Lambda invoke only; HTTP requests always have requestContext.
   if (event?.internalOperation === 'migrate' && !event.requestContext) {
     try { return json(200, await applyMigrations(await rawPool())); }
