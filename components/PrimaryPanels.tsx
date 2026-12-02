@@ -25,6 +25,7 @@ export function PrimaryPanels({ panel, onClose, onChange }: { panel: PrimaryPane
     <Text style={g.body}>Your cycle entries and journal belong to your account. You can clear cycle data in Cycle Settings or permanently delete your account in My Account.</Text>
     <Text style={g.body}>Your records sync with our private cloud database when you are online. Some information is also stored on this device for offline access.</Text>
     <Text style={g.body}>Subscriptions are processed by Google Play or Apple and managed through RevenueCat. Your cycle and journal entries are not sent to RevenueCat.</Text>
+    <Text style={g.caption}>After account deletion, a minimal keyed identifier and the original free-access dates are retained to prevent restarting free access. This record contains no cycle entries or raw email address.</Text>
     <Text style={g.caption}>For privacy questions, contact support@crimsonrhythm.app.</Text>
   </View>;
   if (panel === 'support') return <SupportContent onClose={onClose} />;
