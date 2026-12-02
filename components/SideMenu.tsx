@@ -1,4 +1,5 @@
-import { themeOptions, themes } from '@/constants/Theme';
+import { SymbolView } from 'expo-symbols';
+import { ThemeChoices } from './ThemeChoices';
 import { createContext, useCallback, useContext, useEffect, useReducer, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
@@ -26,7 +27,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const compact = width < 680 && !!panel;
   const railWidth = compact ? (width < 380 ? 96 : 116) : Math.min(280, width * 0.82);
-  const { theme, styles: g, name, setName } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const { session, signOut } = useAuth();
   const [avatar, setAvatar] = useState('✿');
   useEffect(() => {
@@ -43,7 +44,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
-  const items = [{ label: 'My Account', icon: avatar, id: 'account' }, { label: 'Themes', icon: '✿', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription' }, { label: 'Help & Support', icon: '?', id: 'support' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Faith', icon: '✝', id: 'faith' }, { label: 'Journal', icon: '✎', id: 'journal' }] as const;
+  const items = [{ label: 'My Account', icon: avatar, id: 'account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription' }, { label: 'Help & Support', icon: '?', id: 'support' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Faith', icon: '✝', id: 'faith' }, { label: 'Journal', icon: '✎', id: 'journal' }] as const;
   const inactive = open || themesOpen || !!panel || externalOverlay;
   const softenCalendar = !!panel || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
@@ -63,12 +64,11 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               </View>
               {!compact && <Text style={[g.body, { fontStyle: 'italic' }]}>Grace for every cycle</Text>}
               {items.map(item => <View key={item.id}><Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : pages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: 12, backgroundColor: (item.id === 'themes' ? themesOpen : pages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
-                <Text style={{ color: theme.colors.rose, fontSize: 21 }}>{item.icon}</Text>
-                <Text style={{ color: theme.colors.text, fontSize: compact ? 12 : 16, flexShrink: 1, textAlign: compact ? 'center' : 'left' }}>{item.label}</Text>
+                {item.id === 'themes' ? <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} tintColor={theme.colors.rose} size={22} /> : <Text style={{ color: theme.colors.rose, fontSize: 21 }}>{item.icon}</Text>}
+                <Text style={{ color: theme.colors.text, fontSize: compact ? 12 : 16, flexShrink: 1, flex: compact ? undefined : 1, textAlign: compact ? 'center' : 'left' }}>{item.label}</Text>
+                {item.id === 'themes' && <Text accessible={false} style={{ color: theme.colors.rose, fontSize: 17 }}>{themesOpen ? '⌃' : '⌄'}</Text>}
               </Pressable>
-              {item.id === 'themes' && themesOpen && <View style={g.formSection}>
-                {themeOptions.map(option => <Pressable key={option.id} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: name === option.id }} onPress={() => setName(option.id)} style={[g.dropdownOption, { flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 12 }, name === option.id && g.tagSelected]}><View style={{ width: 18,height:18,borderRadius:9,backgroundColor:themes[option.id].colors.background,borderWidth:1,borderColor:themes[option.id].colors.primary }}/><Text style={[g.label,{flex:1}]}>{option.label}</Text>{name===option.id&&<Text style={g.label}>✓</Text>}</Pressable>)}
-              </View>}
+              {item.id === 'themes' && themesOpen && <ThemeChoices />}
               </View>)}
               <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); }} style={{ marginTop: 20, padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
             </ScrollView>
