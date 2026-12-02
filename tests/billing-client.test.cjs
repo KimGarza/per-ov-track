@@ -3,12 +3,12 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
-function fixture(platform = 'android', key = 'public-test-key') {
+function fixture(platform = 'android', key = 'public-test-key', environment = 'prod', debug = false) {
   let configured = false, identity;
   const calls = [];
   const sdk = {
     isConfigured: async () => configured,
-    configure: options => { configured = true; identity = options.appUserID; calls.push(['configure', identity]); },
+    configure: options => { configured = true; identity = options.appUserID; calls.push(['configure', identity]); calls.key=options.apiKey; },
     getAppUserID: async () => identity,
     logIn: async id => { identity = id; calls.push(['login', id]); },
     logOut: async () => { identity = 'anonymous'; calls.push(['logout']); },
@@ -23,7 +23,7 @@ function fixture(platform = 'android', key = 'public-test-key') {
   const exports = {};
   const source = fs.readFileSync(require('node:path').join(__dirname, '../src/services/billing.ts'), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
-    exports, process: { env: { EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: key } },
+    exports, __DEV__: debug, process: { env: { EXPO_PUBLIC_APP_ENV: environment, EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: key, EXPO_PUBLIC_REVENUECAT_TEST_KEY: key } },
     require: name => name === 'react-native' ? { Platform: { OS: platform } } : name === 'expo-constants' ? { default: { executionEnvironment: 'standalone' }, ExecutionEnvironment: { StoreClient: 'storeClient' } } : { __esModule: true, default: sdk },
   });
   return { billing: exports, calls };
@@ -56,4 +56,15 @@ test('simultaneous account operations stay ordered and reject unsigned-in purcha
   assert.equal(second.customerInfo.identity, 'user-b');
   assert.equal(calls.at(-1)[0], 'logout');
   await assert.rejects(billing.buyPackage('', { identifier: 'monthly' }));
+});
+
+test('dev uses only Test Store in debug builds; dev release and prod test keys never configure purchases', async () => {
+ const dev=fixture('android','test_development','dev',true);
+ await dev.billing.loadBilling('user-a');
+ assert.equal(dev.calls.key,'test_development');
+ for(const config of [fixture('android','goog_live_key','dev',true),fixture('android','test_dev','dev',false),fixture('android','test_dev','prod',false)]) {
+  assert.ok(config.billing.billingUnavailableReason());
+  await assert.rejects(config.billing.loadBilling('user-a'));
+  assert.equal(config.calls.length,0);
+ }
 });

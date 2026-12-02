@@ -11,7 +11,7 @@ export default function WelcomeScreen() {
   const { theme } = useAppTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (session) router.replace('/(tabs)'); }, [session, router]);
+  useEffect(() => { if (session) router.replace('/subscribe'); }, [session, router]);
   if (session) return null;
   async function begin(provider?: 'Google' | 'SignInWithApple', mode: 'login' | 'signup' = 'login') {
     setError(''); setBusy(true);

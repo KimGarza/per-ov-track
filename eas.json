@@ -5,7 +5,10 @@
   },
   "build": {
     "base": {
-      "node": "22.23.3"
+      "node": "22.23.3",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "prod"
+      }
     },
     "ios-simulator": {
       "extends": "base",
@@ -14,6 +17,9 @@
       "developmentClient": false,
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "dev"
       }
     },
     "development-all": {
@@ -29,6 +35,9 @@
         "distribution": "store",
         "simulator": false,
         "autoIncrement": true
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "dev"
       }
     },
     "development": {
@@ -58,11 +67,33 @@
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "dev"
       }
     },
     "store-staging": {
       "extends": "store-development",
-      "environment": "preview"
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "stage"
+      }
+    },
+    "billing-test": {
+      "extends": "base",
+      "environment": "development",
+      "distribution": "internal",
+      "developmentClient": true,
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "dev"
+      },
+      "ios": {
+        "buildConfiguration": "Debug"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      }
     }
   },
   "submit": {

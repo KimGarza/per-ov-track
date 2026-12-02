@@ -8,18 +8,26 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
   queue = result.catch(() => {});
   return result;
 }
+export function billingTestMode() { return process.env.EXPO_PUBLIC_APP_ENV === 'dev' || process.env.EXPO_PUBLIC_APP_ENV === 'stage' || (!process.env.EXPO_PUBLIC_APP_ENV && __DEV__); }
+function billingKey() {
+  return billingTestMode() ? process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
+}
 export function billingUnavailableReason(): string | null {
-  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return 'Subscriptions are managed in the Android or iPhone app.';
-  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return 'Use an installed Crimson Rhythm build to manage subscriptions.';
-  const key = Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
-  return key?.trim() ? null : 'Subscriptions are not available in this build yet.';
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return 'Open the installed Android or iPhone app to subscribe.';
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return 'Use a Crimson Rhythm development build to test purchases.';
+  if (billingTestMode() && !__DEV__) return 'Test purchases require a development build. Real payments are disabled in this environment.';
+  if (process.env.EXPO_PUBLIC_APP_ENV && !['dev','stage','prod'].includes(process.env.EXPO_PUBLIC_APP_ENV)) return 'Billing environment is not configured correctly.';
+  const key = billingKey()?.trim();
+  if (billingTestMode() && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured. No real payments will be made.';
+  if (!billingTestMode() && key?.startsWith('test_')) return 'Test Store keys cannot be used in production.';
+  return key ? null : 'Subscriptions are not available in this build yet.';
 }
 async function sdkFor(userId: string) {
   const reason = billingUnavailableReason();
   if (reason) throw new Error(reason);
   if (!userId) throw new Error('Sign in to manage your subscription.');
   const Purchases = (await import('react-native-purchases')).default;
-  const apiKey = (Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY)!.trim();
+  const apiKey = billingKey()!.trim();
   if (!(await Purchases.isConfigured())) Purchases.configure({ apiKey, appUserID: userId });
   else if (await Purchases.getAppUserID() !== userId) await Purchases.logIn(userId);
   return Purchases;

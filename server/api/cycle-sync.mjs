@@ -13,7 +13,7 @@ export async function handleCycleSync(db, userSub, method, body) {
     const state = stateResult.rows[0];
     if (method === 'GET') {
       const since = Number(body.since ?? 0);
-      const after = typeof body.after === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(body.after) ? body.after : '0001-01-01';
+      const after = typeof body.after === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.after) ? body.after : '0001-01-01';
       if (!Number.isSafeInteger(since) || since < 0) { await client.query('ROLLBACK'); return response(400, { error: 'Invalid cursor' }); }
       const result = await client.query(`SELECT to_char(entry_date,'YYYY-MM-DD') AS entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,diary_style,reflection,deleted_at,sync_revision
         FROM cycle_day_entries WHERE user_id=$1 AND sync_revision>$2 ORDER BY sync_revision,entry_date LIMIT 251`, [userId, since]);
@@ -22,7 +22,7 @@ export async function handleCycleSync(db, userSub, method, body) {
     }
     if (method !== 'POST') { await client.query('ROLLBACK'); return response(405, { error: 'Method not allowed' }); }
     const { mutationId, generation, baseRevision, entry } = body;
-    if (typeof mutationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mutationId) || !Number.isSafeInteger(generation) || !Number.isSafeInteger(baseRevision) || !entry || typeof entry.date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(entry.date) || Number.isNaN(Date.parse(entry.date))) {
+    if (typeof mutationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mutationId) || !Number.isSafeInteger(generation) || !Number.isSafeInteger(baseRevision) || !entry || typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date) || Number.isNaN(Date.parse(entry.date))) {
       await client.query('ROLLBACK'); return response(400, { error: 'Invalid mutation' });
     }
     if (generation !== Number(state.generation)) { await client.query('ROLLBACK'); return response(409, { error: 'RESET_GENERATION_CHANGED', generation: Number(state.generation) }); }

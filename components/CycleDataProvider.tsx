@@ -1,3 +1,4 @@
+import { useSubscription } from '@/src/providers/SubscriptionProvider';
 import { clearDataRange } from '@/utils/clearCycleData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
@@ -13,7 +14,8 @@ const storageKey = 'crimson-rhythm:cycle-data:v1';
 const createMutationId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => { const n = Math.floor(Math.random() * 16); return (char === 'x' ? n : (n & 3 | 8)).toString(16); });
 function useCycleState() {
   const { session, ready: authReady, profile } = useAuth();
-  const accountId = session?.idToken && profile?.sub ? profile.sub : null;
+  const { status: accessStatus } = useSubscription();
+  const accountId = accessStatus === 'active' && session?.idToken && profile?.sub ? profile.sub : null;
   const accountStorageKey = accountId ? `${storageKey}:${accountId}` : null;
   const accountOnboardingKey = accountId ? `${onboardingKey}:${accountId}` : null;
   const api = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');

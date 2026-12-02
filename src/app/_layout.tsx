@@ -1,3 +1,4 @@
+import { SubscriptionProvider, useSubscription } from '@/src/providers/SubscriptionProvider';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -47,12 +48,18 @@ export default function RootLayout() {
     return null;
   }
 
-  return <GestureHandlerRootView style={{ flex: 1 }}><AppThemeProvider><AuthProvider><AccountPreferencesSync /><CycleDataProvider><RootLayoutNav /></CycleDataProvider></AuthProvider></AppThemeProvider></GestureHandlerRootView>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><AppThemeProvider><AuthProvider><AccountApp /></AuthProvider></AppThemeProvider></GestureHandlerRootView>;
+}
+
+function AccountApp() {
+  const { profile } = useAuth();
+  return <SubscriptionProvider key={profile?.sub ?? 'signed-out'}><AccountPreferencesSync /><CycleDataProvider><RootLayoutNav /></CycleDataProvider></SubscriptionProvider>;
 }
 
 function RootLayoutNav() {
   const { theme } = useAppTheme();
   const { ready, session } = useAuth();
+  const { status } = useSubscription();
   if (!ready) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>;
 
 
@@ -61,16 +68,20 @@ function RootLayoutNav() {
       <StatusBar style={theme.statusBar} />
       <Stack>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session}>
+        <Stack.Protected guard={!!session && status === 'active'}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="account" options={{ title: 'My Account' }} />
           <Stack.Screen name="cloud-check" options={{ title: 'Cloud connection test' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!!session}>
+          <Stack.Screen name="subscribe" options={{ headerShown: false }} />
+          <Stack.Screen name="account" options={{ title: 'My Account' }} />
+          <Stack.Screen name="support" options={{ title: 'Help & Support' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session}><Stack.Screen name="modal" options={{ presentation: 'modal' }} /></Stack.Protected>
+        <Stack.Protected guard={!!session && status === 'active'}><Stack.Screen name="modal" options={{ presentation: 'modal' }} /></Stack.Protected>
       </Stack>
     </ThemeProvider>
   );
