@@ -1,5 +1,8 @@
+import { AuthField } from './AuthForm';
+import { requestPasswordReset, confirmPasswordReset } from '@/src/services/cognito';
+import { validPassword, passwordRequirements } from '@/utils/authValidation';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
@@ -12,17 +15,6 @@ export const avatarChoices = [
   { id: 'cross', icon: '✝' }, { id: 'sun', icon: '☼' }, { id: 'leaf', icon: '❧' },
 ] as const;
 type Avatar = typeof avatarChoices[number]['id'];
-const cognitoDomain = process.env.EXPO_PUBLIC_COGNITO_DOMAIN?.replace(/^https?:\/\//, '').replace(/\/$/, '');
-const clientId = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID;
-async function cognitoAction(action: string, payload: Record<string, string>) {
-  if (!cognitoDomain || !clientId) throw new Error('Password recovery is not configured.');
-  const region = cognitoDomain.split('.auth.')[1]?.split('.')[0] ?? 'us-east-1';
-  const response = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}` },
-    body: JSON.stringify({ ClientId: clientId, ...payload }),
-  });
-  if (!response.ok) throw new Error('Unable to complete password recovery. Check the email or verification code and try again.');
-}
 export function AccountContent({ section = 'account', onNavigate }: { section?: 'account' | 'account-options' | 'password' | 'delete-account'; onNavigate: (panel: 'privacy' | 'account-options' | 'password' | 'delete-account') => void }) {
   const { profile, session, signOut } = useAuth();
   const { theme } = useAppTheme();
@@ -32,6 +24,7 @@ export function AccountContent({ section = 'account', onNavigate }: { section?: 
   const [busy, setBusy] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
   useEffect(() => {
@@ -55,10 +48,11 @@ export function AccountContent({ section = 'account', onNavigate }: { section?: 
   }
   async function passwordAction() {
     if (!profile?.email) { setMessage('No email address is available for password recovery.'); return; }
+    if (codeSent && (!validPassword(newPassword) || newPassword !== confirmation)) { setMessage(newPassword !== confirmation ? 'Passwords must match.' : passwordRequirements); return; }
     setBusy(true); setMessage('');
     try {
-      if (!codeSent) { await cognitoAction('ForgotPassword', { Username: profile.email }); setCodeSent(true); setMessage('Check your email for the verification code.'); }
-      else { await cognitoAction('ConfirmForgotPassword', { Username: profile.email, ConfirmationCode: code.trim(), Password: newPassword }); setCodeSent(false); setCode(''); setNewPassword(''); setMessage('Password updated.'); }
+      if (!codeSent) { await requestPasswordReset(profile.email); setCodeSent(true); setMessage('Check your email for the verification code.'); }
+      else { await confirmPasswordReset(profile.email, code, newPassword); setCodeSent(false); setCode(''); setNewPassword(''); setConfirmation(''); setMessage('Password updated.'); }
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Password reset failed'); }
     finally { setBusy(false); }
   }
@@ -110,8 +104,10 @@ export function AccountContent({ section = 'account', onNavigate }: { section?: 
     {section === 'password' && <View style={{ gap: 12 }}>
       <Text style={{ color: theme.colors.muted }}>Password recovery for email sign-in. Google and Apple passwords are managed by those providers.</Text>
       {codeSent && <>
-        <TextInput accessibilityLabel="Verification code" placeholder="Email verification code" placeholderTextColor={theme.colors.placeholder} value={code} onChangeText={setCode} keyboardType="number-pad" style={{ padding: 12, borderRadius: 12, backgroundColor: theme.colors.surface, color: theme.colors.text }} />
-        <TextInput accessibilityLabel="New password" placeholder="New password" placeholderTextColor={theme.colors.placeholder} secureTextEntry value={newPassword} onChangeText={setNewPassword} style={{ padding: 12, borderRadius: 12, backgroundColor: theme.colors.surface, color: theme.colors.text }} />
+        <AuthField label="Verification code" value={code} onChange={setCode} code disabled={busy} />
+        <AuthField label="New password" value={newPassword} onChange={setNewPassword} password disabled={busy} />
+        <AuthField label="Confirm password" value={confirmation} onChange={setConfirmation} password disabled={busy} />
+        <Text style={{ color: theme.colors.muted }}>{passwordRequirements}</Text>
       </>}
       <ActionButton variant="primary" disabled={busy} onPress={() => { void passwordAction(); }}>{codeSent ? 'Confirm new password' : 'Send reset code'}</ActionButton>
     </View>}

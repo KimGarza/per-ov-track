@@ -1,5 +1,8 @@
+import { apiPost } from '@/src/services/api';
+import { AppState, Platform } from 'react-native';
+import { emailSignIn } from '@/src/services/cognito';
 import { clearBillingIdentity } from '@/src/services/billing';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { authConfig, decodeProfile, loadSession, redirectUri, refreshSession, revokeSession, saveSession, toSession, type Profile, type Session } from '@/src/services/auth';
@@ -10,6 +13,7 @@ type AuthContextValue = {
   session: Session | null;
   profile: Profile | null;
   signIn: (provider?: 'Google' | 'SignInWithApple', mode?: 'login' | 'signup') => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 const Context = createContext<AuthContextValue | null>(null);
@@ -20,6 +24,7 @@ export const useAuth = () => {
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const generation = useRef(0);
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -33,46 +38,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
+  const finishSignIn = useCallback(async (next: Session, mode: 'login' | 'signup' = 'login', attempt = generation.current) => {
+    const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+    if (!base) throw new Error('Account service is not configured.');
+    const response = await fetch(`${base}/users/me/sync`, { method: 'POST', headers: { Authorization: `Bearer ${next.idToken}` }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(response.status === 403 ? 'Please verify your email before continuing.' : 'Your account could not be initialized. Please try again.');
+    const result = await response.json();
+    if (mode === 'signup' && result.created === false) {
+      await revokeSession(next);
+      throw new Error('This account is already registered. Choose Sign in to continue.');
+    }
+    if (attempt !== generation.current) return;
+    await saveSession(next);
+    if (attempt !== generation.current) return;
+    setProfile(decodeProfile(next.idToken)); setSession(next);
+  }, []);
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    const attempt = ++generation.current;
+    await finishSignIn(await emailSignIn(email, password), 'login', attempt);
+  }, [finishSignIn]);
   const signIn = useCallback(async (provider?: 'Google' | 'SignInWithApple', mode: 'login' | 'signup' = 'login') => {
+    const attempt = ++generation.current;
+    if (!provider) throw new Error('Choose Email, Google, or Apple to continue.');
     const { clientId, discovery } = authConfig();
     const request = new AuthSession.AuthRequest({
       clientId, redirectUri, responseType: AuthSession.ResponseType.Code,
-      scopes: ['openid', 'email', 'profile'], usePKCE: true,
-      extraParams: {
-        ...(provider ? { identity_provider: provider } : {}),
-        ...(!provider && mode === 'signup' ? { screen_hint: 'signup' } : {}),
-      },
+      scopes: ['openid', 'email', 'profile', 'aws.cognito.signin.user.admin'], usePKCE: true,
+      extraParams: { identity_provider: provider, prompt: provider === 'Google' ? 'select_account' : 'login' },
     });
     await request.makeAuthUrlAsync(discovery);
-    if (__DEV__) console.info('Cognito OAuth callback URL (must match Cognito allowlist):', redirectUri);
-    const result = await request.promptAsync(discovery, { preferEphemeralSession: false });
+    const result = await request.promptAsync(discovery, { preferEphemeralSession: true });
     if (result.type !== 'success' || !result.params.code) {
-      if (result.type === 'error') throw new Error(result.params.error_description ?? 'Authentication failed');
+      if (result.type === 'error') throw new Error('Provider sign-in could not be completed. Please try again.');
       return;
     }
     if (!request.codeVerifier) throw new Error('PKCE verifier missing.');
-    const token = await AuthSession.exchangeCodeAsync({
-      clientId, code: result.params.code, redirectUri, extraParams: { code_verifier: request.codeVerifier },
-    }, discovery);
+    const token = await AuthSession.exchangeCodeAsync({ clientId, code: result.params.code, redirectUri, extraParams: { code_verifier: request.codeVerifier } }, discovery);
     const next = toSession(token);
-    await saveSession(next);
-    setSession(next);
-    setProfile(decodeProfile(next.idToken));
-    // Account sync is handled by the authenticated API; never send an unverified client-supplied user ID.
-    try {
-      const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-      if (base) {
-        const response = await fetch(`${base}/users/me/sync`, { method: 'POST', headers: { Authorization: `Bearer ${next.idToken}` } });
-        if (!response.ok) console.warn('Account sync failed', response.status);
-      }
-    } catch { console.warn('Account sync unavailable'); }
-  }, []);
+    await finishSignIn(next, mode, attempt);
+  }, [finishSignIn]);
+
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    const renew = async () => {
+      const next = await refreshSession(session);
+      if (active) { setSession(next); setProfile(next ? decodeProfile(next.idToken) : null); }
+    };
+    const timer = setTimeout(() => { void renew(); }, Math.max(30000, (session.expiresAt - Date.now()/1000 - 90)*1000));
+    const foreground = AppState.addEventListener('change', state => { if(state==='active')void renew(); });
+    return () => { active=false;clearTimeout(timer);foreground.remove(); };
+  }, [session]);
 
   const signOut = useCallback(async () => {
+    generation.current++;
+    if (session) await apiPost('/auth/sign-out', {}, { token: session.idToken }).catch(() => {});
     await clearBillingIdentity().catch(() => {});
     await revokeSession(session);
     setSession(null); setProfile(null);
+    const { clientId, logoutEndpoint } = authConfig();
+    const returnUri = process.env.EXPO_PUBLIC_COGNITO_LOGOUT_URL || (Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/welcome` : 'crimsonrhythm://welcome');
+    const url = `${logoutEndpoint}?client_id=${encodeURIComponent(clientId)}&logout_uri=${encodeURIComponent(returnUri)}`;
+    if (Platform.OS === 'web') window.location.assign(url);
+    else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session]);
-  const value = useMemo(() => ({ ready, session, profile, signIn, signOut }), [ready, session, profile, signIn, signOut]);
+  const value = useMemo(() => ({ ready, session, profile, signIn, signInWithEmail, signOut }), [ready, session, profile, signIn, signInWithEmail, signOut]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -81,7 +81,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               </View>
               <Text accessibilityRole="header" style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</Text>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: compact ? 12 : 24, gap: 16 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[g.panelContent, { padding: compact ? 12 : 24 }]}>
               <PrimaryPanels key={panel === 'password' || panel === 'delete-account' ? panel : pages[0]} panel={panel} onClose={() => dispatch({ type: 'close-panel' })} onChange={value => dispatch({ type: 'navigate', panel: value })} />
             </ScrollView>
           </View>}

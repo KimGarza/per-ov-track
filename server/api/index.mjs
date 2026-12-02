@@ -1,3 +1,4 @@
+import { provisionAccount, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { parseResetRange } from './reset-range.mjs';
 import { allowsDevelopmentBrowser, entitledPool, isPaidRoute, verifyAndSaveAccess } from './subscription-access.mjs';
 import { readFileSync } from 'node:fs';
@@ -39,6 +40,13 @@ async function rawPool() {
   }
   return poolPromise;
 }
+let freeAccessKeyPromise;
+async function freeAccessKey() {
+  if (!process.env.FREE_ACCESS_SECRET_ARN) return undefined;
+  if (!freeAccessKeyPromise) freeAccessKeyPromise = secrets.send(new GetSecretValueCommand({ SecretId: process.env.FREE_ACCESS_SECRET_ARN }))
+    .then(result => JSON.parse(result.SecretString).key).catch(error => { freeAccessKeyPromise=undefined; throw error; });
+  return freeAccessKeyPromise;
+}
 export async function handler(event) {
   // Browsers send preflight without bearer credentials. API Gateway owns CORS headers.
   if (event?.requestContext?.http?.method === 'OPTIONS') {
@@ -68,20 +76,44 @@ export async function handler(event) {
   }
   const userId = event.requestContext?.authorizer?.jwt?.claims?.sub;
   if (!userId) return json(401, { error: 'Authentication required' });
+  const tokenClaims = event.requestContext.authorizer.jwt.claims;
+  const tokenFamily = tokenClaims.origin_jti ?? tokenClaims.jti;
+  if (tokenFamily) {
+    try {
+      const db = await rawPool();
+      if ((await db.query('SELECT 1 FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()',[tokenFamily])).rows.length) return json(401,{ error: 'Session ended. Sign in again.' });
+      if (method === 'POST' && path.endsWith('/auth/sign-out')) {
+        // Retain for the maximum Cognito refresh lifetime configured for this client.
+        await db.query("INSERT INTO auth_session_revocations(token_family,expires_at) VALUES($1,NOW()+INTERVAL '31 days') ON CONFLICT(token_family) DO NOTHING",[tokenFamily]);
+        return json(200,{ signedOut: true });
+      }
+    } catch { return json(503,{ error: 'Unable to verify your session.' }); }
+  }
   let paidDb;
   const pool = async () => paidDb ?? await rawPool();
+  const claims = event.requestContext.authorizer.jwt.claims;
   const verifyAccess = async () => {
-    if (allowsDevelopmentBrowser(event, process.env.APP_ENV, process.env.DEV_BROWSER_BYPASS)) {
-      return verifyAndSaveAccess({ db: await rawPool(), userId,
-        email: event.requestContext.authorizer.jwt.claims.email,
-        environment: process.env.APP_ENV, developmentBrowser: true });
+    if (!verifiedEmail(claims.email_verified)) throw new Error('Verified email required');
+    const developmentBrowser = allowsDevelopmentBrowser(event, process.env.APP_ENV, process.env.DEV_BROWSER_BYPASS);
+    let apiKey;
+    if (!developmentBrowser && process.env.REVENUECAT_SECRET_ARN) {
+      try {
+        const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
+        apiKey=JSON.parse(secret.SecretString).apiKey;
+      } catch { /* Free-access deadline is still authoritative if billing is temporarily unavailable. */ }
     }
-    if (!process.env.REVENUECAT_SECRET_ARN) throw new Error('Billing not configured');
-    const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
-    return verifyAndSaveAccess({ db: await rawPool(), userId,
-      email: event.requestContext.authorizer.jwt.claims.email,
-      apiKey: JSON.parse(secret.SecretString).apiKey, environment: process.env.APP_ENV });
+    return verifyAndSaveAccess({ db: await rawPool(), userId, email: claims.email, emailVerified: claims.email_verified,
+      identities: claims.identities, apiKey, environment: process.env.APP_ENV,
+      developmentBrowser, freeAccessKey: await freeAccessKey() });
   };
+  if (method === 'POST' && path.endsWith('/billing/choose-later')) {
+    try {
+      const access = await verifyAccess();
+      if (!access.active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
+      await (await rawPool()).query('UPDATE users SET plan_prompt_seen=true WHERE cognito_sub=$1',[userId]);
+      return json(200, { ...access, planPromptSeen: true });
+    } catch { return json(503, { error: 'Unable to check access. Please try again.' }); }
+  }
   if (method === 'GET' && path.endsWith('/billing/status')) {
     try { return json(200, await verifyAccess()); }
     catch { return json(503, { error: 'Unable to verify subscription. Please try again.' }); }
@@ -126,31 +158,16 @@ export async function handler(event) {
     try {
       const claims = event.requestContext.authorizer.jwt.claims;
       const db = await pool();
-      // Bootstrap schema for dev. Replace with versioned migrations before production.
-      await db.query(`CREATE TABLE IF NOT EXISTS users (
-        id UUID PRIMARY KEY,
-        cognito_sub TEXT UNIQUE NOT NULL,
-        email TEXT,
-        first_name TEXT,
-        last_name TEXT,
-        display_name TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )`);
-      const { rows } = await db.query(
-        `INSERT INTO users (id, cognito_sub, email, first_name, last_name, display_name)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (cognito_sub) DO UPDATE SET
-           last_login_at = NOW(), updated_at = NOW(),
-           email = COALESCE(EXCLUDED.email, users.email),
-           first_name = COALESCE(EXCLUDED.first_name, users.first_name),
-           last_name = COALESCE(EXCLUDED.last_name, users.last_name),
-           display_name = COALESCE(EXCLUDED.display_name, users.display_name)
-         RETURNING id, display_name, created_at`,
-        [randomUUID(), userId, claims.email ?? null, claims.given_name ?? null, claims.family_name ?? null, claims.name ?? null],
-      );
-      return json(200, { user: rows[0] });
+      if (!verifiedEmail(claims.email_verified)) return json(403, { error: 'Verify your email before continuing.' });
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const { user, created } = await provisionAccount(client, claims);
+        await freeAccessFor(client,user,claims,await freeAccessKey());
+        await client.query('COMMIT');
+        return json(200, { user: { id: user.id, display_name: user.display_name, created_at: user.created_at, billing_id: user.billing_id }, created });
+      } catch (error) { await client.query('ROLLBACK').catch(()=>{}); throw error; }
+      finally { client.release(); }
     } catch (error) {
       console.error('User sync failed', { name: error.name, code: error.code });
       return json(503, { error: 'Account sync temporarily unavailable' });

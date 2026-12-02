@@ -10,7 +10,7 @@ import { useAppTheme } from './ThemeProvider';
 import { ActionButton } from './ActionButton';
 export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const { profile } = useAuth();
-  const { status, refresh } = useSubscription();
+  const { status, access, refresh } = useSubscription();
   const { styles: g } = useAppTheme();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -18,7 +18,8 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const [storeActive, setStoreActive] = useState(false);
   const mounted = useRef(true);
   const locked = useRef(false);
-  const userId = profile?.sub ?? '';
+  const userId = access?.billingId ?? profile?.sub ?? '';
+  const paid = access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
   const run = useCallback(async (operation: 'load' | 'restore' | 'manage' | 'purchase', item?: PurchasesPackage) => {
     if (locked.current || !userId) return;
@@ -36,8 +37,8 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
       if (!verified) {
         if (operation !== 'load') setMessage('We could not verify your subscription. Please try again.');
       }
-      else if (operation === 'restore') setMessage(verified.active ? 'Your subscription is restored.' : 'No active subscription was found.');
-      else if (operation === 'purchase') setMessage(verified.active ? 'Thank you! Your subscription is active.' : 'Your purchase is awaiting verification. Tap Refresh status shortly.');
+      else if (operation === 'restore') setMessage(verified.subscriptionActive ? 'Your subscription is restored.' : 'No active subscription was found.');
+      else if (operation === 'purchase') setMessage(verified.subscriptionActive ? 'Thank you! Your subscription is active.' : 'Your purchase is awaiting verification. Tap Refresh status shortly.');
       if (!unavailable) {
         const result = await loadBilling(userId);
         if (mounted.current) { setPackages(result.packages); setStoreActive(!!result.customerInfo.entitlements.active.premium); }
@@ -53,26 +54,27 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   }, [run]);
   return <View style={g.stack}>
     {billingTestMode() && <Text style={g.eyebrow}>Development test · No real money</Text>}
-    {status === 'active' ? <Text style={g.sectionHeading}>Subscription active</Text> : <>
+    {paid ? <Text style={g.sectionHeading}>Subscription active</Text> : <>
       {subscriptionPlans.map(plan => {
         const item = packageForPlan(packages,plan);
-        return <View key={plan.id} style={[g.card,g.formSection]}>
+        return <View key={plan.id} style={g.planOption}>
           <Text style={g.sectionHeading}>{plan.title}</Text>
           <Text style={g.heading}>{item?.product.priceString ?? plan.price}<Text style={g.body}> / {plan.period}</Text></Text>
-          <ActionButton variant="primary" disabled={busy || !!unavailable || !item || storeActive || status === 'loading' || status === 'error'} onPress={() => { if(item) void run('purchase',item); }}>Choose {plan.id}</ActionButton>
+          <ActionButton variant="primary" disabled={busy || !!unavailable || !item || storeActive || status === 'loading'} onPress={() => { if(item) void run('purchase',item); }}>Choose {plan.id}</ActionButton>
         </View>;
       })}
       {storeActive && <Text style={g.caption}>A purchase was found. Refresh or restore it to verify access to this account.</Text>}
       {!paywall && unavailable && <Text style={g.caption}>{unavailable}</Text>}
       {!unavailable && !busy && packages.length === 0 && <Text style={g.caption}>Plans are not available yet. Please try again later.</Text>}
     </>}
+    {paywall && <ActionButton variant="quiet" disabled={busy || !!unavailable} onPress={() => { void run('restore'); }}>Restore a purchase</ActionButton>}
     {!paywall && <View style={g.tagRow}>
       <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('restore'); }}>Restore purchases</ActionButton>
       <ActionButton disabled={busy} onPress={() => { void run('load'); }}>Refresh status</ActionButton>
-      {status === 'active' && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
+      {paid && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
     </View>}
     {!paywall && <Text style={g.caption}>Both plans include full access. Subscriptions renew automatically until canceled. The checkout shows the final price and renewal terms. Deleting the app or your account does not cancel a subscription.</Text>}
     {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
-    {!paywall && !!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
+    {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
   </View>;
 }

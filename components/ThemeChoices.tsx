@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from './Themed';
 import { themeOptions, themes } from '@/constants/Theme';
@@ -5,6 +6,8 @@ import { useAppTheme } from './ThemeProvider';
 
 /** A distinct, anchored group that stays open while themes are previewed. */
 export function ThemeChoices() {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
   const { name, setName, theme, styles: g } = useAppTheme();
   return <View style={g.themePopover}>
     <View pointerEvents="none" accessible={false} style={g.themePopoverPointer} />
@@ -12,8 +15,8 @@ export function ThemeChoices() {
       {themeOptions.map(option => {
         const selected = name === option.id;
         return <Pressable key={option.id} accessibilityRole="radio" accessibilityLabel={option.label}
-          accessibilityState={{ checked: selected }} onPress={() => setName(option.id)}
-          style={({ pressed }) => [g.themeOption, selected && g.themeOptionSelected, pressed && { opacity: 0.75 }]}>
+          accessibilityState={{ checked: selected }} onHoverIn={() => setHovered(option.id)} onHoverOut={() => setHovered(null)} onFocus={() => setFocused(option.id)} onBlur={() => setFocused(null)} onPress={() => setName(option.id)}
+          style={({ pressed }) => [g.themeOption, selected && g.themeOptionSelected, hovered === option.id && g.interactionHover, focused === option.id && g.interactionFocus, pressed && { opacity: 0.75 }]}>
           <View accessible={false} style={[g.themeSwatch, { backgroundColor: themes[option.id].colors.background, borderColor: themes[option.id].colors.primary }]} />
           <Text style={[g.label, { flex: 1, flexShrink: 1, fontSize: 14 }]}>{option.label}</Text>
           <View accessible={false} style={[g.themeCheck, selected && { backgroundColor: theme.colors.primary }]}>

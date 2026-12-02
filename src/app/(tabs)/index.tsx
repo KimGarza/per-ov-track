@@ -1,3 +1,4 @@
+import { FreeAccessNotice } from '@/components/FreeAccessNotice';
 import { predictionData } from '@/utils/cycleSettings';
 import { JournalBook, JournalIconButton } from '@/components/JournalBook';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -65,6 +66,7 @@ export default function HomeScreen() {
         <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>Crimson Rhythm</Text><DailyVerseReference day={today} onRead={() => setVerseOpen(true)} /></View>
         <JournalIconButton onPress={() => setJournalOpen(true)} /><VerseIconButton onPress={() => setVerseOpen(true)} />
       </View>
+      <FreeAccessNotice />
       {!ready ? <View style={g.card}>
         <Text accessibilityLiveRegion="polite" style={g.body}>{error ?? 'Loading your calendar…'}</Text>
         {error && <Pressable accessibilityRole="button" onPress={() => { void retry(); }} style={g.button}><Text style={g.buttonText}>Try again</Text></Pressable>}

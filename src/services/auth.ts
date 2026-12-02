@@ -17,11 +17,13 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
 const storageKey = 'crimson-rhythm-session-v1';
 
 export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number };
-export type Profile = { sub: string; email?: string; name?: string; given_name?: string; family_name?: string };
+export type Profile = { sub: string; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string };
 
 export function authConfig() {
   if (!domain || !clientId) throw new Error('Cognito is not configured. Set EXPO_PUBLIC_COGNITO_DOMAIN and EXPO_PUBLIC_COGNITO_CLIENT_ID.');
-  return { clientId, discovery: {
+  const region = process.env.EXPO_PUBLIC_COGNITO_REGION?.trim() || domain.split('.auth.')[1]?.split('.')[0];
+  if (!region) throw new Error('Set EXPO_PUBLIC_COGNITO_REGION for this Cognito domain.');
+  return { clientId, region, logoutEndpoint: `https://${domain}/logout`, discovery: {
     authorizationEndpoint: `https://${domain}/oauth2/authorize`,
     tokenEndpoint: `https://${domain}/oauth2/token`,
     revocationEndpoint: `https://${domain}/oauth2/revoke`,

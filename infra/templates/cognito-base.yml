@@ -16,6 +16,7 @@ Resources:
   UserPool:
     Type: AWS::Cognito::UserPool
     Properties:
+      UserPoolTier: ESSENTIALS
       UserPoolName: !Sub 'crimrhyth-${env}-users'
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]

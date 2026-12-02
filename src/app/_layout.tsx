@@ -59,7 +59,7 @@ function AccountApp() {
 function RootLayoutNav() {
   const { theme } = useAppTheme();
   const { ready, session } = useAuth();
-  const { status } = useSubscription();
+  const { canEnter } = useSubscription();
   if (!ready) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>;
 
 
@@ -68,7 +68,7 @@ function RootLayoutNav() {
       <StatusBar style={theme.statusBar} />
       <Stack>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session && status === 'active'}>
+        <Stack.Protected guard={!!session && canEnter}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="cloud-check" options={{ title: 'Cloud connection test' }} />
         </Stack.Protected>
@@ -78,10 +78,15 @@ function RootLayoutNav() {
           <Stack.Screen name="support" options={{ title: 'Help & Support' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          <Stack.Screen name="sign-up" options={{ headerShown: false }} />
+          <Stack.Screen name="verify-email" options={{ headerShown: false }} />
+          <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
+          <Stack.Screen name="reset-password" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session && status === 'active'}><Stack.Screen name="modal" options={{ presentation: 'modal' }} /></Stack.Protected>
+        <Stack.Protected guard={!!session && canEnter}><Stack.Screen name="modal" options={{ presentation: 'modal' }} /></Stack.Protected>
       </Stack>
     </ThemeProvider>
   );

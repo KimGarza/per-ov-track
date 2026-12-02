@@ -19,6 +19,7 @@ Resources:
   HostedDomain:
     Type: AWS::Cognito::UserPoolDomain
     Properties:
+      ManagedLoginVersion: 2
       Domain: !Sub 'crimrhyth-${env}-${AWS::AccountId}-login'
       UserPoolId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
   GoogleProvider:
@@ -34,6 +35,7 @@ Resources:
         authorize_scopes: 'openid email profile'
       AttributeMapping:
         email: email
+        email_verified: email_verified
         username: sub
   AppleProvider:
     Type: AWS::Cognito::UserPoolIdentityProvider
@@ -49,6 +51,7 @@ Resources:
         authorize_scopes: 'email name'
       AttributeMapping:
         email: email
+        email_verified: email_verified
         username: sub
   MobileClient:
     Type: AWS::Cognito::UserPoolClient
@@ -57,9 +60,13 @@ Resources:
       ClientName: !Sub 'crimrhyth-${env}-mobile-client'
       UserPoolId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
       GenerateSecret: false
+      EnableTokenRevocation: true
+      RefreshTokenValidity: 30
+      TokenValidityUnits: {RefreshToken: days}
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
-      AllowedOAuthScopes: [openid, email, profile]
+      AllowedOAuthScopes: [openid, email, profile, aws.cognito.signin.user.admin]
       SupportedIdentityProviders: !If
         - WithGoogle
         - [COGNITO, Google, SignInWithApple]
@@ -68,8 +75,19 @@ Resources:
         - WithLocalWeb
         - [!Ref CallbackUrl, !Ref LocalWebCallbackUrl]
         - [!Ref CallbackUrl]
-      LogoutURLs: [!Ref LogoutUrl]
+      LogoutURLs: !If
+        - WithLocalWeb
+        - - !Ref LogoutUrl
+          - 'crimsonrhythm://welcome'
+          - !Join ['', [!Select [0, !Split ['/auth/callback', !Ref LocalWebCallbackUrl]], '/welcome']]
+        - [!Ref LogoutUrl, 'crimsonrhythm://welcome']
       PreventUserExistenceErrors: ENABLED
+  LoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Properties:
+      UserPoolId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
+      ClientId: !Ref MobileClient
+      UseCognitoProvidedValues: true
 Outputs:
   ClientId:
     Value: !Ref MobileClient
