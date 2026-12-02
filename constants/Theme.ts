@@ -96,11 +96,11 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   body: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: 16, lineHeight: 24 },
   button: { backgroundColor: theme.colors.primary, borderRadius: theme.radius.pill, paddingVertical: 17, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
   buttonText: { color: theme.colors.onPrimary, fontSize: 17, fontFamily: theme.fonts.body },
-  input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, padding: theme.spacing.md, minHeight: theme.layout.touchTarget, backgroundColor: theme.colors.calendarSurface, color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 16 },
+  input: { width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, padding: theme.spacing.md, minHeight: theme.layout.touchTarget, backgroundColor: theme.colors.calendarSurface, color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 16 },
   disabled: { opacity: theme.opacity.disabled },
   outlineButton: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, minHeight: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.sm },
   formSection: { gap: theme.spacing.sm },
-  sectionRule: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  sectionRule: { minWidth: 0, flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   rule: { flex: 1, height: 1, backgroundColor: theme.colors.olive, opacity: 0.6 },
   encouragement: { backgroundColor: theme.colors.roseWash, borderRadius: theme.radius.sm, padding: theme.spacing.md, gap: theme.spacing.sm },
   eyebrow: { color: theme.colors.olive, fontFamily: theme.fonts.body, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
@@ -108,8 +108,9 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   choiceTile: { flex: 1, minWidth: 80, minHeight: theme.forms.choiceMinHeight, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, padding: theme.spacing.sm, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm },
   choiceTileSelected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
   choiceTileLabel: { fontFamily: theme.fonts.heading, fontSize: 22, color: theme.colors.text, textAlign: 'center' },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
-  tag: { minHeight: theme.layout.touchTarget, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
+  tagRow: { flexDirection: 'row', justifyContent: 'space-evenly', flexWrap: 'wrap', gap: theme.spacing.sm },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: theme.radius.sm, minHeight: theme.layout.touchTarget },
+  tag: { flexGrow: 1, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
   tagSelected: { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.primary },
   tagText: { color: theme.colors.text, fontSize: theme.forms.tagFontSize, fontFamily: theme.fonts.body },
   moodChoice: { alignItems: 'center', justifyContent: 'center', minWidth: 55, minHeight: 82, gap: theme.spacing.xs, paddingVertical: theme.spacing.xs },
@@ -123,3 +124,8 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   authButtonText: { color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   authButtonPrimaryText: { color: '#FFFFFF' },
 });
+
+export const entryTones = {
+  past: { calendarPeriod: '#BEAA8E', calendarFertile: '#C8BBA5', todayPeriod: '#75614D', todayFertile: '#827054', primary: '#75614D', primaryEnd: '#907A61', rose: '#8B745B', roseSoft: '#D4C5AE', roseWash: '#EEE5D8', text: '#4C3D2D', surface: '#FBF6EC', calendarSurface: '#FBF6EC', border: '#CFBDA5', olive: '#827054', placeholder: '#99866F' },
+  future: { calendarPeriod: '#CDCDCD', calendarFertile: '#DDDDDD', todayPeriod: '#777777', todayFertile: '#888888', primary: '#777777', primaryEnd: '#888888', rose: '#888888', roseSoft: '#D4D4D4', roseWash: '#EAEAEA', text: '#666666', surface: '#F7F7F7', calendarSurface: '#F7F7F7', border: '#D2D2D2', olive: '#888888', placeholder: '#999999' },
+};

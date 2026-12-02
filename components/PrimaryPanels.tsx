@@ -1,11 +1,8 @@
 import { SupportContent } from './SupportContent';
-import { ClearCycleData } from './ClearCycleData';
+import { CycleSettings } from './CycleSettings';
 import { AccountContent } from './AccountContent';
 import { BillingContent } from './BillingContent';
 import { Pressable, View } from 'react-native';
-import { useCycleData } from './CycleDataProvider';
-import { analyzeCycles } from '@/utils/cycleInsights';
-import { dateKey } from '@/utils/cycle';
 import { Text } from '@/components/Themed';
 import { themeOptions } from '@/constants/Theme';
 import { useAppTheme } from './ThemeProvider';
@@ -16,9 +13,7 @@ import { JournalContent } from './JournalContent';
 export type PrimaryPanel = 'account' | 'account-options' | 'password' | 'delete-account' | 'themes' | 'settings' | 'billing' | 'subscription' | 'insights' | 'faith' | 'journal' | 'support' | 'privacy';
 export const panelTitles: Record<PrimaryPanel, string> = { account: 'My Account', 'account-options': 'Account options', password: 'Change password', 'delete-account': 'Delete account', themes: 'Themes', settings: 'Settings', billing: 'Billing', subscription: 'Subscription', insights: 'Insights', faith: 'Faith & guidance', journal: 'Journal & goals', support: 'Help & Support', privacy: 'Privacy & Data' };
 export function PrimaryPanels({ panel, onClose, onChange }: { panel: PrimaryPanel; onClose: () => void; onChange: (panel: PrimaryPanel) => void }) {
-  const { theme, styles: g, setName } = useAppTheme();
-  const { data, onboarding } = useCycleData();
-  const insights = analyzeCycles(data, dateKey(new Date()), onboarding);
+  const { styles: g, setName } = useAppTheme();
   if (panel === 'account' || panel === 'account-options' || panel === 'password' || panel === 'delete-account') return <AccountContent section={panel} onNavigate={onChange} />;
   if (panel === 'billing' || panel === 'subscription') return <BillingContent />;
   if (panel === 'insights') return <InsightsContent />;
@@ -33,11 +28,6 @@ export function PrimaryPanels({ panel, onClose, onChange }: { panel: PrimaryPane
     <Text style={g.caption}>For privacy questions, contact support@crimsonrhythm.app.</Text>
   </View>;
   if (panel === 'support') return <SupportContent onClose={onClose} />;
-  if (panel === 'settings') return <View style={{ gap: theme.spacing.md }}>
-    <Text style={g.sectionHeading}>Your cycle</Text>
-    <Text style={g.body}>Typical cycle: {insights.cycleLength} days · Period: {insights.periodLength} days</Text>
-    <Text style={g.caption}>Your estimates improve as you track.</Text>
-    <ClearCycleData />
-  </View>;
+  if (panel === 'settings') return <CycleSettings />;
   return null;
 }

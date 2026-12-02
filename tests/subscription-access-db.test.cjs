@@ -24,6 +24,9 @@ test('PostgreSQL RLS enforces subscription, account ownership, expiration, test 
     await assert.rejects(asPaid('sub-a','dev',()=>db.query('INSERT INTO cycle_sync_accounts(user_id) VALUES($1)',[a])),/row-level security/);
     await db.query("UPDATE subscription_access SET active=true,expires_at=NOW()+INTERVAL '1 hour',verified_until=NOW()+INTERVAL '5 minutes' WHERE user_id=$1",[a]);
     assert.deepEqual((await asPaid('sub-a','prod',()=>db.query('SELECT user_id FROM cycle_profiles'))).rows.map(row=>row.user_id),[a]);
+    await asPaid('sub-a','prod',()=>db.query("UPDATE cycle_profiles SET cycle_length_days=30,period_length_days=4,ovulation_day=16,prediction_start='2026-12-01',use_custom_lengths=true,predictions_enabled=true WHERE user_id=$1",[a]));
+    const preferences=(await asPaid('sub-a','prod',()=>db.query('SELECT ovulation_day,use_custom_lengths,predictions_enabled FROM cycle_profiles'))).rows[0];
+    assert.equal(preferences.ovulation_day,16);assert.equal(preferences.use_custom_lengths,true);assert.equal(preferences.predictions_enabled,true);
     await assert.rejects(asPaid('sub-a','prod',()=>db.query('INSERT INTO cycle_sync_accounts(user_id) VALUES($1)',[b])),/row-level security/);
     await assert.rejects(asPaid('sub-a','dev',()=>db.query('UPDATE subscription_access SET active=true')),/permission denied/);
     await db.query('UPDATE subscription_access SET is_sandbox=true WHERE user_id=$1',[a]);
@@ -56,6 +59,8 @@ test('server-verified purchase persists access; failed verification never grants
   const {handleCycleSync}=await import('../server/api/cycle-sync.mjs');
   const saved=await handleCycleSync(paid,'purchase-user','POST',{mutationId:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',generation:0,baseRevision:0,entry:{date:'2000-01-01',kind:'menstrual',mood:'Calm'}});
   assert.equal(saved.statusCode,200);
+  const futureEntry=await handleCycleSync(paid,'purchase-user','POST',{mutationId:'bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb',generation:0,baseRevision:1,entry:{date:'2099-01-01',kind:null,mood:'Happy'}});
+  assert.equal(futureEntry.statusCode,400);
   const downloaded=await handleCycleSync(paid,'purchase-user','GET',{since:0});
   assert.equal(JSON.parse(downloaded.body).entries[0].mood,'Calm');
   assert.equal((await entitledPool(adapter,'other-user','dev').query('SELECT * FROM cycle_profiles')).rows.length,0);

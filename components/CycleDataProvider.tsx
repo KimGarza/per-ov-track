@@ -43,7 +43,7 @@ function useCycleState() {
       setOnboarding(answers);
       setError(null);
       setReady(true);
-      if (session && api && !answers.completed) {
+      if (session && api && !await AsyncStorage.getItem(`${accountOnboardingKey}:pending`)) {
         try {
           const response = await fetch(`${api}/cycle/profile`, { headers: { Authorization: `Bearer ${session.idToken}` } });
           if (response.ok && active()) {
@@ -51,7 +51,7 @@ function useCycleState() {
             if (remote?.onboarding_completed_at && active()) {
               const restored = { completed: true, lastPeriodStart: remote.last_period_start?.slice(0,10) ?? undefined,
                 lastOvulation: remote.last_ovulation_date?.slice(0,10) ?? undefined, pregnancyIntent: remote.pregnancy_intent ?? undefined,
-                cycleLength: remote.cycle_length_days ?? 28, periodLength: remote.period_length_days ?? 5 };
+                cycleLength: remote.cycle_length_days ?? 28, periodLength: remote.period_length_days ?? 5, ovulationDay: remote.ovulation_day ?? undefined, predictionStart: remote.prediction_start?.slice(0,10) ?? undefined, useCustomLengths: remote.use_custom_lengths ?? false, predictionsEnabled: remote.predictions_enabled ?? undefined };
               await AsyncStorage.setItem(accountOnboardingKey, JSON.stringify(restored));
               if (active()) setOnboarding(restored);
             }
@@ -104,16 +104,17 @@ function useCycleState() {
     return operation;
   }, [ready, accountId, accountStorageKey]);
   const saveRange = useCallback((kind: CycleKind | null, start: string, end: string, observation?: CycleObservation) => {
-    if (kind && (start > dateKey(new Date()) || end > dateKey(new Date()))) return Promise.reject(new Error('Cannot record future menstrual or ovulation dates.'));
+    if (kind && (start > dateKey(new Date()) || end > dateKey(new Date()))) return Promise.reject(new Error('Cannot add a check-in for a future day.'));
     return commit(previous => applyLoggedRange(previous, kind, start, end, dateKey(new Date()), observation));
   }, [commit]);
   const saveJournal = useCallback((day: string, entry: JournalEntry) => {
     const key = dateKey(parseDate(day));
+    if (key > dateKey(new Date())) return Promise.reject(new Error('Future days are view-only.'));
     return commit(previous => ({ ...previous, journal: { ...previous.journal, [key]: entry } }));
   }, [commit]);
   const saveDay = useCallback((day: string, kind: CycleKind | null, entry: JournalEntry, confirmed = true, observation?: CycleObservation) => {
     const key = dateKey(parseDate(day));
-    if (kind && key > dateKey(new Date())) return Promise.reject(new Error('Cannot record future menstrual or ovulation dates.'));
+    if (key > dateKey(new Date())) return Promise.reject(new Error('Cannot add a check-in for a future day.'));
     return commit(previous => {
       const next = applyLoggedRange(previous, kind, key, key, dateKey(new Date()), observation);
       if (kind && !confirmed) next.pendingDays = { ...next.pendingDays, [key]: true };
@@ -122,12 +123,24 @@ function useCycleState() {
   }, [commit]);
   const saveReflection = useCallback((day: string, entry: ReflectionEntry) => {
     const key = dateKey(parseDate(day));
+    if (key > dateKey(new Date())) return Promise.reject(new Error('Future days are view-only.'));
     return commit(previous => ({ ...previous, reflections: { ...previous.reflections, [key]: entry } }));
   }, [commit]);
   const saveDiary = useCallback((day: string, entry: string, style?: DiaryStyle) => {
     const key = dateKey(parseDate(day));
+    if (key > dateKey(new Date())) return Promise.reject(new Error('Future days are view-only.'));
     return commit(previous => ({ ...previous, diary: { ...previous.diary, [key]: entry }, ...(style ? { diaryStyles: { ...previous.diaryStyles, [key]: style } } : {}) }));
   }, [commit]);
+  const saveCycleSettings = useCallback(async (answers: CycleOnboarding) => {
+    if (!accountOnboardingKey) throw new Error('Account unavailable');
+    await AsyncStorage.setItem(accountOnboardingKey, JSON.stringify(answers));
+    await AsyncStorage.setItem(`${accountOnboardingKey}:pending`, 'true');
+    if (session && api) {
+      try { const response = await fetch(`${api}/cycle/profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(answers) }); if (response.ok) await AsyncStorage.removeItem(`${accountOnboardingKey}:pending`); }
+      catch { console.warn('Profile cloud sync unavailable'); }
+    }
+    setOnboarding(answers);
+  }, [session, api, accountOnboardingKey]);
   const saveOnboarding = useCallback(async (answers: CycleOnboarding) => {
     const period = answers.lastPeriodStart;
     const ovulation = answers.lastOvulation;
@@ -137,15 +150,8 @@ function useCycleState() {
       if (ovulation) next = applyLoggedRange(next, 'ovulation', ovulation, ovulation, dateKey(new Date()));
       return next;
     });
-    if (!accountOnboardingKey) throw new Error('Account unavailable');
-    await AsyncStorage.setItem(accountOnboardingKey, JSON.stringify(answers));
-    await AsyncStorage.setItem(`${accountOnboardingKey}:pending`, 'true');
-    if (session && api) {
-      try { const response = await fetch(`${api}/cycle/profile`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.idToken}` }, body: JSON.stringify(answers) }); if (response.ok) await AsyncStorage.removeItem(`${accountOnboardingKey}:pending`); }
-      catch { console.warn('Profile cloud sync unavailable'); }
-    }
-    setOnboarding(answers);
-  }, [commit, session, api, accountOnboardingKey]);
+    await saveCycleSettings(answers);
+  }, [commit, saveCycleSettings]);
   const syncNow = useCallback(() => {
     if (!accountId || !session || !api || !accountStorageKey || !ready) return Promise.resolve();
     // Capture narrowed values for the asynchronous callback.
@@ -213,7 +219,7 @@ function useCycleState() {
     queue.current = operation.catch(() => {});
     return operation;
   }, [ready, session, api, accountId, accountStorageKey, accountOnboardingKey]);
-  return { data, onboarding, syncStatus, syncNow, resetCycleData, saveOnboarding, saveDiary, saveReflection, ready, error, retry: load, saveRange, saveJournal, saveDay };
+  return { data, onboarding, syncStatus, syncNow, resetCycleData, saveOnboarding, saveCycleSettings, saveDiary, saveReflection, ready, error, retry: load, saveRange, saveJournal, saveDay };
 }
 const CycleContext = createContext<ReturnType<typeof useCycleState> | null>(null);
 export function CycleDataProvider({ children }: PropsWithChildren) {

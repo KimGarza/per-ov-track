@@ -57,3 +57,9 @@ aws ssm start-session --target INSTANCE_ID --document-name AWS-StartPortForwardi
 ```
 
 DBeaver: host `127.0.0.1`, port `15432`, database `crimrhyth_dev`, credentials from AWS Secrets Manager. Configure TLS with the RDS CA and hostname verification appropriate for a tunnel. Terminate the temporary instance/stack when no longer needed.
+
+## Cycle settings and calendar update
+
+Migration `010_cycle_prediction_preferences.sql` stores an explicit ovulation cycle day, optional prediction baseline, custom estimate lengths and pause/resume preference. Refreshing anticipated dates changes calculation preferences only, not dated observations, check-ins or journal history. The calendar Update cycle data action opens Cycle Settings. Bottom tab navigation is removed; Insights, Faith and Journal remain available in the side menu. Future day check-ins are read-only; past dates use the same form with a muted sepia treatment and Edit/Cancel/Save. Themes expands within the persistent side menu. Clear choices start unselected, check real saved records, and offer calendar/month ranges before confirmation.
+
+The reported browser feedback failure is an API Gateway OPTIONS preflight returning 401. CORS/routing configuration was deliberately left unchanged under the user's instruction to explain that issue only.

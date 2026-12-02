@@ -33,7 +33,7 @@ export async function handleCycleSync(db, userSub, method, body) {
       await client.query('ROLLBACK'); return response(409, { error: 'ENTRY_CONFLICT', date: entry.date });
     }
     if (!entry.deleted && ![null,'menstrual','ovulation'].includes(entry.kind ?? null)) { await client.query('ROLLBACK'); return response(400, { error: 'Invalid cycle marking' }); }
-    if (!entry.deleted && entry.kind && entry.date > new Date().toISOString().slice(0,10)) { await client.query('ROLLBACK'); return response(400, { error: 'Future cycle marking' }); }
+    if (!entry.deleted && entry.date > new Date().toISOString().slice(0,10)) { await client.query('ROLLBACK'); return response(400, { error: 'Future entries are not allowed' }); }
     const revision = Number(state.revision) + 1;
     const safeText = (value, max) => typeof value === 'string' ? value.slice(0,max) : null;
     await client.query(`INSERT INTO cycle_day_entries (id,user_id,entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,diary_style,reflection,deleted_at,sync_revision)

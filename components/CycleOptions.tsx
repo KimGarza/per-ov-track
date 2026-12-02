@@ -19,8 +19,8 @@ export function CycleOptions({ kind, flow, mucus, onFlow, onMucus, disabled = fa
         <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 12 }}>{value.charAt(0).toUpperCase() + value.slice(1)}</Text>
       </Pressable>)}
     </View> : <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs }}>
-        {([{ value: 'dry', label: 'Dry' }, { value: 'sticky', label: 'Sticky' }, { value: 'creamy', label: 'Creamy' }, { value: 'watery', label: 'Watery' }, { value: 'stretchy', label: 'Stretchy · egg-white' }] as const).map(option => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: mucus === option.value }} aria-pressed={mucus === option.value} disabled={disabled} onPress={() => onMucus(mucus === option.value ? undefined : option.value)} style={[g.outlineButton, { backgroundColor: mucus === option.value ? theme.colors.calendarFertile : theme.colors.surface, borderColor: mucus === option.value ? theme.colors.todayFertile : theme.colors.border }]}><Text style={g.body}>{option.label}</Text></Pressable>)}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', gap: theme.spacing.sm }}>
+        {([{ value: 'dry', label: 'Dry' }, { value: 'sticky', label: 'Sticky' }, { value: 'creamy', label: 'Creamy' }, { value: 'watery', label: 'Watery' }, { value: 'stretchy', label: 'Stretchy · egg-white' }] as const).map(option => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: mucus === option.value }} aria-pressed={mucus === option.value} disabled={disabled} onPress={() => onMucus(mucus === option.value ? undefined : option.value)} style={[g.tag, { flexBasis: '28%', flexGrow: 1, backgroundColor: mucus === option.value ? theme.colors.calendarFertile : theme.colors.surface, borderColor: mucus === option.value ? theme.colors.todayFertile : theme.colors.border }]}><Text style={[g.tagText, {flexShrink:1,textAlign:'center'}]}>{option.label}</Text></Pressable>)}
       </View>
       <Text style={[g.body, { fontSize: 12 }]}>Log what you notice. This does not confirm ovulation.</Text>
     </>}
