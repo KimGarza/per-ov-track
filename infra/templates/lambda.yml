@@ -9,6 +9,12 @@ Parameters:
     Type: String
     Default: ''
     Description: Optional Secrets Manager ARN containing JSON with apiKey (RevenueCat v1 secret key).
+  RevenueCatMonthlyProductId:
+    Type: String
+    Default: crimson_monthly
+  RevenueCatAnnualProductId:
+    Type: String
+    Default: crimson_annual
 Conditions:
   HasRevenueCatSecret: !Not [!Equals [!Ref RevenueCatSecretArn, '']]
 Resources:
@@ -75,6 +81,8 @@ Resources:
       Environment:
         Variables:
           APP_ENV: !Ref env
+          REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
+          REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
           SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}

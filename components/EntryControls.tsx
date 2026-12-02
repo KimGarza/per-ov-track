@@ -5,7 +5,7 @@ import { dailyVerse } from '@/utils/faith';
 
 export function FormSectionHeading({ title }: { title: string }) {
   const { styles: g, theme } = useAppTheme();
-  return <View style={g.sectionRule}><Text accessibilityRole="header" style={g.sectionHeading}>{title}</Text><View style={g.rule} /><Text accessible={false} style={{ color: theme.colors.olive, fontSize: 23 }}>❧</Text></View>;
+  return <View style={g.sectionRule}><Text accessibilityRole="header" style={[g.sectionHeading, { flexShrink: 1 }]}>{title}</Text><View style={g.rule} /><Text accessible={false} style={{ color: theme.colors.olive, fontSize: 23 }}>❧</Text></View>;
 }
 export function Encouragement({ day }: { day: string }) {
   const { styles: g } = useAppTheme();

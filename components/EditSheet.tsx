@@ -17,7 +17,7 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close editor" disabled={busy} onPress={onClose} style={{ padding: 8, minWidth: 40, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
           </View>
-          <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
+          <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingRight: 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
           {footer && <View style={{ marginTop: theme.spacing.sm }}>{footer}</View>}
         </View>
       </KeyboardAvoidingView>

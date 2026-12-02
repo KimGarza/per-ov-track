@@ -40,8 +40,8 @@ export function MonthNavigation({ month, onChange, onTitlePress, compact = false
     <View style={s.monthRow}>{previous}<Text style={{ flex: 1, textAlign: 'center', color: theme.colors.text, fontSize: 13 }}>{cycleLabel}</Text>{next}</View>
   </>;
 }
-export function CalendarGrid({ month, today, days, selected, range, previewKind, predictedDays = {}, pendingDays = {}, phaseDays, onSelect, rowHeight: requestedRowHeight }: {
-  phaseDays?: Record<string, EstimatedPhase>; predictedDays?: Record<string, CycleKind>; pendingDays?: Record<string, true>; month: Date; today: string; days: Record<string, CycleKind>; selected?: string;
+export function CalendarGrid({ month, today, days, selected, range, previewKind, predictedDays = {}, pendingDays = {}, phaseDays, onSelect, maxSelectableDate, rowHeight: requestedRowHeight }: {
+  maxSelectableDate?: string; phaseDays?: Record<string, EstimatedPhase>; predictedDays?: Record<string, CycleKind>; pendingDays?: Record<string, true>; month: Date; today: string; days: Record<string, CycleKind>; selected?: string;
   range?: DateRange; previewKind?: CycleKind | null; onSelect: (key: string) => void; rowHeight?: number;
 }) {
   const { theme, todayMarker } = useAppTheme();
@@ -77,8 +77,9 @@ export function CalendarGrid({ month, today, days, selected, range, previewKind,
       const markerColor = kind === 'menstrual' ? c.todayPeriod : kind === 'ovulation' ? c.todayFertile : c.today;
       const label = [new Date(month.getFullYear(), month.getMonth(), day).toDateString(), isToday && 'Today', isPremenstrual && 'Possible premenstrual days (estimate)', phase && `Estimated ${phase} phase`, kind === 'menstrual' && 'Menstrual', estimated && 'Unconfirmed estimate', kind === 'ovulation' && 'Ovulation', inRange && 'In selected range', holidays[key]?.name].filter(Boolean).join(', ');
       return <View key={key} style={[s.cell, { height: rowHeight }, isToday && { paddingBottom: 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: inRange || key === selected }} onPress={() => onSelect(key)} style={[
+        <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!!maxSelectableDate && key > maxSelectableDate} accessibilityState={{ selected: inRange || key === selected, disabled: !!maxSelectableDate && key > maxSelectableDate }} onPress={() => onSelect(key)} style={[
           s.day,
+          !!maxSelectableDate && key > maxSelectableDate && { opacity: 0.3 },
           { maxWidth: Math.min(theme.calendar.dayMaxWidth, rowHeight - (isToday ? 12 : 4)) },
 
           (key === selected || inRange) && { borderWidth: 1.5, borderColor: kind === 'menstrual' ? c.todayPeriod : kind === 'ovulation' ? c.todayFertile : c.calendarText },

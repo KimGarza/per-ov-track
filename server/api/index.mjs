@@ -1,5 +1,5 @@
 import { parseResetRange } from './reset-range.mjs';
-import { fetchBillingStatus } from './billing.mjs';
+import { entitledPool, isPaidRoute, verifyAndSaveAccess } from './subscription-access.mjs';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
@@ -18,7 +18,7 @@ const json = (statusCode, body) => ({
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   body: JSON.stringify(body),
 });
-async function pool() {
+async function rawPool() {
   if (!poolPromise) {
     poolPromise = (async () => {
       const result = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.DB_SECRET_ARN }));
@@ -42,7 +42,7 @@ async function pool() {
 export async function handler(event) {
   // Direct IAM-authorized Lambda invoke only; HTTP requests always have requestContext.
   if (event?.internalOperation === 'migrate' && !event.requestContext) {
-    try { return json(200, await applyMigrations(await pool())); }
+    try { return json(200, await applyMigrations(await rawPool())); }
     catch (error) { console.error('Schema migration failed', { code: error.code, name: error.name }); return json(503, { error: 'Migration failed' }); }
   }
   const method = event.requestContext?.http?.method;
@@ -52,7 +52,7 @@ export async function handler(event) {
   // GitHub Actions invokes this directly with IAM; no public unauthenticated DB route is created.
   if (method === 'GET' && path === '/db-health') {
     try {
-      const db = await pool();
+      const db = await rawPool();
       const result = await db.query('SELECT 1 AS connected');
       return json(result.rows[0]?.connected === 1 ? 200 : 503, {
         status: result.rows[0]?.connected === 1 ? 'ok' : 'unavailable',
@@ -64,16 +64,24 @@ export async function handler(event) {
   }
   const userId = event.requestContext?.authorizer?.jwt?.claims?.sub;
   if (!userId) return json(401, { error: 'Authentication required' });
+  let paidDb;
+  const pool = async () => paidDb ?? await rawPool();
+  const verifyAccess = async () => {
+    if (!process.env.REVENUECAT_SECRET_ARN) throw new Error('Billing not configured');
+    const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
+    return verifyAndSaveAccess({ db: await rawPool(), userId,
+      email: event.requestContext.authorizer.jwt.claims.email,
+      apiKey: JSON.parse(secret.SecretString).apiKey, environment: process.env.APP_ENV });
+  };
   if (method === 'GET' && path.endsWith('/billing/status')) {
+    try { return json(200, await verifyAccess()); }
+    catch { return json(503, { error: 'Unable to verify subscription. Please try again.' }); }
+  }
+  if (isPaidRoute(path)) {
     try {
-      if (!process.env.REVENUECAT_SECRET_ARN) return json(503, { error: 'Billing verification is not configured' });
-      const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
-      const apiKey = JSON.parse(secret.SecretString).apiKey;
-      return json(200, await fetchBillingStatus({ userId, apiKey, allowSandbox: process.env.APP_ENV !== 'prod' }));
-    } catch (error) {
-      console.error('Billing verification unavailable', { name: error.name });
-      return json(503, { error: 'Unable to verify subscription. Please try again.' });
-    }
+      if (!(await verifyAccess()).active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
+      paidDb = entitledPool(await rawPool(), userId, process.env.APP_ENV);
+    } catch { return json(503, { error: 'Subscription verification unavailable. Please try again.' }); }
   }
   if (method === 'POST' && path.endsWith('/support/messages')) {
     const categories = ['Feedback', 'Technical issue', 'Account issue', 'Billing', 'Other'];
@@ -240,25 +248,27 @@ export async function handler(event) {
       const db = await pool();
       if (method === 'GET') {
         const { rows } = await db.query(
-          'SELECT onboarding_completed_at, last_period_start, last_ovulation_date, pregnancy_intent, cycle_length_days, period_length_days FROM cycle_profiles WHERE user_id = (SELECT id FROM users WHERE cognito_sub = $1)',
+          'SELECT onboarding_completed_at, last_period_start, last_ovulation_date, pregnancy_intent, cycle_length_days, period_length_days, ovulation_day,prediction_start,use_custom_lengths,predictions_enabled FROM cycle_profiles WHERE user_id = (SELECT id FROM users WHERE cognito_sub = $1)',
           [userId],
         );
         return json(200, { profile: rows[0] ?? null });
       }
       const input = JSON.parse(event.body || '{}');
       const allowed = ['trying', 'struggling', 'no', 'pregnant', 'unsure'];
-      const validDate = value => value == null || (typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && value <= new Date().toISOString().slice(0, 10));
-      if (!validDate(input.lastPeriodStart) || !validDate(input.lastOvulation) || (input.pregnancyIntent != null && !allowed.includes(input.pregnancyIntent))) return json(400, { error: 'Invalid cycle profile' });
+      const validDate = value => value == null || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && value <= new Date().toISOString().slice(0, 10));
+      if (!validDate(input.predictionStart) || !validDate(input.lastPeriodStart) || !validDate(input.lastOvulation) || (input.pregnancyIntent != null && !allowed.includes(input.pregnancyIntent))) return json(400, { error: 'Invalid cycle profile' });
       const length = input.cycleLength ?? 28, periodLength = input.periodLength ?? 5;
       if (!Number.isInteger(length) || length < 21 || length > 45 || !Number.isInteger(periodLength) || periodLength < 1 || periodLength > 10) return json(400, { error: 'Invalid cycle lengths' });
+      const ovulationDay = input.ovulationDay ?? length - 13;
+      if (!Number.isInteger(ovulationDay) || ovulationDay < 1 || ovulationDay > length || (input.useCustomLengths != null && typeof input.useCustomLengths !== 'boolean') || (input.predictionsEnabled != null && typeof input.predictionsEnabled !== 'boolean')) return json(400, { error: 'Invalid prediction settings' });
       const { rows } = await db.query(
-        `INSERT INTO cycle_profiles (user_id, onboarding_completed_at, last_period_start, last_ovulation_date, pregnancy_intent, cycle_length_days, period_length_days)
-         SELECT id, NOW(), $2::date, $3::date, $4, $5, $6 FROM users WHERE cognito_sub = $1
+        `INSERT INTO cycle_profiles (user_id, onboarding_completed_at, last_period_start, last_ovulation_date, pregnancy_intent, cycle_length_days, period_length_days,ovulation_day,prediction_start,use_custom_lengths,predictions_enabled)
+         SELECT id, NOW(), $2::date, $3::date, $4, $5, $6,$7,$8::date,$9,$10 FROM users WHERE cognito_sub = $1
          ON CONFLICT (user_id) DO UPDATE SET onboarding_completed_at = NOW(), last_period_start = EXCLUDED.last_period_start,
            last_ovulation_date = EXCLUDED.last_ovulation_date, pregnancy_intent = EXCLUDED.pregnancy_intent,
-           cycle_length_days = EXCLUDED.cycle_length_days, period_length_days = EXCLUDED.period_length_days, updated_at = NOW()
+           cycle_length_days = EXCLUDED.cycle_length_days, period_length_days = EXCLUDED.period_length_days, ovulation_day=EXCLUDED.ovulation_day,prediction_start=EXCLUDED.prediction_start,use_custom_lengths=EXCLUDED.use_custom_lengths,predictions_enabled=EXCLUDED.predictions_enabled, updated_at = NOW()
          RETURNING user_id`,
-        [userId, input.lastPeriodStart ?? null, input.lastOvulation ?? null, input.pregnancyIntent ?? null, length, periodLength],
+        [userId, input.lastPeriodStart ?? null, input.lastOvulation ?? null, input.pregnancyIntent ?? null, length, periodLength, ovulationDay,input.predictionStart ?? null,input.useCustomLengths ?? false,input.predictionsEnabled ?? null],
       );
       return rows.length ? json(200, { saved: true }) : json(404, { error: 'Account not initialized' });
     } catch (error) {
@@ -280,8 +290,8 @@ export async function handler(event) {
       const legacy = await db.query('SELECT generation FROM cycle_sync_accounts WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)', [userId]);
       if (legacy.rows.length && Number(legacy.rows[0].generation) > 0) return json(409, { error: 'Please update Crimson Rhythm to synchronize cycle data' });
       const input = JSON.parse(event.body || '{}');
-      if (typeof input.date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date)) || ![null, 'menstrual', 'ovulation'].includes(input.kind ?? null)) return json(400, { error: 'Invalid day entry' });
-      if (input.kind && input.confirmed !== false && input.date > new Date().toISOString().slice(0, 10)) return json(400, { error: 'Future cycle observations are not allowed' });
+      if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date)) || ![null, 'menstrual', 'ovulation'].includes(input.kind ?? null)) return json(400, { error: 'Invalid day entry' });
+      if (input.date > new Date().toISOString().slice(0, 10)) return json(400, { error: 'Future entries are not allowed' });
       const string = (value, max = 5000) => typeof value === 'string' ? value.slice(0, max) : null;
       const flow = input.flow ?? null, mucus = input.mucus ?? null;
       if (flow && !['spotting','light','normal','heavy'].includes(flow) || mucus && !['dry','sticky','creamy','watery','stretchy'].includes(mucus)) return json(400, { error: 'Invalid observation' });

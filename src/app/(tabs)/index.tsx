@@ -1,3 +1,4 @@
+import { predictionData } from '@/utils/cycleSettings';
 import { JournalBook, JournalIconButton } from '@/components/JournalBook';
 import { router, useLocalSearchParams } from 'expo-router';
 import { panelTitles, type PrimaryPanel } from '@/components/PrimaryPanels';
@@ -15,16 +16,15 @@ import { CalendarGrid, CalendarLegend, MonthNavigation } from '@/components/Cale
 import { CycleOnboardingModal } from '@/components/CycleOnboardingModal';
 import { predictedCalendar } from '@/utils/onboarding';
 import { JumpToDateModal } from '@/components/JumpToDateModal';
-import { CycleEditor } from '@/components/CycleEditor';
 import { DayEditor } from '@/components/DayEditor';
 import { useCycleData } from '@/components/CycleDataProvider';
 import { useToday } from '@/components/useToday';
 import { createGlobalStyles, type Theme } from '@/constants/Theme';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { dailyVerse } from '@/utils/faith';
-import { cycleDay, dateKey, parseDate, type JournalEntry } from '@/utils/cycle';
+import { cycleDay, dateKey, parseDate, daysBetween, estimateCyclePhases, type JournalEntry } from '@/utils/cycle';
 
-type Editor = { type: 'cycle'; calendarFirst: boolean } | { type: 'day'; day: string; field?: keyof JournalEntry } | null;
+type Editor = { type: 'day'; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
   const { theme, styles: g } = useAppTheme();
   const openPanel = usePrimaryPanel();
@@ -39,8 +39,7 @@ export default function HomeScreen() {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height - insets.top });
-  const compact = viewport.height < 560;
-  const s = useMemo(() => createStyles(theme, viewport.width, compact), [theme, viewport.width, compact]);
+  const s = useMemo(() => createStyles(theme, viewport.width), [theme, viewport.width]);
   const today = useToday();
   const [month, setMonth] = useState(() => { const date = parseDate(today); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const [selected, setSelected] = useState(today);
@@ -50,13 +49,10 @@ export default function HomeScreen() {
   const [editor, setEditor] = useState<Editor>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
   const rows = Math.ceil((month.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7);
-  const reserveCheckin = viewport.height >= 560 ? theme.calendar.checkinHeight : viewport.height >= 480 ? 72 : 0;
-  const calendarHeight = Math.min(viewport.height * 0.7, viewport.height - theme.calendar.headerHeight - reserveCheckin - theme.spacing.md);
+  const calendarHeight = Math.min(viewport.height * 0.75, viewport.height - theme.calendar.headerHeight - theme.spacing.lg);
   const rowHeight = Math.max(theme.calendar.minRowHeight, Math.min(theme.calendar.maxRowHeight,
     Math.floor((calendarHeight - theme.calendar.chromeHeight) / rows)));
-  const selectedDate = parseDate(selected);
-  const journal = data.journal[selected];
-  const currentCycleDay = cycleDay(data, today);
+  const currentCycleDay = onboarding.predictionStart ? (daysBetween(onboarding.predictionStart,today)%onboarding.cycleLength)+1 : cycleDay(data, today);
   const openDay = (day: string, field?: keyof JournalEntry) => { setSelected(day); setEditor({ type: 'day', day, field }); };
   const changeMonth = (value: Date) => { setMonth(value); setSelected(dateKey(value)); };
   return <SafeAreaView style={g.screen} edges={['top']}>
@@ -76,9 +72,9 @@ export default function HomeScreen() {
         <CalendarSwipeArea onPrevious={() => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} onNext={() => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
           <View style={[g.card, s.calendar]}>
           <ThemeFloralAccent />
-          <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} onUpdate={() => setEditor({ type: 'cycle', calendarFirst: false })} cycleLabel={currentCycleDay ? `Cycle day ${currentCycleDay}` : 'Your cycle'} />
+          <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} onUpdate={() => openPanel('settings')} cycleLabel={currentCycleDay ? `${onboarding.predictionStart ? 'Estimated cycle day' : 'Cycle day'} ${currentCycleDay}` : 'Your cycle'} />
           <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(parseDate(today))} style={{ alignSelf: 'center', padding: 4 }}><Text style={{ color: theme.colors.muted, fontSize: 12 }}>↺ Today</Text></Pressable>
-          <CalendarGrid month={month} today={today} days={data.days} predictedDays={predictions} pendingDays={data.pendingDays} phaseDays={Object.keys(data.days).length ? undefined : {}} selected={selected} rowHeight={rowHeight} onSelect={day => openDay(day)} />
+          <CalendarGrid month={month} today={today} days={data.days} predictedDays={predictions} pendingDays={data.pendingDays} phaseDays={estimateCyclePhases(predictionData(data,onboarding),month,today)} selected={selected} rowHeight={rowHeight} onSelect={day => openDay(day)} />
           {syncStatus !== 'saved' && <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: theme.colors.muted, fontSize: 11 }}>{syncStatus === 'syncing' ? 'Syncing your changes…' : 'Saved on this device · Waiting to sync'}</Text>}
           <OrnamentalDivider />
           <CalendarLegend compact />
@@ -89,19 +85,7 @@ export default function HomeScreen() {
           <Text style={[g.body, { fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28 }]}>{dailyVerse(today).text}</Text>
           <Text style={s.savedPreview}>{dailyVerse(today).reference} · KJV · Tap to reflect</Text>
         </Pressable>
-        <View style={[g.card, s.checkin]}>
-          <View style={s.checkinHeader}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Edit daily check-in" onPress={() => openDay(selected)} style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={s.date}>{selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text>
-              <Text numberOfLines={1} style={s.checkinPrompt}>How are you feeling?</Text>
-            </Pressable>
-          </View>
-          {!compact && <View style={s.actions}>{([{ icon: '☼', label: 'Mood', field: 'mood' }, { icon: '♡', label: 'Symptoms', field: 'symptoms' }, { icon: '≡', label: 'Notes', field: 'notes' }] as const).map(({ icon, label, field }) => <Pressable key={field} accessibilityRole="button" accessibilityLabel={`Edit ${label.toLowerCase()}`} onPress={() => openDay(selected, field)} style={[s.action, !!journal?.[field] && { backgroundColor: theme.colors.roseWash }]}>
-            <Text style={s.actionText}>{icon} {label}{journal?.[field] ? ' ✓' : ''}</Text>
-          </Pressable>)}</View>}
-          {!compact && !journal && <Text style={[s.savedPreview, { fontStyle: 'italic', color: theme.colors.placeholder }]}>e.g. calm, irritable, emotional…</Text>}
-          {!compact && journal && <Text numberOfLines={1} style={s.savedPreview}>{[journal.mood && `Mood: ${journal.mood}`, journal.symptoms, journal.notes].filter(Boolean).join(' · ')}</Text>}
-        </View>
+        <Text style={[g.caption, { textAlign: 'center', paddingVertical: theme.spacing.md, color: theme.colors.onBackground }]}>♡ Pick a day on your calendar—make a little space for your story.</Text>
         <View style={{ marginTop: theme.spacing.md }}><IllustrationPlaceholder /></View>
       </>}
     </ScrollView>
@@ -110,11 +94,11 @@ export default function HomeScreen() {
     <CycleOnboardingModal visible={ready && !onboarding.completed} onSave={saveOnboarding} />
     {journalOpen && <JournalBook onClose={() => setJournalOpen(false)} />}
     {verseOpen && <VersePopup day={today} onClose={() => setVerseOpen(false)} />}
-    {editor?.type === 'cycle' && <CycleEditor initialDate={selected} today={today} calendarFirst={editor.calendarFirst} onClose={() => setEditor(null)} onJournal={day => openDay(day)} />}
+
     {editor?.type === 'day' && <DayEditor key={editor.day} day={editor.day} predictedKind={predictions[editor.day]} initialField={editor.field} onClose={() => setEditor(null)} />}
   </SafeAreaView>;
 }
-const createStyles = (theme: Theme, width: number, compact: boolean) => {
+const createStyles = (theme: Theme, width: number) => {
   const c = theme.colors;
   const g = createGlobalStyles(theme);
   return StyleSheet.create({
@@ -122,13 +106,6 @@ const createStyles = (theme: Theme, width: number, compact: boolean) => {
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm, paddingBottom: theme.spacing.xs },
     brand: { fontFamily: theme.fonts.heading, fontSize: width < 360 ? 18 : width < 400 ? 22 : 26, color: c.onBackground, minWidth: 0 },
     calendar: { backgroundColor: c.calendarSurface, paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs },
-    checkin: { marginTop: theme.spacing.sm, padding: theme.spacing.sm },
-    checkinHeader: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: theme.layout.touchTarget },
-    date: { ...g.heading, fontSize: compact ? 19 : 22 },
-    checkinPrompt: { fontFamily: theme.fonts.body, fontSize: compact ? 13 : 14, color: c.muted },
-    actions: { flexDirection: 'row', gap: theme.spacing.sm, marginTop: theme.spacing.sm },
-    action: { ...g.outlineButton, flex: 1, paddingHorizontal: theme.spacing.xs },
-    actionText: { color: c.text, fontSize: 13 },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });
 };

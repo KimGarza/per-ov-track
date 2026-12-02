@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const now = Date.parse('2026-11-15T12:00:00Z');
-const response = (overrides = {}) => ({ subscriber: { entitlements: { premium: { product_identifier: 'monthly', expires_date: '2026-12-15T12:00:00Z' } }, subscriptions: { monthly: { is_sandbox: false, ...overrides } } } });
+const response = (overrides = {}) => ({ subscriber: { entitlements: { premium: { product_identifier: 'crimson_monthly', expires_date: '2026-12-15T12:00:00Z' } }, subscriptions: { crimson_monthly: { is_sandbox: false, store: 'play_store', ...overrides } } } });
 async function status(body, options = {}) {
   const { fetchBillingStatus } = await import('../server/api/billing.mjs');
   return fetchBillingStatus({ userId: 'cognito/user', apiKey: 'test-only', now, fetchImpl: async (url, request) => {
@@ -30,4 +30,10 @@ test('sandbox subscriptions cannot unlock production; malformed responses and ou
   assert.equal((await status(response({ is_sandbox: true }), { allowSandbox: true })).active, true);
   await assert.rejects(status({}));
   await assert.rejects(status(response(), { fetchImpl: async () => ({ ok: false }) }));
+});
+test('production also rejects Test Store transactions even if a sandbox flag is inconsistent', async () => {
+ assert.equal((await status(response({ store: 'test_store', is_sandbox: false }))).active,false);
+ const unknown = response(); unknown.subscriber.entitlements.premium.product_identifier = 'unapproved';
+ unknown.subscriber.subscriptions.unapproved = { is_sandbox:false,store:'play_store' };
+ assert.equal((await status(unknown)).active,false);
 });
