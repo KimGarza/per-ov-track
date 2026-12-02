@@ -1,0 +1,41 @@
+import { ScrollView, Text, Linking } from 'react-native';
+import { router } from 'expo-router';
+import { ActionButton } from '@/components/ActionButton';
+import { useAppTheme } from '@/components/ThemeProvider';
+import { useAuth } from '@/src/providers/AuthProvider';
+export default function DeleteAccount() {
+  const { styles: g } = useAppTheme();
+  const { session } = useAuth();
+  return (
+    <ScrollView style={g.screen} contentContainerStyle={g.content}>
+      <Text style={g.heading}>Delete your Crimson Rhythm account</Text>
+      <Text style={g.body}>
+        You can request deletion without reinstalling or purchasing. Email
+        support@crimsonrhythm.app from your registered email address with the
+        subject Account deletion. We will verify ownership before processing
+        your request. Do not send your password or health records.
+      </Text>
+      <ActionButton
+        onPress={() => {
+          void Linking.openURL(
+            'mailto:support@crimsonrhythm.app?subject=Account%20deletion',
+          );
+        }}
+      >
+        Email deletion request
+      </ActionButton>
+      {session && (
+        <ActionButton onPress={() => router.push('/account')}>
+          Open account options
+        </ActionButton>
+      )}
+      <Text style={g.body}>
+        Deletion removes your account, cycle and journal records, and database
+        support messages. A keyed identifier and original free-access deadline
+        remain for repeat-trial prevention. Delivered support email and backups
+        require separate processing. Deleting your account does not cancel an
+        Apple or Google subscription; cancel through the store.
+      </Text>
+    </ScrollView>
+  );
+}

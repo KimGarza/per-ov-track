@@ -25,3 +25,7 @@ Target IAM role: `github-crimson-rhythm-deploy-role` in AWS account `73158430499
 3. Keep AWS OIDC trust relationship unchanged.
 4. The SES stack failed and may be in `ROLLBACK_COMPLETE`. Remove only that failed stack after confirming its resources, then retry.
 5. This PR does **not** change AWS IAM. Applying grants requires an authorized AWS IAM administrator or a separately authorized deployment mechanism.
+
+## Unified sync/support deployment additions
+
+The existing Lambda stack now also creates `crimrhyth-<env>-external-relay` and its named execution role. Compare existing grants for creating/updating/passing `crimrhyth-<env>-external-relay-role`, Lambda resource policy management, and EventBridge `PutRule`, `DescribeRule`, `PutTargets`, `RemoveTargets`, `DeleteRule`, `ListTargetsByRule` on the maintenance schedule. The existing endpoint stack adds a Lambda interface endpoint. Keep the current deployment trust relationship and EAS pause unchanged. These are additions to review, not instructions to replace an IAM policy.

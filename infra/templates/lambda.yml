@@ -30,6 +30,54 @@ Resources:
         GenerateStringKey: key
         PasswordLength: 64
         ExcludePunctuation: true
+  ExternalRelayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'crimrhyth-${env}-external-relay-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: [lambda.amazonaws.com]}, Action: ['sts:AssumeRole']}]
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: SendSupportAndDeleteIdentity
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/crimsonrhythm.app'
+              - Effect: Allow
+                Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
+                  - Pool: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
+        - !If
+          - HasRevenueCatSecret
+          - PolicyName: ReadBillingSecret
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: [secretsmanager:GetSecretValue]
+                  Resource: !Ref RevenueCatSecretArn
+          - !Ref AWS::NoValue
+  ExternalRelay:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'crimrhyth-${env}-external-relay'
+      Runtime: nodejs22.x
+      Handler: external-relay.handler
+      Role: !GetAtt ExternalRelayRole.Arn
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          APP_ENV: !Ref env
+          REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
+          SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
+          COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -41,22 +89,13 @@ Resources:
         - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
         - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole'
       Policies:
-        - PolicyName: DeleteOwnCognitoAccount
+        - PolicyName: InvokeExternalRelay
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
-                Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
-                Resource: !Sub
-                  - 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
-                  - Pool: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
-        - PolicyName: SendSupportEmail
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: [ses:SendEmail]
-                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/crimsonrhythm.app'
+                Action: [lambda:InvokeFunction]
+                Resource: !GetAtt ExternalRelay.Arn
         - !If
           - HasRevenueCatSecret
           - PolicyName: ReadRevenueCatSecret
@@ -100,6 +139,7 @@ Resources:
       Environment:
         Variables:
           APP_ENV: !Ref env
+          EXTERNAL_RELAY_NAME: !Ref ExternalRelay
           FREE_ACCESS_SECRET_ARN: !Ref FreeAccessIdentityKey
           DEV_BROWSER_BYPASS: !If [IsDevelopment, 'true', 'false']
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
@@ -110,6 +150,25 @@ Resources:
           DB_HOST: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseEndpoint'}
           DB_NAME: !Sub 'crimrhyth_${env}'
           DB_SECRET_ARN: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseSecretArn'}
+  SupportRetrySchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(5 minutes)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt ApiFunction.Arn
+          Id: SupportRetry
+          Input: '{"internalOperation":"support-maintenance"}'
+        - Arn: !GetAtt ApiFunction.Arn
+          Id: DeletionRetry
+          Input: '{"internalOperation":"deletion-maintenance"}'
+  SupportRetryPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SupportRetrySchedule.Arn
 Outputs:
   ApiArn:
     Value: !GetAtt ApiFunction.Arn
