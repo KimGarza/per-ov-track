@@ -22,6 +22,7 @@ Resources:
         AllowHeaders:
           - Content-Type
           - Authorization
+          - X-Crimson-Dev-Browser
   Integration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:

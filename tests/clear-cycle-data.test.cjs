@@ -49,7 +49,7 @@ test('sync applies a bounded reset from another device without removing future o
  const exports={};const storage=new Map();
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{
   exports,Object,Set,JSON,fetch:async()=>({status:200,json:async()=>({generation:1,revision:1,resetFrom:'2026-11-01',resetTo:'2026-11-15',entries:[],nextCursor:null})}),
-  require:name=>name.includes('async-storage')?{__esModule:true,default:{getItem:async key=>storage.get(key),setItem:async(key,value)=>storage.set(key,value)}}:name.includes('clearCycleData')?{clearDataRange}:load('utils/cycle.ts'),
+  require:name=>name.includes('developmentAccess')?{developmentBrowserHeaders:()=>({})}:name.includes('async-storage')?{__esModule:true,default:{getItem:async key=>storage.get(key),setItem:async(key,value)=>storage.set(key,value)}}:name.includes('clearCycleData')?{clearDataRange}:load('utils/cycle.ts'),
  });
  let persisted;
  const result=await exports.syncAccount('https://test.invalid','test-token','test-sub',before,async next=>{persisted=next;});

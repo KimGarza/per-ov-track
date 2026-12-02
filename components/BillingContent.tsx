@@ -8,7 +8,7 @@ import { packageForPlan, subscriptionPlans } from '@/utils/billingPlans';
 import { Text } from './Themed';
 import { useAppTheme } from './ThemeProvider';
 import { ActionButton } from './ActionButton';
-export function BillingContent() {
+export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const { profile } = useAuth();
   const { status, refresh } = useSubscription();
   const { styles: g } = useAppTheme();
@@ -33,7 +33,9 @@ export function BillingContent() {
       // Only server verification can unlock tracking, including after a test purchase.
       const verified = await refresh();
       if (!mounted.current) return;
-      if (!verified) setMessage('We could not verify your subscription. Please try again.');
+      if (!verified) {
+        if (operation !== 'load') setMessage('We could not verify your subscription. Please try again.');
+      }
       else if (operation === 'restore') setMessage(verified.active ? 'Your subscription is restored.' : 'No active subscription was found.');
       else if (operation === 'purchase') setMessage(verified.active ? 'Thank you! Your subscription is active.' : 'Your purchase is awaiting verification. Tap Refresh status shortly.');
       if (!unavailable) {
@@ -61,16 +63,16 @@ export function BillingContent() {
         </View>;
       })}
       {storeActive && <Text style={g.caption}>A purchase was found. Refresh or restore it to verify access to this account.</Text>}
-      {unavailable && <Text style={g.caption}>{unavailable}</Text>}
+      {!paywall && unavailable && <Text style={g.caption}>{unavailable}</Text>}
       {!unavailable && !busy && packages.length === 0 && <Text style={g.caption}>Plans are not available yet. Please try again later.</Text>}
     </>}
-    <View style={g.tagRow}>
+    {!paywall && <View style={g.tagRow}>
       <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('restore'); }}>Restore purchases</ActionButton>
       <ActionButton disabled={busy} onPress={() => { void run('load'); }}>Refresh status</ActionButton>
       {status === 'active' && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
-    </View>
-    <Text style={g.caption}>Both plans include full access. Subscriptions renew automatically until canceled. The checkout shows the final price and renewal terms. Deleting the app or your account does not cancel a subscription.</Text>
+    </View>}
+    {!paywall && <Text style={g.caption}>Both plans include full access. Subscriptions renew automatically until canceled. The checkout shows the final price and renewal terms. Deleting the app or your account does not cancel a subscription.</Text>}
     {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
-    {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
+    {!paywall && !!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
   </View>;
 }

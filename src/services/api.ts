@@ -1,3 +1,4 @@
+import { developmentBrowserHeaders } from '@/src/services/developmentAccess';
 /**
  * Base URL is the HTTPS API Gateway stage URL, e.g. https://<api-id>.execute-api.us-east-1.amazonaws.com/dev
  * Expo inlines EXPO_PUBLIC_* at bundle time. This is public configuration, never a secret.
@@ -15,7 +16,7 @@ export async function apiGet<T>(path: string, options: { token?: string; timeout
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10000);
   try {
     const response = await fetch(`${configuredBaseUrl}${path}`, {
-      headers: options.token ? { Authorization: `Bearer ${options.token}` } : undefined,
+      headers: { ...developmentBrowserHeaders(), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`API request failed (HTTP ${response.status})`);

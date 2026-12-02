@@ -16,6 +16,7 @@ Parameters:
     Type: String
     Default: crimson_annual
 Conditions:
+  IsDevelopment: !Equals [!Ref env, dev]
   HasRevenueCatSecret: !Not [!Equals [!Ref RevenueCatSecretArn, '']]
 Resources:
   ExecutionRole:
@@ -81,6 +82,7 @@ Resources:
       Environment:
         Variables:
           APP_ENV: !Ref env
+          DEV_BROWSER_BYPASS: !If [IsDevelopment, 'true', 'false']
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
           REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
