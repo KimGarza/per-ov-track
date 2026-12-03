@@ -1,6 +1,14 @@
-import { randomUUID } from 'expo-crypto';
-import { readStore, writeStore, storageLock, networkLock, deleteStore } from './storage';
-import { developmentBrowserHeaders } from '../developmentAccess';
+import { mergeDocument } from "../../../server/api/sync-rules.mjs";
+import { reportError } from "../diagnostics";
+import { randomUUID } from "expo-crypto";
+import {
+  readStore,
+  writeStore,
+  storageLock,
+  networkLock,
+  deleteStore,
+} from "./storage";
+import { developmentBrowserHeaders } from "../developmentAccess";
 export type Value = Record<string, unknown> | null;
 export type Document = { value: Value; revision: number };
 export type Operation = {
@@ -14,6 +22,10 @@ export type Operation = {
   device: string;
   createdAt: string;
   sent?: boolean;
+  batchId?: string;
+  origin?: "migration";
+  blocked?: string;
+  afterReset?: boolean;
 };
 export type Conflict = {
   operation: Operation;
@@ -28,8 +40,12 @@ export type Store = {
   documents: Record<string, Document>;
   pending: Operation[];
   conflicts: Record<string, Conflict>;
+  recovery?: Record<string, Conflict[]>;
   lastSync?: string;
-  drafts?: Record<string, { value: unknown; base: unknown; generation?: number }>;
+  drafts?: Record<
+    string,
+    { value: unknown; base: unknown; generation?: number }
+  >;
   hydrated?: boolean;
   migratedDrafts?: Record<string, true>;
   snapshot?: {
@@ -40,7 +56,7 @@ export type Store = {
   reset?: {
     id: string;
     version: 1;
-    action: 'reset';
+    action: "reset";
     range: unknown;
     generation: number;
     baseRevision: number;
@@ -57,6 +73,14 @@ const empty = (): Store => ({
 });
 const retired = new Set<string>();
 const lanes = new Map<string, Promise<unknown>>();
+const channel =
+  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel("crimson-store-events")
+    : null;
+channel?.addEventListener("message", (event) => {
+  if (typeof event.data === "string")
+    listeners.get(event.data)?.forEach((fn) => fn());
+});
 const listeners = new Map<string, Set<() => void>>();
 export function subscribe(account: string, listener: () => void) {
   const set = listeners.get(account) ?? new Set();
@@ -81,19 +105,20 @@ export function serial<T>(account: string, run: () => Promise<T>): Promise<T> {
 }
 async function read(account: string): Promise<Store> {
   const raw = await readStore(account);
-  if (retired.has(account)) throw new Error('This account has been deleted.');
+  if (retired.has(account)) throw new Error("This account has been deleted.");
   if (!raw) return empty();
   const s = JSON.parse(raw);
-  if (s.version !== 1) throw new Error('Update the app to read saved records.');
+  if (s.version !== 1) throw new Error("Update the app to read saved records.");
   return s;
 }
 export function load(account: string) {
   return serial(account, () => read(account));
 }
 async function save(account: string, s: Store) {
-  if (retired.has(account)) throw new Error('This account has been deleted.');
+  if (retired.has(account)) throw new Error("This account has been deleted.");
   await writeStore(account, JSON.stringify(s));
   emit(account);
+  channel?.postMessage(account);
 }
 export function visible(s: Store, key: string): Value {
   const conflict = s.conflicts[key];
@@ -101,47 +126,67 @@ export function visible(s: Store, key: string): Value {
   const pending = s.pending.filter((p) => p.key === key).at(-1);
   return pending ? pending.value : (s.documents[key]?.value ?? null);
 }
-function enqueue(s: Store, key: string, value: Value) {
+function enqueue(s: Store, key: string, value: Value, batchId?: string) {
   const existing = s.pending.filter((p) => p.key === key).at(-1);
   const base = existing
-    ? { value: existing.sent ? existing.value : existing.base, revision: existing.baseRevision }
+    ? {
+        value: existing.sent ? existing.value : existing.base,
+        revision: existing.baseRevision,
+      }
     : (s.documents[key] ?? { value: null, revision: 0 });
-  s.pending = s.pending.filter((p) => p.key !== key || p.sent);
+  s.pending = s.pending.filter((p) => p.key !== key || (p.sent && !p.blocked));
   // Never modify a sent operation's identity/payload: callers serialize network and edits.
   s.pending.push({
     id: randomUUID(),
+    ...(batchId ? { batchId } : {}),
     version: 1,
     key,
     value,
     base: base.value,
     baseRevision: base.revision,
-    generation: s.generation,
+    generation:
+      s.reset && (key.startsWith("day:") || key === "settings")
+        ? s.generation + 1
+        : s.generation,
+    ...(s.reset && (key.startsWith("day:") || key === "settings")
+      ? { afterReset: true }
+      : {}),
     device: s.device,
     createdAt: new Date().toISOString(),
   });
   delete s.conflicts[key];
 }
 export type Updates =
-  Record<string, Value> | ((s: Store) => Record<string, Value>);
+  | Record<string, Value>
+  | ((s: Store) => Record<string, Value>);
 export function edit(account: string, updates: Updates) {
   return serial(account, async () => {
     const s = await read(account);
-
+    const batchId = randomUUID();
     for (const [key, value] of Object.entries(
-      typeof updates === 'function' ? updates(s) : updates,
+      typeof updates === "function" ? updates(s) : updates,
     )) {
-      if (s.reset && (key.startsWith('day:') || key === 'settings')) throw new Error('Finish the pending data reset before editing cycle data.');
-      if (s.conflicts[key])
-        throw new Error(
-          'Resolve this item’s conflicting changes before editing it.',
-        );
-      enqueue(s, key, value);
+      // A new explicit save supersedes this entity's old conflict without asking the user.
+      if (s.conflicts[key]) {
+        const old = s.conflicts[key];
+        s.recovery ??= {};
+        (s.recovery[key] ??= []).push(old);
+        const latest = s.documents[key];
+        if (!latest || latest.revision < old.remote.revision)
+          s.documents[key] = old.remote;
+        delete s.conflicts[key];
+      }
+      enqueue(s, key, value, batchId);
     }
     await save(account, s);
     return s;
   });
 }
-export function migrate(account: string, updates: Record<string, Value>, legacyIds: Record<string, string> = {}) {
+export function migrate(
+  account: string,
+  updates: Record<string, Value>,
+  legacyIds: Record<string, string> = {},
+) {
   return serial(account, async () => {
     const existing = await readStore(account);
     if (existing) return JSON.parse(existing) as Store;
@@ -149,7 +194,10 @@ export function migrate(account: string, updates: Record<string, Value>, legacyI
     for (const [k, v] of Object.entries(updates)) {
       enqueue(s, k, v);
       // Legacy routes use a different receipt contract. Keep source IDs for migration diagnostics; never pretend an old receipt acknowledges a new payload.
-      if (legacyIds[k]) (s.pending.at(-1)! as Operation & { legacyId?: string }).legacyId = legacyIds[k];
+      if (!legacyIds[k]) s.pending.at(-1)!.origin = "migration";
+      if (legacyIds[k])
+        (s.pending.at(-1)! as Operation & { legacyId?: string }).legacyId =
+          legacyIds[k];
     }
     await save(account, s);
     return s;
@@ -158,15 +206,17 @@ export function migrate(account: string, updates: Record<string, Value>, legacyI
 export function resolveConflict(
   account: string,
   key: string,
-  choice: 'local' | 'remote',
+  choice: "local" | "remote",
 ) {
   return serial(account, async () => {
     const s = await read(account),
       c = s.conflicts[key];
     if (!c) return;
-    s.documents[key] = c.remote;
+    const current = s.documents[key];
+    if (!current || current.revision < c.remote.revision)
+      s.documents[key] = c.remote;
     delete s.conflicts[key];
-    if (choice === 'local') enqueue(s, key, c.operation.value);
+    if (choice === "local") enqueue(s, key, c.operation.value);
     await save(account, s);
   });
 }
@@ -195,72 +245,107 @@ export async function request(
     timer = setTimeout(() => abort.abort(), 10000);
   try {
     const r = await fetch(base + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: body === undefined ? "GET" : "POST",
       signal: abort.signal,
       headers: {
         ...developmentBrowserHeaders(),
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok && r.status !== 409 && r.status !== 410)
-      throw new SyncError(r.status, data.error ?? 'Sync unavailable');
+      throw Object.assign(
+        new SyncError(r.status, "The service could not complete this request."),
+        {
+          code: typeof data.error === "string" ? data.error : undefined,
+          requestId:
+            r.headers?.get?.("x-amzn-requestid") ??
+            r.headers?.get?.("apigw-requestid"),
+        },
+      );
     return { status: r.status, body: data };
   } catch (e) {
+    reportError(
+      "sync-request",
+      e,
+      e instanceof SyncError
+        ? {
+            status: e.status,
+            code: (e as SyncError & { code?: string }).code,
+            requestId: (e as SyncError & { requestId?: string }).requestId,
+          }
+        : {},
+    );
     if (e instanceof SyncError) throw e;
     throw new SyncError(
       null,
-      'Changes are saved on this device. Connection unavailable.',
+      "Could not connect. Your saved device data is kept.",
     );
   } finally {
     clearTimeout(timer);
   }
 }
 const workers = new Map<string, Promise<Store>>();
-const canonical = (v: unknown): unknown => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a],[b]) => a.localeCompare(b)).map(([key,value]) => [key,canonical(value)])) : v;
-const equal = (a: unknown, b: unknown) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
-function rebaseValue(base: Value, local: Value, remote: Value, key: string): Value | undefined {
-  if (equal(base, remote) || equal(local, remote)) return local;
-  if (equal(base, local)) return remote;
-  if (!base || !local || !remote) return undefined;
-  if (key === 'settings') return undefined;
-  if (key.startsWith('day:')) {
-    const group = (v: NonNullable<Value>) => Object.fromEntries(['kind','flow','mucus','confirmed','bleedingType','periodPosition','periodStart','unexpected'].map(k => [k,v[k] ?? null]));
-    if (!equal(group(base), group(local)) && !equal(group(base), group(remote)) && !equal(group(local), group(remote))) return undefined;
-  }
-  const result = { ...remote };
-  for (const field of new Set([...Object.keys(base), ...Object.keys(local)])) {
-    if (equal(base[field], local[field])) continue;
-    if (!equal(base[field], remote[field]) && !equal(local[field], remote[field])) return undefined;
-    if (field in local) result[field] = local[field]; else delete result[field];
-  }
-  return result;
+function rebaseValue(
+  base: Value,
+  local: Value,
+  remote: Value,
+  key: string,
+): Value | undefined {
+  return mergeDocument(base, local, remote, key, true).value as Value;
 }
-async function updateStore(account: string, update: (s: Store) => void, active: () => boolean) {
+async function updateStore(
+  account: string,
+  update: (s: Store) => void,
+  active: () => boolean,
+) {
   return serial(account, async () => {
-    if (!active()) throw new SyncError(null, 'Account changed');
+    if (!active()) throw new SyncError(null, "Account changed");
     const s = await read(account);
     update(s);
     await save(account, s);
     return s;
   });
 }
-export function saveDraft(account: string, key: string, value: unknown, base: unknown, expectedGeneration?: number) {
+export function saveDraft(
+  account: string,
+  key: string,
+  value: unknown,
+  base: unknown,
+  expectedGeneration?: number,
+) {
   return serial(account, async () => {
     const s = await read(account);
-    if (expectedGeneration !== undefined && expectedGeneration !== s.generation) throw new Error('Cycle history was cleared. Review the saved version before restoring this draft.');
-    s.drafts = { ...s.drafts, [key]: { value, base, generation: s.generation } };
+    if (expectedGeneration !== undefined && expectedGeneration !== s.generation)
+      throw new Error("This entry was cleared. Reopen it before saving.");
+    s.drafts = {
+      ...s.drafts,
+      [key]: {
+        value,
+        base,
+        generation: s.reset ? s.generation + 1 : s.generation,
+      },
+    };
     await save(account, s);
   });
 }
-export function migrateDraft(account: string, key: string, value: unknown, base: unknown) {
+export function migrateDraft(
+  account: string,
+  key: string,
+  value: unknown,
+  base: unknown,
+) {
   return serial(account, async () => {
     const s = await read(account);
     if (s.migratedDrafts?.[key]) return s;
     s.drafts ??= {};
-    s.drafts[key] ??= { value, base, generation: s.generation };
+    s.drafts[key] ??= {
+      value,
+      base,
+      generation: s.reset ? s.generation + 1 : s.generation,
+    };
     s.migratedDrafts = { ...s.migratedDrafts, [key]: true };
     await save(account, s);
     return s;
@@ -269,26 +354,48 @@ export function migrateDraft(account: string, key: string, value: unknown, base:
 export function discardDraft(account: string, key: string, expected?: unknown) {
   return serial(account, async () => {
     const s = await read(account);
-    if (s.drafts && (expected === undefined || JSON.stringify(s.drafts[key]?.value) === JSON.stringify(expected))) delete s.drafts[key];
+    if (
+      s.drafts &&
+      (expected === undefined ||
+        JSON.stringify(s.drafts[key]?.value) === JSON.stringify(expected))
+    )
+      delete s.drafts[key];
     await save(account, s);
   });
 }
-export function synchronize(account: string, base: string, token: string, active: () => boolean = () => true): Promise<Store> {
+export function synchronize(
+  account: string,
+  base: string,
+  token: string,
+  active: () => boolean = () => true,
+  downloadOnly = false,
+): Promise<Store> {
   const existing = workers.get(account);
   if (existing) return existing;
   const work = async () => {
-    const check = () => { if (!active()) throw new SyncError(null, 'Account changed'); };
-    const mutate = (change: (s: Store) => void) => updateStore(account, change, active);
+    const check = () => {
+      if (!active()) throw new SyncError(null, "Account changed");
+    };
+    const mutate = (change: (s: Store) => void) =>
+      updateStore(account, change, active);
     const recoverSnapshot = async () => {
       for (let page = 0; page < 10000; page++) {
         check();
         const current = await load(account);
-        const stage = current.snapshot ?? { documents: {}, after: '' };
-        const r = await request(base, token, `/sync?snapshot=1&after=${encodeURIComponent(stage.after)}${stage.boundary === undefined ? '' : '&boundary=' + stage.boundary}`);
+        const stage = current.snapshot ?? { documents: {}, after: "" };
+        const r = await request(
+          base,
+          token,
+          `/sync?snapshot=1&after=${encodeURIComponent(stage.after)}${stage.boundary === undefined ? "" : "&boundary=" + stage.boundary}`,
+        );
         check();
-        await mutate(s => {
-          s.snapshot ??= { documents: {}, after: '' };
-          for (const doc of r.body.documents) s.snapshot.documents[doc.key] = { value: doc.value, revision: doc.revision };
+        await mutate((s) => {
+          s.snapshot ??= { documents: {}, after: "" };
+          for (const doc of r.body.documents)
+            s.snapshot.documents[doc.key] = {
+              value: doc.value,
+              revision: doc.revision,
+            };
           s.snapshot.after = r.body.after;
           s.snapshot.boundary = r.body.boundary;
           if (!r.body.more) {
@@ -299,84 +406,261 @@ export function synchronize(account: string, base: string, token: string, active
         });
         if (!r.body.more) return;
       }
-      throw new Error('Snapshot too large. Please contact support.');
+      throw new Error(
+        "Could not retrieve all saved records. Please try again.",
+      );
     };
     const pull = async () => {
       let boundary: number | undefined;
       for (let page = 0; page < 10000; page++) {
         check();
         const current = await load(account);
-        const r = await request(base, token, `/sync?cursor=${current.cursor}&generation=${current.generation}${boundary === undefined ? '' : '&boundary=' + boundary}`);
+        const r = await request(
+          base,
+          token,
+          `/sync?cursor=${current.cursor}&generation=${current.generation}${boundary === undefined ? "" : "&boundary=" + boundary}`,
+        );
         check();
-        if (r.status === 410 || current.snapshot) { await recoverSnapshot(); boundary = undefined; continue; }
+        if (r.status === 410 || current.snapshot) {
+          await recoverSnapshot();
+          boundary = undefined;
+          continue;
+        }
         const b = r.body;
         boundary = b.boundary;
-        await mutate(s => {
-          for (const reset of b.resets ?? []) if (reset.generation > s.generation) {
-            const affected = (key: string) => key.startsWith('day:') ? !reset.from || (key.slice(4) >= reset.from && key.slice(4) <= reset.through) : key === 'settings' && !reset.from;
-            s.pending = s.pending.filter(p => !affected(p.key));
-            for (const key of Object.keys(s.drafts ?? {})) {
-              const day = /^(?:check-in|diary|reflection):(\d{4}-\d{2}-\d{2})$/.exec(key)?.[1];
-              if ((day && affected('day:' + day)) || (key === 'cycle-profile' && !reset.from)) delete s.drafts![key];
+        await mutate((s) => {
+          for (const reset of b.resets ?? [])
+            if (reset.generation > s.generation) {
+              const affected = (key: string) =>
+                key.startsWith("day:")
+                  ? !reset.from ||
+                    (key.slice(4) >= reset.from &&
+                      key.slice(4) <= reset.through)
+                  : key === "settings" && !reset.from;
+              s.pending = s.pending.filter(
+                (p) =>
+                  !affected(p.key) ||
+                  (p.afterReset && p.generation >= reset.generation),
+              );
+              for (const key of Object.keys(s.drafts ?? {})) {
+                const day =
+                  /^(?:check-in|diary|reflection):(\d{4}-\d{2}-\d{2})$/.exec(
+                    key,
+                  )?.[1];
+                if (
+                  (day && affected("day:" + day)) ||
+                  (["cycle-profile", "cycle-settings"].includes(key) &&
+                    !reset.from)
+                )
+                  if ((s.drafts![key].generation ?? 0) < reset.generation)
+                    delete s.drafts![key];
+              }
+              for (const key of Object.keys(s.conflicts))
+                if (affected(key)) delete s.conflicts[key];
+              for (const key of Object.keys(s.recovery ?? {}))
+                if (affected(key)) delete s.recovery![key];
+              for (const key of Object.keys(s.documents))
+                if (
+                  affected(key) &&
+                  s.documents[key].revision < Number(reset.revision ?? Infinity)
+                )
+                  delete s.documents[key];
+              s.generation = Number(reset.generation);
+              const batchIds = new Map<string, string>();
+              s.pending = s.pending.map((p) => {
+                if (p.batchId && !batchIds.has(p.batchId))
+                  batchIds.set(p.batchId, randomUUID());
+                return {
+                  ...p,
+                  id: randomUUID(),
+                  sent: false,
+                  generation: s.generation,
+                  ...(p.batchId ? { batchId: batchIds.get(p.batchId) } : {}),
+                };
+              });
+              for (const draft of Object.values(s.drafts ?? {}))
+                draft.generation = s.generation;
             }
-            for (const key of Object.keys(s.conflicts)) if (affected(key)) delete s.conflicts[key];
-            for (const key of Object.keys(s.documents)) if (affected(key) && s.documents[key].revision < Number(reset.revision ?? Infinity)) delete s.documents[key];
-            s.generation = Number(reset.generation);
-            s.pending = s.pending.map(p => ({ ...p, id: randomUUID(), sent: false, generation: s.generation }));
-          }
-          for (const change of b.changes) if ((s.documents[change.key]?.revision ?? 0) <= change.revision) s.documents[change.key] = { value: change.value, revision: change.revision };
+          for (const change of b.changes)
+            if ((s.documents[change.key]?.revision ?? 0) <= change.revision)
+              s.documents[change.key] = {
+                value: change.value,
+                revision: change.revision,
+              };
+          for (const [key, c] of Object.entries(s.conflicts))
+            if (s.documents[key]?.revision > c.remote.revision)
+              c.remote = s.documents[key];
           s.generation = Number(b.generation);
           s.cursor = b.cursor;
-          if (!b.more) s.hydrated = true;
+          if (!b.more) {
+            s.hydrated = true;
+            for (const p of s.pending)
+              if (p.afterReset && p.generation <= s.generation) {
+                const latest = s.documents[p.key] ?? {
+                  value: null,
+                  revision: 0,
+                };
+                p.base = latest.value;
+                p.baseRevision = latest.revision;
+                delete p.afterReset;
+              }
+          }
         });
         if (!b.more) return;
       }
-      throw new Error('Sync download too large. Please contact support.');
+      throw new Error(
+        "Could not retrieve all saved records. Please try again.",
+      );
     };
     await pull();
+    await mutate((s) => {
+      for (const [key, c] of Object.entries(s.conflicts)) {
+        s.recovery ??= {};
+        (s.recovery[key] ??= []).push(c);
+        const latest =
+          s.documents[key]?.revision >= c.remote.revision
+            ? s.documents[key]
+            : c.remote;
+        s.documents[key] = latest;
+        delete s.conflicts[key];
+        enqueue(
+          s,
+          key,
+          mergeDocument(
+            c.operation.base,
+            c.operation.value,
+            latest.value,
+            key,
+            true,
+          ).value as Value,
+        );
+      }
+    });
     const reset = (await load(account)).reset;
     if (reset) {
-      const r = await request(base, token, '/sync', reset);
+      const r = await request(base, token, "/sync", reset);
       check();
-      await mutate(s => { delete s.reset; });
-      if (r.status === 409) throw new SyncError(409, 'Data changed on another device. Review and confirm the reset again.');
+      await mutate((s) => {
+        delete s.reset;
+        if (r.status === 409)
+          for (const p of s.pending)
+            if (p.afterReset) {
+              p.generation = s.generation;
+              delete p.afterReset;
+            }
+      });
+      if (r.status === 409)
+        throw new SyncError(
+          409,
+          "New records were found. Check the selected dates and confirm again.",
+        );
       await pull();
     }
+    if (downloadOnly) return load(account);
     for (let count = 0; count < 10000; count++) {
       check();
-      let operation: Operation | undefined;
-      await mutate(s => { operation = s.pending.find(p => !s.conflicts[p.key]); if (operation) operation.sent = true; });
-      if (!operation) break;
-      const outgoing = { ...operation };
-      delete outgoing.sent;
-      delete (outgoing as Operation & { legacyId?: string }).legacyId;
-      const r = await request(base, token, '/sync', outgoing);
+      let operations: Operation[] = [];
+      await mutate((s) => {
+        const first = s.pending.find((p) => !p.blocked && !s.conflicts[p.key]);
+        if (first) {
+          operations = first.batchId
+            ? s.pending.filter((p) => p.batchId === first.batchId && !p.blocked)
+            : [first];
+          operations.forEach((p) => (p.sent = true));
+        }
+      });
+      if (!operations.length) break;
+      const outgoing = operations.map((p) => {
+        const v = { ...p };
+        delete v.sent;
+        delete v.blocked;
+        delete v.afterReset;
+        delete (v as Operation & { legacyId?: string }).legacyId;
+        return v;
+      });
+      let r;
+      try {
+        r = await request(
+          base,
+          token,
+          "/sync",
+          operations.length > 1
+            ? {
+                id: operations[0].batchId,
+                version: 1,
+                action: "batch",
+                operations: outgoing,
+              }
+            : outgoing[0],
+        );
+      } catch (error) {
+        if (
+          error instanceof SyncError &&
+          [400, 422].includes(error.status ?? 0)
+        ) {
+          await mutate((s) => {
+            for (const p of s.pending)
+              if (operations.some((o) => o.id === p.id))
+                p.blocked = "invalid-document";
+          });
+          reportError("sync-isolated-operation", error, {
+            status: error.status,
+            operationId: operations[0].id,
+          });
+          continue;
+        }
+        throw error;
+      }
       check();
-      if (r.status === 409 && r.body.error === 'RESET_GENERATION_CHANGED') { await pull(); continue; }
-      await mutate(s => {
-        const newer = s.pending.filter(p => p.key === operation!.key && p.id !== operation!.id);
-        s.pending = s.pending.filter(p => p.id !== operation!.id);
-        if (r.status === 409) {
-          const latest = newer.at(-1) ?? operation!;
-          s.pending = s.pending.filter(p => p.key !== operation!.key);
-          s.conflicts[operation!.key] = { operation: { ...operation!, value: latest.value }, remote: r.body.remote ?? s.documents[operation!.key] ?? { value: null, revision: 0 }, reason: r.body.error };
-        } else {
-          s.documents[operation!.key] = { value: r.body.value, revision: r.body.revision };
+      if (r.status === 409 && r.body.error === "RESET_GENERATION_CHANGED") {
+        await pull();
+        continue;
+      }
+      if (r.status === 409) {
+        await mutate((s) => {
+          for (const p of s.pending)
+            if (operations.some((o) => o.id === p.id))
+              p.blocked = "protocol-rejected";
+        });
+        reportError(
+          "sync-protocol-rejection",
+          new Error("Operation rejected"),
+          { status: 409, code: r.body.error, operationId: operations[0].id },
+        );
+        continue;
+      }
+      await mutate((s) => {
+        for (let index = 0; index < operations.length; index++) {
+          const operation = operations[index],
+            body = r.body.batch ? r.body.results[index] : r.body;
+          const newer = s.pending.filter(
+            (p) => p.key === operation.key && p.id !== operation.id,
+          );
+          s.pending = s.pending.filter((p) => p.id !== operation.id);
+          if ((s.documents[operation.key]?.revision ?? 0) <= body.revision)
+            s.documents[operation.key] = {
+              value: body.value,
+              revision: body.revision,
+            };
           for (const p of newer) {
-            const merged = rebaseValue(operation!.value, p.value, r.body.value, p.key);
-            if (merged === undefined) {
-              s.pending = s.pending.filter(x => x.key !== p.key);
-              s.conflicts[p.key] = { operation: p, remote: s.documents[p.key], reason: 'ENTRY_CONFLICT' };
-            } else { p.base = r.body.value; p.baseRevision = r.body.revision; p.value = merged; }
+            p.value = rebaseValue(operation.value, p.value, body.value, p.key)!;
+            p.base = body.value;
+            p.baseRevision = body.revision;
           }
         }
       });
     }
     await pull();
-    return mutate(s => { s.lastSync = new Date().toISOString(); });
+    return mutate((s) => {
+      s.lastSync = new Date().toISOString();
+    });
   };
   // The network worker has its own cross-tab lock. Local transactions never wait for HTTP.
-  const promise = (typeof networkLock === 'function' ? networkLock(account, work) : work()).finally(() => { if (workers.get(account) === promise) workers.delete(account); });
+  const promise = (
+    typeof networkLock === "function" ? networkLock(account, work) : work()
+  ).finally(() => {
+    if (workers.get(account) === promise) workers.delete(account);
+  });
   workers.set(account, promise);
   return promise;
 }
@@ -390,25 +674,45 @@ export async function resetOnline(
   const before = await load(account);
   const fingerprint = (s: Store) => {
     const r = range as { scope?: string; from?: string; through?: string };
-    const keys = new Set([...Object.keys(s.documents), ...s.pending.map(p => p.key), ...Object.keys(s.conflicts)]);
-    return JSON.stringify([...keys].filter(key => key.startsWith('day:') ? r.scope === 'all' || (!!r.from && key.slice(4) >= r.from && key.slice(4) <= (r.through ?? '9999-12-31')) : key === 'settings' && r.scope === 'all').sort().map(key => [key, visible(s, key)]));
+    const keys = new Set([
+      ...Object.keys(s.documents),
+      ...s.pending.map((p) => p.key),
+      ...Object.keys(s.conflicts),
+    ]);
+    return JSON.stringify(
+      [...keys]
+        .filter((key) =>
+          key.startsWith("day:")
+            ? r.scope === "all" ||
+              (!!r.from &&
+                key.slice(4) >= r.from &&
+                key.slice(4) <= (r.through ?? "9999-12-31"))
+            : key === "settings" && r.scope === "all",
+        )
+        .sort()
+        .map((key) => [key, visible(s, key)]),
+    );
   };
-  const result = await synchronize(account, base, token, active);
+  const result = await synchronize(account, base, token, active, true);
   if (before.reset) {
-    if (JSON.stringify(before.reset.range) === JSON.stringify(range)) return result;
-    throw new Error('The previous reset has finished. Review your new selection before clearing more data.');
+    if (JSON.stringify(before.reset.range) === JSON.stringify(range))
+      return result;
+    throw new Error(
+      "Your previous clearing request finished. Check the dates before continuing.",
+    );
   }
-  if (fingerprint(before) !== fingerprint(result)) throw new Error('Saved records changed during verification. Review the selection and confirm again.');
+  if (fingerprint(before) !== fingerprint(result))
+    throw new Error(
+      "New records were found. Check the selected dates and confirm again.",
+    );
   await serial(account, async () => {
     const s = await read(account);
-    if (s.pending.some(p => p.key.startsWith('day:') || p.key === 'settings')) throw new Error('New edits arrived. Review the reset again.');
-    if (Object.keys(s.conflicts).length)
-      throw new Error('Resolve conflicting changes before clearing data.');
+
     if (!s.reset)
       s.reset = {
         id: randomUUID(),
         version: 1,
-        action: 'reset',
+        action: "reset",
         range,
         generation: s.generation,
         baseRevision: s.cursor,

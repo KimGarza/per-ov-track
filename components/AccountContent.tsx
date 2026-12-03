@@ -1,19 +1,20 @@
-import { apiDelete } from '@/src/services/api';
-import { refreshSession } from '@/src/services/auth';
-import { useSync, visible } from '@/src/providers/SyncProvider';
-import { removeAccountStore } from '@/src/services/sync/engine';
-import { ActionButton } from '@/components/ActionButton';
-import { useAppTheme } from '@/components/ThemeProvider';
-import { useAuth } from '@/src/providers/AuthProvider';
+import { userError } from "@/src/services/diagnostics";
+import { apiDelete } from "@/src/services/api";
+import { refreshSession } from "@/src/services/auth";
+import { useSync, visible } from "@/src/providers/SyncProvider";
+import { removeAccountStore } from "@/src/services/sync/engine";
+import { ActionButton } from "@/components/ActionButton";
+import { useAppTheme } from "@/components/ThemeProvider";
+import { useAuth } from "@/src/providers/AuthProvider";
 import {
   confirmPasswordReset,
   requestPasswordReset,
-} from '@/src/services/cognito';
-import { passwordRequirements, validPassword } from '@/utils/authValidation';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
-import { useState } from 'react';
+} from "@/src/services/cognito";
+import { passwordRequirements, validPassword } from "@/utils/authValidation";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,48 +22,48 @@ import {
   Pressable,
   Text,
   View,
-} from 'react-native';
-import { AuthField } from './AuthForm';
+} from "react-native";
+import { AuthField } from "./AuthForm";
 
 export const avatarChoices = [
-  { id: 'flower', icon: '✿' },
-  { id: 'dove', icon: '🕊' },
-  { id: 'heart', icon: '♡' },
-  { id: 'cross', icon: '✝' },
-  { id: 'sun', icon: '☼' },
-  { id: 'leaf', icon: '❧' },
+  { id: "flower", icon: "✿" },
+  { id: "dove", icon: "🕊" },
+  { id: "heart", icon: "♡" },
+  { id: "cross", icon: "✝" },
+  { id: "sun", icon: "☼" },
+  { id: "leaf", icon: "❧" },
 ] as const;
-type Avatar = (typeof avatarChoices)[number]['id'];
+type Avatar = (typeof avatarChoices)[number]["id"];
 export function AccountContent({
-  section = 'account',
+  section = "account",
   onNavigate,
 }: {
-  section?: 'account' | 'account-options' | 'password' | 'delete-account';
+  section?: "account" | "account-options" | "password" | "delete-account";
   onNavigate: (
-    panel: 'privacy' | 'account-options' | 'password' | 'delete-account',
+    panel: "privacy" | "account-options" | "password" | "delete-account",
   ) => void;
 }) {
   const { profile, session, signOut } = useAuth();
   const { theme, styles: g } = useAppTheme();
   const [chooser, setChooser] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+  const [code, setCode] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   const { store, write } = useSync();
-  const avatar = (store ? visible(store, 'avatar')?.id : 'flower') ?? 'flower';
+  const avatar = (store ? visible(store, "avatar")?.id : "flower") ?? "flower";
   async function saveAvatar(value: Avatar) {
     setBusy(true);
-    setMessage('');
+    setMessage("");
     try {
       await write({ avatar: { id: value } });
       setChooser(false);
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'Could not save avatar',
+        userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
       setBusy(false);
@@ -70,7 +71,7 @@ export function AccountContent({
   }
   async function passwordAction() {
     if (!profile?.email) {
-      setMessage('No email address is available for password recovery.');
+      setMessage("No email address is available for password recovery.");
       return;
     }
     if (
@@ -79,52 +80,52 @@ export function AccountContent({
     ) {
       setMessage(
         newPassword !== confirmation
-          ? 'Passwords must match.'
+          ? "Passwords must match."
           : passwordRequirements,
       );
       return;
     }
     setBusy(true);
-    setMessage('');
+    setMessage("");
     try {
       if (!codeSent) {
         await requestPasswordReset(profile.email);
         setCodeSent(true);
-        setMessage('Check your email for the verification code.');
+        setMessage("Check your email for the verification code.");
       } else {
         await confirmPasswordReset(profile.email, code, newPassword);
         setCodeSent(false);
-        setCode('');
-        setNewPassword('');
-        setConfirmation('');
-        setMessage('Password updated.');
+        setCode("");
+        setNewPassword("");
+        setConfirmation("");
+        setMessage("Password updated.");
       }
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'Password reset failed',
+        userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
       setBusy(false);
     }
   }
   const confirmDelete = () => {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === "web") {
       if (
         globalThis.confirm(
-          'Permanently delete your account and saved cycle data? This cannot be undone.',
+          "Permanently delete your account and saved cycle data? This cannot be undone.",
         )
       )
         void deleteAccount();
       return;
     }
     Alert.alert(
-      'Delete your account permanently?',
-      'This permanently deletes your Crimson Rhythm account and its saved cycle data. This cannot be undone. Internet is required.',
+      "Delete your account permanently?",
+      "This permanently deletes your Crimson Rhythm account and its saved cycle data. This cannot be undone. Internet is required.",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Delete account',
-          style: 'destructive',
+          text: "Delete account",
+          style: "destructive",
           onPress: () => {
             void deleteAccount();
           },
@@ -134,20 +135,23 @@ export function AccountContent({
   };
   async function deleteAccount() {
     if (!session || !base) {
-      setMessage('Connect to the internet to delete your account.');
+      setMessage("Connect to the internet to delete your account.");
       return;
     }
     setBusy(true);
-    setMessage('');
+    setMessage("");
     try {
       const current = await refreshSession(session);
-      if (!current) throw new Error('Sign in again before deleting your account.');
-      await apiDelete('/users/me', { token: current.idToken });
+      if (!current)
+        throw new Error("Sign in again before deleting your account.");
+      await apiDelete("/users/me", { token: current.idToken });
       // Server deletion is confirmed. Local cleanup is best-effort and sign-out always follows.
       if (profile?.sub) {
         const sub = profile.sub;
         await removeAccountStore(sub).catch(() => {});
-        await AsyncStorage.removeItem('crimson.support-draft.' + sub).catch(() => {});
+        await AsyncStorage.removeItem("crimson.support-draft." + sub).catch(
+          () => {},
+        );
         await AsyncStorage.multiRemove([
           `crimson-rhythm:cycle-data:v1:${sub}`,
           `crimson-rhythm:cycle-onboarding:v1:${sub}`,
@@ -155,16 +159,16 @@ export function AccountContent({
           `crimson-rhythm:sync:v1:${sub}`,
           `crimson-rhythm:theme:v1:${sub}`,
         ]).catch(() => {});
-        if (Platform.OS !== 'web')
+        if (Platform.OS !== "web")
           await SecureStore.deleteItemAsync(`crimson.pin.${sub}`).catch(
             () => {},
           );
       }
       await signOut().catch(() => {});
-      router.replace('/welcome');
+      router.replace("/welcome");
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'Account deletion failed',
+        userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
       setBusy(false);
@@ -172,11 +176,17 @@ export function AccountContent({
   }
   return (
     <View
-      style={{ gap: 16, flexGrow: 1, width: '100%', maxWidth: 740, alignSelf: 'center' }}
+      style={{
+        gap: 16,
+        flexGrow: 1,
+        width: "100%",
+        maxWidth: 740,
+        alignSelf: "center",
+      }}
     >
-      {section === 'account' && (
-        <View style={[g.card, { width: '100%', gap: 16 }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {section === "account" && (
+        <View style={[g.card, { width: "100%", gap: 16 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Pressable
               accessibilityRole="button"
               disabled={busy || !store}
@@ -187,8 +197,8 @@ export function AccountContent({
                 height: 52,
                 borderRadius: 26,
                 backgroundColor: theme.colors.roseWash,
-                justifyContent: 'center',
-                alignItems: 'center',
+                justifyContent: "center",
+                alignItems: "center",
               }}
             >
               <Text style={{ fontSize: 27, color: theme.colors.rose }}>
@@ -196,15 +206,19 @@ export function AccountContent({
               </Text>
             </Pressable>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text style={{ color: theme.colors.muted, fontSize: 12 }}>Signed in as</Text>
-              <Text numberOfLines={2} style={{ color: theme.colors.text }}>{profile?.email ?? 'My account'}</Text>
+              <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
+                Signed in as
+              </Text>
+              <Text numberOfLines={2} style={{ color: theme.colors.text }}>
+                {profile?.email ?? "My account"}
+              </Text>
             </View>
           </View>
           {chooser && (
             <View
               style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
+                flexDirection: "row",
+                flexWrap: "wrap",
                 gap: 10,
                 padding: 12,
                 backgroundColor: theme.colors.surface,
@@ -223,8 +237,8 @@ export function AccountContent({
                   style={{
                     width: 52,
                     height: 52,
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    alignItems: "center",
+                    justifyContent: "center",
                     borderRadius: 26,
                     backgroundColor:
                       avatar === choice.id
@@ -239,28 +253,38 @@ export function AccountContent({
               ))}
             </View>
           )}
-          <Pressable accessibilityRole="button" onPress={() => onNavigate('privacy')} style={[g.choiceRow, { minHeight: 52 }]}>
-            <Text style={[g.body, { flex: 1 }]}>♧   Privacy &amp; Data</Text><Text style={g.body}>›</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onNavigate("privacy")}
+            style={[g.choiceRow, { minHeight: 52 }]}
+          >
+            <Text style={[g.body, { flex: 1 }]}>♧ Privacy &amp; Data</Text>
+            <Text style={g.body}>›</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => onNavigate('account-options')} style={[g.choiceRow, { minHeight: 52 }]}>
-            <Text style={[g.body, { flex: 1 }]}>⚙   Account options</Text><Text style={g.body}>›</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onNavigate("account-options")}
+            style={[g.choiceRow, { minHeight: 52 }]}
+          >
+            <Text style={[g.body, { flex: 1 }]}>⚙ Account options</Text>
+            <Text style={g.body}>›</Text>
           </Pressable>
         </View>
       )}
-      {section === 'account-options' && (
+      {section === "account-options" && (
         <>
-          <ActionButton onPress={() => onNavigate('password')}>
+          <ActionButton onPress={() => onNavigate("password")}>
             Change password ›
           </ActionButton>
           <ActionButton
             variant="danger"
-            onPress={() => onNavigate('delete-account')}
+            onPress={() => onNavigate("delete-account")}
           >
             Delete account ›
           </ActionButton>
         </>
       )}
-      {section === 'password' && (
+      {section === "password" && (
         <View style={{ gap: 12 }}>
           <Text style={{ color: theme.colors.muted }}>
             Password recovery for email sign-in. Google and Apple passwords are
@@ -301,11 +325,11 @@ export function AccountContent({
               void passwordAction();
             }}
           >
-            {codeSent ? 'Confirm new password' : 'Send reset code'}
+            {codeSent ? "Confirm new password" : "Send reset code"}
           </ActionButton>
         </View>
       )}
-      {section === 'delete-account' && (
+      {section === "delete-account" && (
         <View style={{ gap: 16 }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be

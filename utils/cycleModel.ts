@@ -1,56 +1,186 @@
-import { addDays, dateKey, daysBetween, reportedPeriodStarts, type CycleData, type CycleKind, type EstimatedPhase } from './cycle';
-import type { CycleOnboarding } from './onboarding';
-
+import {
+  addDays,
+  dateKey,
+  daysBetween,
+  reportedPeriodStarts,
+  type CycleData,
+  type CycleKind,
+  type EstimatedPhase,
+} from "./cycle";
+import type { CycleOnboarding } from "./onboarding";
 export const periodStarts = reportedPeriodStarts;
-export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: string, month: Date) {
-  const predicted: Record<string, CycleKind> = {};
-  const phases: Record<string, EstimatedPhase> = {};
-  const windows: Record<string, { from: string; through: string }> = {};
-  const lutealProgress: Record<string, number> = {};
-  const starts = periodStarts(data, today);
-  // Setup dates are user reports, not generated predictionStart dates. Preserve old history without inferring starts.
-  const candidates = [...starts, ...(config.lastPeriodStart && config.lastPeriodStart <= today ? [config.lastPeriodStart] : [])].sort();
-  const anchor = candidates.at(-1);
-  const cycleLength = config.cycleLength;
-  const periodLength = config.periodLength;
-  const mode = config.pregnant || config.pregnancyIntent === 'pregnant' ? 'pregnancy' : config.postpartum || config.breastfeeding ? 'postpartum' : config.contraception === 'hormonal' || config.contraception === 'unknown' || config.contraception === 'stopped' ? 'bleeding' : 'cycle';
-  const uncertaintyDays = config.regularity === 'variable' || config.lastPeriodApproximate ? 7 : config.regularity === 'unknown' || config.cycleLengthKnown === false ? 5 : 3;
-  const empty = { predicted, phases, windows, lutealProgress, anchor, mode, uncertaintyDays, cycleDay: anchor ? daysBetween(anchor, today) + 1 : null, stale: false };
-  if (config.predictionsEnabled === false || mode !== 'cycle' || !Number.isInteger(cycleLength) || cycleLength < 15 || cycleLength > 90 || periodLength < 1 || periodLength > 20) return empty;
-  const ovulationReports = Object.keys(data.days).filter(d => d <= today && data.days[d] === 'ovulation' && !data.pendingDays?.[d]).sort();
-  const reportedOvulation = [...ovulationReports, ...(config.lastOvulation && config.lastOvulation <= today ? [config.lastOvulation] : [])].sort().at(-1);
-  // A suspected ovulation can suggest the next period; it does not fabricate a historical cycle start.
-  const firstPeriod = anchor ?? (reportedOvulation ? addDays(reportedOvulation, 14) : undefined);
-  if (!firstPeriod) return empty;
-  if (daysBetween(reportedOvulation && reportedOvulation > firstPeriod ? reportedOvulation : firstPeriod, today) > cycleLength * 2) return { ...empty, stale: true };
-  const first = dateKey(new Date(month.getFullYear(), month.getMonth(), 1));
-  const last = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-  const nextPeriod = anchor && reportedOvulation && reportedOvulation >= anchor ? addDays(reportedOvulation, 14) : addDays(firstPeriod, cycleLength);
-  const periodAnchors = anchor ? [anchor, nextPeriod, addDays(nextPeriod, cycleLength)] : [firstPeriod, addDays(firstPeriod, cycleLength), addDays(firstPeriod, cycleLength * 2)];
-  if (!anchor && reportedOvulation) {
-    for (let i = 1; i < 14; i++) {
-      const key = addDays(reportedOvulation, i);
-      if (key >= first && key <= last && !data.days[key]) { phases[key] = 'luteal'; lutealProgress[key] = i / 14; }
+export function cycleContext(
+  data: CycleData,
+  config: CycleOnboarding,
+  today: string,
+) {
+  const starts = [
+    ...new Set([
+      ...periodStarts(data, today),
+      ...(config.lastPeriodStart && config.lastPeriodStart <= today
+        ? [config.lastPeriodStart]
+        : []),
+    ]),
+  ].sort();
+  const ovulations = [
+    ...new Set([
+      ...Object.keys(data.days).filter(
+        (d) =>
+          d <= today && data.days[d] === "ovulation" && !data.pendingDays?.[d],
+      ),
+      ...(config.lastOvulation && config.lastOvulation <= today
+        ? [config.lastOvulation]
+        : []),
+    ]),
+  ].sort();
+  return {
+    starts,
+    ovulations,
+    start: starts.at(-1),
+    ovulation: ovulations.at(-1),
+  };
+}
+export function recentCycleDay(
+  data: CycleData,
+  config: CycleOnboarding,
+  day: string,
+  today: string,
+) {
+  if (day > today) return false;
+  const { start } = cycleContext(data, config, today);
+  return (
+    day >=
+    (start && daysBetween(start, today) <= config.cycleLength * 2
+      ? start
+      : addDays(today, -6))
+  );
+}
+export function cycleTimeline(
+  data: CycleData,
+  config: CycleOnboarding,
+  today: string,
+  month: Date,
+) {
+  const predicted: Record<string, CycleKind> = {},
+    phases: Record<string, EstimatedPhase> = {},
+    windows: Record<string, { from: string; through: string }> = {},
+    lutealProgress: Record<string, number> = {};
+  const {
+    starts,
+    ovulations,
+    start: anchor,
+    ovulation: latestOvulation,
+  } = cycleContext(data, config, today);
+  const cycleLength = config.cycleLength,
+    periodLength = config.periodLength;
+  const mode =
+    config.pregnant || config.pregnancyIntent === "pregnant"
+      ? "pregnancy"
+      : config.postpartum || config.breastfeeding
+        ? "postpartum"
+        : ["hormonal", "unknown", "stopped"].includes(
+              config.contraception ?? "",
+            )
+          ? "bleeding"
+          : "cycle";
+  const uncertaintyDays =
+    config.regularity === "variable" || config.lastPeriodApproximate
+      ? 7
+      : config.regularity === "unknown" || config.cycleLengthKnown === false
+        ? 5
+        : 3;
+  const result = {
+    predicted,
+    phases,
+    windows,
+    lutealProgress,
+    anchor,
+    mode,
+    uncertaintyDays,
+    cycleDay: anchor ? daysBetween(anchor, today) + 1 : null,
+    stale: false,
+  };
+  if (
+    config.predictionsEnabled === false ||
+    mode !== "cycle" ||
+    !Number.isInteger(cycleLength) ||
+    cycleLength < 15 ||
+    cycleLength > 90 ||
+    periodLength < 1 ||
+    periodLength > 20 ||
+    periodLength >= cycleLength
+  )
+    return result;
+  const reference =
+    latestOvulation && (!anchor || latestOvulation > anchor)
+      ? latestOvulation
+      : anchor;
+  result.stale = !!reference && daysBetween(reference, today) > cycleLength * 2;
+  const first = dateKey(new Date(month.getFullYear(), month.getMonth(), 1)),
+    last = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
+  const futureBase =
+    latestOvulation && (!anchor || latestOvulation >= anchor)
+      ? addDays(latestOvulation, 14)
+      : anchor
+        ? addDays(anchor, cycleLength)
+        : undefined;
+  const anchors = [...starts];
+  if (futureBase && !result.stale)
+    for (let i = 0; i < 3; i++) {
+      const d = addDays(futureBase, i * cycleLength);
+      if (!anchors.includes(d)) anchors.push(d);
     }
-  }
-  for (let offset = 0; offset < periodAnchors.length; offset++) {
-    const start = periodAnchors[offset];
-    const end = periodAnchors[offset + 1] ?? addDays(start, cycleLength);
-    const ovulation = reportedOvulation && reportedOvulation >= start && reportedOvulation < end ? reportedOvulation : addDays(start, (config.ovulationDay ?? cycleLength - 13) - 1);
-    const span = daysBetween(start, end);
+  anchors.sort();
+  // A reported ovulation can provide phase context without inventing an earlier start.
+  if (!anchor && latestOvulation)
+    for (let i = 1; i < 14; i++) {
+      const d = addDays(latestOvulation, i);
+      if (d >= first && d <= last && !data.days[d]) {
+        phases[d] = "luteal";
+        lutealProgress[d] = i / 14;
+      }
+    }
+  for (let n = 0; n < anchors.length; n++) {
+    const start = anchors[n],
+      end = anchors[n + 1] ?? addDays(start, cycleLength),
+      span = daysBetween(start, end);
     if (span < 1 || span > 120) continue;
+    const reported = ovulations.filter((d) => d >= start && d < end).at(-1);
+    const defaultOvulation = Math.min(
+      cycleLength,
+      Math.max(periodLength + 1, cycleLength - 13),
+    );
+    const ovulation =
+      reported ?? addDays(start, (config.ovulationDay ?? defaultOvulation) - 1);
     for (let i = 0; i < span; i++) {
-      const key = addDays(start, i);
-      if (key < first || key > last || data.days[key]) continue;
+      const d = addDays(start, i);
+      if (d < first || d > last || data.days[d]) continue;
       if (i < periodLength) {
-        if (key > today) { predicted[key] = 'menstrual'; windows[key] = { from: addDays(start, -uncertaintyDays), through: addDays(start, uncertaintyDays) }; }
-      } else if (key === ovulation) {
-        if (key > today) { predicted[key] = 'ovulation'; windows[key] = { from: addDays(ovulation, -uncertaintyDays), through: addDays(ovulation, uncertaintyDays) }; }
+        if (d > today && !result.stale) {
+          predicted[d] = "menstrual";
+          windows[d] = {
+            from: addDays(start, -uncertaintyDays),
+            through: addDays(start, uncertaintyDays),
+          };
+        }
+      } else if (d === ovulation) {
+        if (d > today && !result.stale) {
+          predicted[d] = "ovulation";
+          windows[d] = {
+            from: addDays(ovulation, -uncertaintyDays),
+            through: addDays(ovulation, uncertaintyDays),
+          };
+        }
       } else {
-        phases[key] = key > ovulation ? 'luteal' : 'follicular';
-        if (key > ovulation) lutealProgress[key] = Math.min(1, daysBetween(ovulation, key) / Math.max(1, daysBetween(ovulation, end)));
+        phases[d] = d > ovulation ? "luteal" : "follicular";
+        if (d > ovulation)
+          lutealProgress[d] = Math.min(
+            1,
+            daysBetween(ovulation, d) /
+              Math.max(1, daysBetween(ovulation, end)),
+          );
       }
     }
   }
-  return empty;
+  return result;
 }

@@ -1,29 +1,56 @@
-import { SyncProvider } from '@/src/providers/SyncProvider';
+import { reportError } from "@/src/services/diagnostics";
+import type { ErrorBoundaryProps } from "expo-router";
+import { SyncProvider } from "@/src/providers/SyncProvider";
 import {
   SubscriptionProvider,
   useSubscription,
-} from '@/src/providers/SubscriptionProvider';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { StatusBar } from 'expo-status-bar';
-import { useFonts } from 'expo-font';
-import { Stack, DefaultTheme, ThemeProvider } from 'expo-router';
-import { AuthProvider, useAuth } from '@/src/providers/AuthProvider';
-import { ActivityIndicator, View } from 'react-native';
-import { AccountPreferencesSync } from '@/components/AccountPreferencesSync';
-import { CycleDataProvider } from '@/components/CycleDataProvider';
-import { AppThemeProvider, useAppTheme } from '@/components/ThemeProvider';
-import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
-import 'react-native-reanimated';
+} from "@/src/providers/SubscriptionProvider";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
+import { Stack, DefaultTheme, ThemeProvider } from "expo-router";
+import { AuthProvider, useAuth } from "@/src/providers/AuthProvider";
+import { ActivityIndicator, View, Text, Pressable } from "react-native";
+import { AccountPreferencesSync } from "@/components/AccountPreferencesSync";
+import { CycleDataProvider } from "@/components/CycleDataProvider";
+import { AppThemeProvider, useAppTheme } from "@/components/ThemeProvider";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
+import "react-native-reanimated";
 
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportError("screen-render", error);
+  }, [error]);
+  return (
+    <View
+      style={{
+        flex: 1,
+        justifyContent: "center",
+        padding: 24,
+        gap: 16,
+        backgroundColor: "#FFF7F0",
+      }}
+    >
+      <Text style={{ fontSize: 18, color: "#6E2635" }}>
+        Could not open this screen. Please try again.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          void retry();
+        }}
+        style={{ padding: 14, borderRadius: 12, backgroundColor: "#6E2635" }}
+      >
+        <Text style={{ color: "white" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export const unstable_settings = {
   // Deep links return through the normal authentication/access entry route.
-  anchor: 'index',
+  anchor: "index",
 };
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -31,8 +58,8 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require('../../assets/fonts/SpaceMono-Regular.ttf'),
-    CormorantGaramond: require('../../assets/fonts/CormorantGaramond.ttf'),
+    SpaceMono: require("../../assets/fonts/SpaceMono-Regular.ttf"),
+    CormorantGaramond: require("../../assets/fonts/CormorantGaramond.ttf"),
   });
 
   // Expo Router uses Error Boundaries to catch errors in the navigation tree.
@@ -64,7 +91,7 @@ export default function RootLayout() {
 function AccountApp() {
   const { profile } = useAuth();
   return (
-    <SubscriptionProvider key={profile?.sub ?? 'signed-out'}>
+    <SubscriptionProvider key={profile?.sub ?? "signed-out"}>
       <SyncProvider>
         <AccountPreferencesSync />
         <CycleDataProvider>
@@ -81,7 +108,7 @@ function RootLayoutNav() {
   const { canEnter } = useSubscription();
   if (!ready)
     return (
-      <View style={{ flex: 1, justifyContent: 'center' }}>
+      <View style={{ flex: 1, justifyContent: "center" }}>
         <ActivityIndicator />
       </View>
     );
@@ -103,24 +130,24 @@ function RootLayoutNav() {
       <StatusBar style={theme.statusBar} />
       <Stack initialRouteName="index">
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
-        <Stack.Screen name="terms" options={{ title: 'Terms of Use' }} />
+        <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+        <Stack.Screen name="terms" options={{ title: "Terms of Use" }} />
         <Stack.Screen
           name="delete-account"
-          options={{ title: 'Account deletion' }}
+          options={{ title: "Account deletion" }}
         />
         <Stack.Protected guard={!!session && termsAccepted && canEnter}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
             name="cloud-check"
-            options={{ title: 'Cloud connection test' }}
+            options={{ title: "Cloud connection test" }}
           />
         </Stack.Protected>
         <Stack.Protected guard={!!session && termsAccepted}>
           <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
           <Stack.Screen name="subscribe" options={{ headerShown: false }} />
-          <Stack.Screen name="account" options={{ title: 'My Account' }} />
-          <Stack.Screen name="support" options={{ title: 'Help & Support' }} />
+          <Stack.Screen name="account" options={{ title: "My Account" }} />
+          <Stack.Screen name="support" options={{ title: "Help & Support" }} />
         </Stack.Protected>
         <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
           <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
@@ -144,7 +171,7 @@ function RootLayoutNav() {
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
         <Stack.Protected guard={!!session && termsAccepted && canEnter}>
-          <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="modal" options={{ presentation: "modal" }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

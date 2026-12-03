@@ -1,44 +1,55 @@
-import { randomUUID } from 'expo-crypto';
-import { apiPost } from '@/src/services/api';
+import { userError } from "@/src/services/diagnostics";
+import { randomUUID } from "expo-crypto";
+import { apiPost } from "@/src/services/api";
 
-import { useRecordDraft } from '@/hooks/useRecordDraft';
-import { refreshSession } from '@/src/services/auth';
-import { discardDraft } from '@/src/services/sync/engine';
-import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { Text } from './Themed';
-import { ActionButton } from './ActionButton';
-import { useAuth } from '@/src/providers/AuthProvider';
-import { useAppTheme } from './ThemeProvider';
+import { useRecordDraft } from "@/hooks/useRecordDraft";
+import { refreshSession } from "@/src/services/auth";
+import { discardDraft } from "@/src/services/sync/engine";
+import { useState } from "react";
+import { Pressable, TextInput, View } from "react-native";
+import { Text } from "./Themed";
+import { ActionButton } from "./ActionButton";
+import { useAuth } from "@/src/providers/AuthProvider";
+import { useAppTheme } from "./ThemeProvider";
 export function SupportContent({ onClose }: { onClose: () => void }) {
   const { session, profile } = useAuth();
   const { theme, styles: g } = useAppTheme();
   const [initialOperation] = useState(randomUUID);
-  const draft = useRecordDraft('support', { category: 'Feedback', message: '', operationId: initialOperation }, !!profile?.sub);
-  const supportCategory = draft.value.category, supportMessage = draft.value.message;
-  const setSupportCategory = (category: string) => draft.setValue(p => ({ ...p, category, operationId: randomUUID() }));
-  const setSupportMessage = (message: string) => draft.setValue(p => ({ ...p, message, operationId: randomUUID() }));
+  const draft = useRecordDraft(
+    "support",
+    { category: "Feedback", message: "", operationId: initialOperation },
+    !!profile?.sub,
+  );
+  const supportCategory = draft.value.category,
+    supportMessage = draft.value.message;
+  const setSupportCategory = (category: string) =>
+    draft.setValue((p) => ({ ...p, category, operationId: randomUUID() }));
+  const setSupportMessage = (message: string) =>
+    draft.setValue((p) => ({ ...p, message, operationId: randomUUID() }));
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [supportSent, setSupportSent] = useState(false);
-  const [resetError, setResetError] = useState('');
+  const [resetError, setResetError] = useState("");
   const [busy, setBusy] = useState(false);
   const categories = [
-    'Feedback',
-    'Technical issue',
-    'Account issue',
-    'Billing',
-    'Other',
+    "Feedback",
+    "Technical issue",
+    "Account issue",
+    "Billing",
+    "Other",
   ];
   const send = async () => {
     if (!session || !supportMessage.trim() || busy || !draft.ready) return;
     const sent = draft.value;
     setBusy(true);
-    setResetError('');
+    setResetError("");
     try {
       const current = await refreshSession(session);
-      if (!current) throw new Error('Sign in again to send your message. Your draft is preserved.');
+      if (!current)
+        throw new Error(
+          "Sign in again to send your message. Your draft is preserved.",
+        );
       await apiPost(
-        '/support/messages',
+        "/support/messages",
         {
           category: supportCategory,
           message: supportMessage.trim(),
@@ -46,23 +57,26 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         },
         { token: current.idToken },
       );
-      if (profile?.sub) await discardDraft(profile.sub, 'support', sent).catch(() => {});
+      if (profile?.sub)
+        await discardDraft(profile.sub, "support", sent).catch(() => {});
       setSupportSent(true);
-
     } catch (error) {
       setResetError(
-        error instanceof Error ? error.message : 'Could not send message',
+        userError(
+          error,
+          "Could not send your message. Your draft is still here; please try again.",
+        ),
       );
     } finally {
       setBusy(false);
     }
   };
   return supportSent ? (
-    <View style={{ gap: 14, alignItems: 'center', paddingVertical: 32 }}>
-      <Text style={[g.sectionHeading, { textAlign: 'center' }]}>
+    <View style={{ gap: 14, alignItems: "center", paddingVertical: 32 }}>
+      <Text style={[g.sectionHeading, { textAlign: "center" }]}>
         Thank you ♡
       </Text>
-      <Text style={[g.body, { textAlign: 'center' }]}>
+      <Text style={[g.body, { textAlign: "center" }]}>
         Your message has been received. Email delivery to support may take a few
         minutes.
       </Text>
@@ -82,7 +96,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
           borderColor: theme.colors.border,
           borderRadius: 12,
           backgroundColor: theme.colors.surface,
-          overflow: 'hidden',
+          overflow: "hidden",
         }}
       >
         <Pressable
@@ -95,13 +109,13 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
           style={{
             minHeight: 48,
             padding: 14,
-            flexDirection: 'row',
-            justifyContent: 'space-between',
+            flexDirection: "row",
+            justifyContent: "space-between",
             gap: 8,
           }}
         >
           <Text style={g.body}>{supportCategory}</Text>
-          <Text style={g.body}>{topicsOpen ? '▴' : '▾'}</Text>
+          <Text style={g.body}>{topicsOpen ? "▴" : "▾"}</Text>
         </Pressable>
         {topicsOpen && (
           <View
@@ -146,7 +160,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         }}
         style={{
           minHeight: 150,
-          textAlignVertical: 'top',
+          textAlignVertical: "top",
           borderWidth: 1,
           borderColor: theme.colors.border,
           borderRadius: 12,
@@ -163,9 +177,13 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
           void send();
         }}
       >
-        {busy ? 'Sending…' : 'Send message'}
+        {busy ? "Sending…" : "Send message"}
       </ActionButton>
-      {!!draft.error && <Text accessibilityRole="alert" style={g.errorText}>{draft.error}</Text>}
+      {!!draft.error && (
+        <Text accessibilityRole="alert" style={g.errorText}>
+          {draft.error}
+        </Text>
+      )}
       {!!resetError && (
         <Text
           accessibilityRole="alert"

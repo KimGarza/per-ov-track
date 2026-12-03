@@ -43,3 +43,8 @@ Privacy & Data exposes pending counts, last successful sync, conflicts, and manu
 ## December 3 revision
 
 Network reconciliation now holds a separate worker lock; only short atomic local transactions hold the record-store lock. Newer local edits can complete during network waits. In-flight operation IDs remain immutable and later edits are reconciled against their acknowledgments. Drafts are local-only members of the account envelope. Reset generations also invalidate affected drafts. See CYCLE_ONBOARDING_REPAIR_CHECKLIST.md for the implemented onboarding/cycle rules, workflow pause and remaining device/store release checks.
+
+
+## Superseded user conflict workflow
+
+The conflict-choice/export UI and whole-settings conflict handling described above are superseded by CALENDAR_SYNC_REPAIR.md. Reconciliation is automatic, with private recovery copies, authoritative clearing, shared semantic rules and atomic related-operation batches. Native storage now writes encrypted partitions.
