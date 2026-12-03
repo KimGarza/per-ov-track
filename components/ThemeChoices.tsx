@@ -8,7 +8,7 @@ import { useAppTheme } from './ThemeProvider';
 export function ThemeChoices() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
-  const { name, setName, theme, styles: g } = useAppTheme();
+  const { name, setName, theme, themeError, styles: g } = useAppTheme();
   return <View style={g.themePopover}>
     <View pointerEvents="none" accessible={false} style={g.themePopoverPointer} />
     <View accessibilityRole="radiogroup" accessibilityLabel="Choose a theme" style={g.themePopoverOptions}>
@@ -25,5 +25,6 @@ export function ThemeChoices() {
         </Pressable>;
       })}
     </View>
+    {!!themeError && <Text accessibilityRole="alert" style={g.errorText}>{themeError}</Text>}
   </View>;
 }

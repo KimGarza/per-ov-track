@@ -2,6 +2,7 @@ import { isDevelopmentBrowser } from './developmentAccess';
 
 export type AccessStatus = {
   offlineMode?: boolean;
+  termsAccepted?: boolean;
   offline?: { payload: string; signature: string; publicKey: string };
   active: boolean;
   expiresAt: string | null;

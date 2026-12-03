@@ -1,37 +1,31 @@
+import { discardDraft } from '@/src/services/sync/engine';
+import { useAuth } from '@/src/providers/AuthProvider';
+import { defaultOnboarding } from '@/utils/onboarding';
 import { useEffect, useRef } from 'react';
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { useAppTheme } from './ThemeProvider';
 import { themes, type ThemeName } from '@/constants/Theme';
 export function AccountPreferencesSync() {
   const { store, write } = useSync();
-  const { name, setName } = useAppTheme();
-  const previous = useRef(name),
-    applying = useRef(false);
+  const { applyTheme, registerThemeWriter } = useAppTheme();
+  const { profile } = useAuth();
+  const promoting = useRef(false);
   const remote = store ? visible(store, 'theme')?.name : undefined;
   useEffect(() => {
-    if (
-      typeof remote === 'string' &&
-      remote in themes &&
-      remote !== previous.current
-    ) {
-      applying.current = true;
-      previous.current = remote as ThemeName;
-      setName(remote as ThemeName);
-    }
-  }, [remote, setName]);
+    if (typeof remote === 'string' && remote in themes) applyTheme(remote as ThemeName);
+  }, [remote, applyTheme]);
   useEffect(() => {
-    if (applying.current) {
-      applying.current = false;
-      return;
-    }
-    if (!store || previous.current === name) return;
-    const before = previous.current;
-    previous.current = name;
-    void write({ theme: { name } }).catch(() => {
-        applying.current = true;
-        previous.current = before;
-        setName(before);
-      });
-  }, [name, store, write, setName]);
+    registerThemeWriter(store ? name => write({ theme: { name } }) : null);
+    return () => registerThemeWriter(null);
+  }, [store, write, registerThemeWriter]);
+  useEffect(() => {
+    if (!store?.hydrated || !store.drafts?.['cycle-intro-skipped'] || !profile?.sub || promoting.current) return;
+    promoting.current = true;
+    const account = profile.sub;
+    void write(current => {
+      const saved = visible(current, 'settings');
+      return { settings: { ...defaultOnboarding(), ...saved, questionnaireStatus: saved?.questionnaireStatus ?? 'skipped' } };
+    }).then(() => discardDraft(account, 'cycle-intro-skipped')).catch(() => {}).finally(() => { promoting.current = false; });
+  }, [store, profile, write]);
   return null;
 }

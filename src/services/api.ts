@@ -42,3 +42,5 @@ export function apiPost<T>(path: string, body: unknown, options: { token?: strin
 export function checkApiHealth(): Promise<{ status: string }> {
   return apiGet('/health');
 }
+
+export function apiDelete<T>(path: string, options: { token?: string; timeoutMs?: number } = {}) { return apiRequest<T>(path, { ...options, method: 'DELETE' }); }

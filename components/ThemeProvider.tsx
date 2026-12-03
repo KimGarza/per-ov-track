@@ -1,29 +1,40 @@
-import { createContext, useContext, useMemo, useState, useEffect, useCallback, type PropsWithChildren } from 'react';
+import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef, type PropsWithChildren } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createGlobalStyles, entryTones, defaultThemeName, themes, type ThemeName } from '@/constants/Theme';
 import { useAuth } from '@/src/providers/AuthProvider';
 function useThemeState() {
-  const { profile } = useAuth();
-  const account = profile?.sub;
+  const { profile, termsAccepted } = useAuth();
+  const account = termsAccepted ? profile?.sub : undefined;
+  const choice = useRef(0);
+  const writer = useRef<((name: ThemeName) => Promise<void>) | null>(null);
+  const [themeError, setThemeError] = useState('');
   const [todayMarker, setTodayMarker] = useState<'circle' | 'heart'>('circle');
   const [savedTheme, setSavedTheme] = useState<{ account: string; name: ThemeName } | null>(null);
   useEffect(() => {
     let active = true;
+    const revision = choice.current;
     if (!account) return () => { active = false; };
     void AsyncStorage.getItem(`crimson-rhythm:theme:v1:${account}`).then(saved => {
-      if (active) setSavedTheme({ account, name: saved && saved in themes ? saved as ThemeName : defaultThemeName });
+      if (active && choice.current === revision) setSavedTheme({ account, name: saved && saved in themes ? saved as ThemeName : defaultThemeName });
     }).catch(() => {});
     return () => { active = false; };
   }, [account]);
+  const applyTheme = useCallback((value: ThemeName) => {
+    if (!account) return;
+    choice.current++;
+    setSavedTheme({ account, name: value });
+  }, [account]);
+  const registerThemeWriter = useCallback((next: ((name: ThemeName) => Promise<void>) | null) => { writer.current = next; }, []);
   const changeTheme = useCallback((value: ThemeName) => {
     if (!account) return;
-    setSavedTheme({ account, name: value });
-    void AsyncStorage.setItem(`crimson-rhythm:theme:v1:${account}`, value).catch(() => {});
+    if (!writer.current) { setThemeError('Your preferences are still loading. Please try again.'); return; }
+    const revision = ++choice.current;
+    void writer.current(value).then(() => { if (choice.current === revision) { setSavedTheme({ account, name: value }); setThemeError(''); } }).catch(() => setThemeError('Your theme could not be saved. Your previous choice is kept.'));
   }, [account]);
   const nameForSession = account && savedTheme?.account === account ? savedTheme.name : defaultThemeName;
   const theme = themes[nameForSession];
   const styles = useMemo(() => createGlobalStyles(theme), [theme]);
-  return { name: nameForSession, setName: changeTheme, theme, styles, todayMarker, setTodayMarker };
+  return { name: nameForSession, setName: changeTheme, applyTheme, registerThemeWriter, themeError, theme, styles, todayMarker, setTodayMarker };
 }
 const ThemeContext = createContext<ReturnType<typeof useThemeState> | null>(null);
 export function AppThemeProvider({ children }: PropsWithChildren) {

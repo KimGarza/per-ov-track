@@ -15,7 +15,7 @@ async function db() {
         'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, value TEXT NOT NULL)',
       );
       return d;
-    })();
+    })().catch(error => { database = undefined; throw error; });
   return database;
 }
 async function encryptionKey(account: string, create = false) {
@@ -71,3 +71,5 @@ export async function storageLock<T>(
 ): Promise<T> {
   return run();
 }
+
+export async function networkLock<T>(_account: string, run: () => Promise<T>): Promise<T> { return run(); }

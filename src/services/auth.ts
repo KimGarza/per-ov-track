@@ -48,7 +48,7 @@ export function toSession(token: AuthSession.TokenResponse, previous?: Session):
   };
 }
 
-export async function saveSession(session: Session | null) {
+async function persistSession(session: Session | null) {
   if (Platform.OS === 'web') {
     // Never persist OAuth tokens in browser localStorage; web sessions are memory-only.
     return;
@@ -57,6 +57,14 @@ export async function saveSession(session: Session | null) {
   else await SecureStore.deleteItemAsync(storageKey);
 }
 
+let storageQueue: Promise<unknown> = Promise.resolve();
+let sessionGeneration = 0;
+export function invalidateSessions() { sessionGeneration++; }
+export function saveSession(session: Session | null) {
+  const next = storageQueue.then(() => persistSession(session), () => persistSession(session));
+  storageQueue = next.catch(() => {});
+  return next;
+}
 export async function loadSession(): Promise<Session | null> {
   if (Platform.OS === 'web') return null;
   const raw = await SecureStore.getItemAsync(storageKey);
@@ -64,18 +72,21 @@ export async function loadSession(): Promise<Session | null> {
   try { return JSON.parse(raw) as Session; } catch { await saveSession(null); return null; }
 }
 
-export async function refreshSession(session: Session): Promise<Session | null> {
+async function renewSession(session: Session): Promise<Session | null> {
+  const attempt = sessionGeneration;
   if (session.expiresAt > Date.now() / 1000 + 90) return session;
   if (!session.refreshToken) return null;
   try {
     const { clientId, discovery } = authConfig();
     const refreshed = await AuthSession.refreshAsync({ clientId, refreshToken: session.refreshToken }, discovery);
+    if (attempt !== sessionGeneration) return null;
     const next = toSession(refreshed, session);
-    await saveSession(next);
+    await saveSession(next).catch(() => {});
     return next;
   } catch (error) {
     // Network outages should not force an already-authenticated user to sign in again.
     // Expired tokens are never accepted by the server; this only preserves cached access.
+    if (attempt !== sessionGeneration) return null;
     const message = error instanceof Error ? error.message.toLowerCase() : '';
     if (/network|fetch|offline|timeout|connection/.test(message)) return session;
     await saveSession(null);
@@ -83,12 +94,23 @@ export async function refreshSession(session: Session): Promise<Session | null> 
   }
 }
 
-export async function revokeSession(session: Session | null) {
+export async function revokeSession(session: Session | null, clearLocal = true) {
+  if (clearLocal) await saveSession(null);
   if (session?.refreshToken) {
     try {
       const { clientId, discovery } = authConfig();
       await AuthSession.revokeAsync({ clientId, token: session.refreshToken }, discovery);
     } catch { /* Local sign-out still proceeds if network revocation fails. */ }
   }
-  await saveSession(null);
+}
+
+const renewing = new Map<string, Promise<Session | null>>();
+export function refreshSession(session: Session): Promise<Session | null> {
+  if (session.expiresAt > Date.now() / 1000 + 90) return Promise.resolve(session);
+  const key = session.refreshToken ?? session.idToken;
+  const existing = renewing.get(key);
+  if (existing) return existing;
+  const result = renewSession(session).finally(() => { if (renewing.get(key) === result) renewing.delete(key); });
+  renewing.set(key, result);
+  return result;
 }

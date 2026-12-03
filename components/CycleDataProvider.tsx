@@ -56,7 +56,7 @@ function useCycleState() {
     [store],
   );
   const commit = useCallback(
-    async (update: (previous: CycleData) => CycleData) => {
+    async (update: (previous: CycleData) => CycleData, settingsPatch?: Partial<CycleOnboarding>) => {
       await sync.write((current) => {
         const before = cycleFromStore(current),
           next = update(before);
@@ -67,6 +67,7 @@ function useCycleState() {
             ? null
             : JSON.parse(JSON.stringify(entry));
         }
+        if (settingsPatch) updates.settings = { ...defaultOnboarding(), ...visible(current, 'settings'), ...settingsPatch };
         return updates;
       });
     },
@@ -107,11 +108,20 @@ function useCycleState() {
       entry: JournalEntry,
       confirmed = true,
       observation?: CycleObservation,
+      replacesStart?: string,
     ) => {
       const key = past(day);
+      if (observation?.kind === 'menstrual' && observation.periodStart) { parseDate(observation.periodStart); if (observation.periodStart > key) throw new Error('The period start cannot be after this bleeding day.'); }
       return commit((p) => {
+        let source = p;
+        if (replacesStart && replacesStart !== key && observation?.kind === 'menstrual' && observation.periodPosition === 'start') {
+          parseDate(replacesStart);
+          const observations = { ...p.observations };
+          for (const [date, old] of Object.entries(observations)) if (old.kind === 'menstrual' && (date === replacesStart || old.periodStart === replacesStart)) observations[date] = { ...old, periodPosition: date === replacesStart ? 'unknown' : old.periodPosition, periodStart: date >= key ? key : undefined };
+          source = { ...p, observations };
+        }
         const next = applyLoggedRange(
-          p,
+          source,
           kind,
           key,
           key,
@@ -121,7 +131,7 @@ function useCycleState() {
         if (kind && !confirmed)
           next.pendingDays = { ...next.pendingDays, [key]: true };
         return { ...next, journal: { ...p.journal, [key]: entry } };
-      });
+      }, replacesStart ? { lastPeriodStart: key } : undefined);
     },
     [commit],
   );
@@ -146,6 +156,9 @@ function useCycleState() {
     },
     [commit],
   );
+  const patchCycleSettings = useCallback(async (patch: Partial<CycleOnboarding>) => {
+    await sync.write(current => ({ settings: { ...defaultOnboarding(), ...visible(current, 'settings'), ...patch } }));
+  }, [sync]);
   const saveCycleSettings = useCallback(
     async (answers: CycleOnboarding) => {
       await sync.write({ settings: JSON.parse(JSON.stringify(answers)) });
@@ -157,21 +170,14 @@ function useCycleState() {
       await sync.write((current) => {
         const before = cycleFromStore(current);
         let next = before;
-        if (answers.lastPeriodStart)
+        if (answers.lastPeriodStart && !answers.lastPeriodApproximate)
           next = applyLoggedRange(
             next,
             'menstrual',
             answers.lastPeriodStart,
             answers.lastPeriodStart,
             dateKey(new Date()),
-          );
-        if (answers.lastOvulation)
-          next = applyLoggedRange(
-            next,
-            'ovulation',
-            answers.lastOvulation,
-            answers.lastOvulation,
-            dateKey(new Date()),
+            { kind: 'menstrual', bleedingType: 'period', periodPosition: 'start', periodStart: answers.lastPeriodStart },
           );
         const updates: Record<string, Record<string, unknown>> = {
           settings: JSON.parse(JSON.stringify(answers)),
@@ -193,12 +199,7 @@ function useCycleState() {
     },
     [sync],
   );
-  const syncStatus =
-    sync.status === 'synced'
-      ? 'saved'
-      : sync.status === 'syncing'
-        ? 'syncing'
-        : 'pending';
+  const syncStatus = sync.status === 'synced' ? 'saved' : sync.status;
   return {
     data,
     onboarding,
@@ -207,10 +208,12 @@ function useCycleState() {
     resetCycleData,
     saveOnboarding,
     saveCycleSettings,
+    patchCycleSettings,
     saveDiary,
     saveReflection,
-    ready: !!store,
-    error: !store ? sync.error || null : null,
+    ready: !!store && (!!store.hydrated || store.pending.some(p => p.key === 'settings' || p.key.startsWith('day:')) || Object.keys(store.documents).some(key => key === 'settings' || key.startsWith('day:'))),
+    error: sync.error || null,
+    cloudChecked: !!store?.hydrated,
     retry: sync.retry,
     saveRange,
     saveJournal,

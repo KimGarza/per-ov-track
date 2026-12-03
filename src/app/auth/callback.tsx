@@ -13,7 +13,7 @@ export default function AuthCallback() {
   const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
-    if (ready && session) router.replace('/subscribe');
+    if (ready && session) router.replace('/');
   }, [ready, session, router]);
 
   useEffect(() => {

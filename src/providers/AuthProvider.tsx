@@ -1,4 +1,4 @@
-import { clearOffline } from '@/src/services/offlineAccess';
+import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
 import { apiPost } from '@/src/services/api';
 import { AppState, Platform } from 'react-native';
@@ -18,6 +18,7 @@ import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import {
   authConfig,
+  invalidateSessions,
   decodeProfile,
   loadSession,
   redirectUri,
@@ -33,6 +34,9 @@ WebBrowser.maybeCompleteAuthSession();
 type AuthContextValue = {
   ready: boolean;
   termsAccepted: boolean;
+  accountError: string;
+  accountPending: boolean;
+  retryAccount: () => Promise<void>;
   acceptTerms: () => Promise<void>;
   session: Session | null;
   profile: Profile | null;
@@ -54,6 +58,8 @@ export const useAuth = () => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const [ready, setReady] = useState(false);
+  const [accountError, setAccountError] = useState('');
+  const [accountPending, setAccountPending] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -63,8 +69,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const stored = await loadSession();
       const current = stored ? await refreshSession(stored) : null;
       if (current) {
-        const result = await initializeAccount(current.idToken).catch(() => null);
+        let denied = false;
+        const result = await initializeAccount(current.idToken).catch(error => {
+          denied = !!error && typeof error === 'object' && 'status' in error && [401,403,404].includes(Number(error.status));
+          return null;
+        });
         if (active && result) setTermsAccepted(result.termsAccepted);
+        if (active && !result) {
+          if (denied) await clearOffline(decodeProfile(current.idToken).sub).catch(() => {});
+          const grant = denied ? null : await readOffline(decodeProfile(current.idToken).sub);
+          if (active && grant?.termsAccepted === true) setTermsAccepted(true);
+          else if (active) { setAccountPending(true); setAccountError('Your account setup could not be checked. Connect to continue; your saved records are preserved.'); }
+        }
       }
       if (active) {
         setSession(current);
@@ -99,6 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(decodeProfile(next.idToken));
       setSession(next);
       setTermsAccepted(result.termsAccepted);
+      setAccountPending(false);
+      setAccountError('');
     },
     [],
   );
@@ -160,9 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     let active = true;
+    const attempt = generation.current;
     const renew = async () => {
       const next = await refreshSession(session);
-      if (active) {
+      if (active && attempt === generation.current) {
         setSession(next);
         setProfile(next ? decodeProfile(next.idToken) : null);
       }
@@ -183,6 +202,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
+  const retryAccount = useCallback(async () => {
+    if (!session) return;
+    const attempt = generation.current;
+    setAccountError('');
+    try {
+      const current = await refreshSession(session);
+      if (!current) throw new Error('Sign in again to check your account.');
+      const result = await initializeAccount(current.idToken);
+      if (attempt !== generation.current) return;
+      setSession(current); setTermsAccepted(result.termsAccepted); setAccountPending(false);
+    } catch (e) { if (attempt === generation.current) setAccountError(e instanceof Error ? e.message : 'Account verification unavailable.'); }
+  }, [session]);
   const acceptTerms = useCallback(async () => {
     if (!session) throw new Error('Sign in again to accept the terms.');
     if (!(await recordTermsAcceptance(session.idToken))) throw new Error('The acceptance could not be confirmed. Please try again.');
@@ -190,17 +221,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session]);
   const signOut = useCallback(async () => {
     generation.current++;
-    if (profile?.sub) await clearOffline(profile.sub);
+    invalidateSessions();
+    const previous = session;
+    setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false); setAccountError('');
+    await saveSession(null).catch(() => {});
+    if (profile?.sub) await clearOffline(profile.sub).catch(() => {});
     if (session)
       await apiPost('/auth/sign-out', {}, { token: session.idToken }).catch(
         () => {},
       );
     await clearBillingIdentity().catch(() => {});
-    await revokeSession(session);
+    await revokeSession(previous, false).catch(() => {});
     setSession(null);
     setProfile(null);
     setTermsAccepted(false);
-    const { clientId, logoutEndpoint } = authConfig();
+    let config;
+    try { config = authConfig(); } catch { return; }
+    const { clientId, logoutEndpoint } = config;
     const returnUri =
       process.env.EXPO_PUBLIC_COGNITO_LOGOUT_URL ||
       (Platform.OS === 'web' && typeof window !== 'undefined'
@@ -211,8 +248,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session, profile]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, acceptTerms, signIn, signInWithEmail, signOut }),
-    [ready, session, profile, termsAccepted, acceptTerms, signIn, signInWithEmail, signOut],
+    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signOut }),
+    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

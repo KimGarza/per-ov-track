@@ -4,7 +4,7 @@ import {
   deviceId,
   clearOffline,
 } from '@/src/services/offlineAccess';
-import { decodeProfile } from '@/src/services/auth';
+import { refreshSession, decodeProfile } from '@/src/services/auth';
 import {
   createContext,
   useCallback,
@@ -14,6 +14,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { billingUnavailableReason, reconcileBilling } from '../services/billing';
 import { AppState } from 'react-native';
 import { useAuth } from './AuthProvider';
 import { ApiError, apiGet, apiPost } from '@/src/services/api';
@@ -29,7 +30,7 @@ const Context = createContext<{
   status: Status;
   access: AccessStatus | null;
   canEnter: boolean;
-  refresh: () => Promise<AccessStatus | null>;
+  refresh: (fresh?: boolean) => Promise<AccessStatus | null>;
   chooseLater: () => Promise<void>;
 } | null>(null);
 export function useSubscription() {
@@ -38,26 +39,38 @@ export function useSubscription() {
   return context;
 }
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, termsAccepted } = useAuth();
   const local = !!session && isDevelopmentBrowser();
   const [status, setStatus] = useState<Status>(local ? 'active' : 'loading');
   const [access, setAccess] = useState<AccessStatus | null>(
     local ? developmentAccess : null,
   );
   const request = useRef(0);
+  const expiryVersion = useRef(0);
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refresh = useCallback(async () => {
+  const inFlight = useRef<Promise<AccessStatus | null> | null>(null);
+  const checkedStore = useRef<string | null>(null);
+  const verify = useCallback(async () => {
     const id = ++request.current;
     if (!session) return null;
     const start = performance.now();
     const sub = decodeProfile(session.idToken).sub;
     try {
       const device = await deviceId();
-      const result = await resolveSubscriptionAccess(session.idToken, () =>
+      const currentSession = await refreshSession(session);
+      if (!currentSession) throw new ApiError(401, 'http', 'Sign in again to check access.');
+      let result = await resolveSubscriptionAccess(currentSession.idToken, () =>
         apiGet<AccessStatus>('/billing/status?device=' + device, {
-          token: session.idToken,
+          token: currentSession.idToken,
         }),
       );
+      if (!result || id !== request.current) return null;
+      if (!result.subscriptionActive && result.billingId && checkedStore.current !== result.billingId && !billingUnavailableReason()) {
+        checkedStore.current = result.billingId;
+        const store = await reconcileBilling(result.billingId).catch(() => null);
+        if (id !== request.current) return null;
+        if (store?.entitlements.active.premium) result = await apiGet<AccessStatus>('/billing/status?device=' + device, { token: currentSession.idToken });
+      }
       if (!result || id !== request.current) return null;
       // Use the server clock plus elapsed monotonic time, not the device wall clock.
       const remaining =
@@ -67,20 +80,25 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const active =
         result.active === true && Number.isFinite(remaining) && remaining > 0;
       const verified = { ...result, active };
+      const deadline = performance.now() + remaining;
+      // Cache failure must not turn a verified online result into an access failure.
+      await cacheOffline(sub, verified.offline, () => id === request.current).catch(() => {});
+      if (id !== request.current) return null;
+      const stillActive = active && deadline > performance.now();
+      verified.active = stillActive;
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
-      await cacheOffline(sub, verified.offline);
       setAccess(verified);
-      setStatus(active ? 'active' : 'locked');
-      if (active)
-        expiryTimer.current = setTimeout(
-          () => {
-            setStatus('locked');
-            setAccess((current) =>
-              current ? { ...current, active: false } : current,
-            );
-          },
-          Math.min(remaining, 2147483647),
-        );
+      setStatus(stillActive ? 'active' : 'locked');
+      if (stillActive) {
+        const validity = ++expiryVersion.current;
+        const expire = () => {
+          if (validity !== expiryVersion.current) return;
+          const left = deadline - performance.now();
+          if (left > 0) { expiryTimer.current = setTimeout(expire, Math.min(left, 2147483647)); return; }
+          setStatus('locked'); setAccess(current => current ? { ...current, active: false } : current);
+        };
+        expiryTimer.current = setTimeout(expire, Math.min(remaining, 2147483647));
+      }
       return verified;
     } catch (error) {
       if (id !== request.current) return null;
@@ -88,6 +106,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         error instanceof ApiError &&
         (error.reason === 'network' ||
           error.reason === 'timeout' ||
+          error.reason === 'invalid-response' ||
           (error.status ?? 0) >= 500);
       const cached = network ? await readOffline(sub) : null;
       if (id !== request.current) return null;
@@ -95,8 +114,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setAccess(cached);
         setStatus('active');
         if (expiryTimer.current) clearTimeout(expiryTimer.current);
+        const validity = ++expiryVersion.current;
         expiryTimer.current = setTimeout(
           () => {
+            if (validity !== expiryVersion.current) return;
             setStatus('locked');
             setAccess(null);
           },
@@ -104,16 +125,24 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         );
         return cached;
       }
-      if (!network) await clearOffline(sub);
+      expiryVersion.current++;
+      if (expiryTimer.current) clearTimeout(expiryTimer.current);
+      if (!network) await clearOffline(sub).catch(() => {});
       setStatus('error');
       setAccess(null);
       return null;
     }
   }, [session]);
+  const refresh = useCallback(function refreshAccess(fresh = false): Promise<AccessStatus | null> {
+    if (inFlight.current) return fresh ? inFlight.current.then(() => refreshAccess()) : inFlight.current;
+    const next = verify().finally(() => { if (inFlight.current === next) inFlight.current = null; });
+    inFlight.current = next;
+    return next;
+  }, [verify]);
   const chooseLater = useCallback(async () => {
     if (!session) throw new Error('Sign in to continue.');
     await apiPost('/billing/choose-later', {}, { token: session.idToken });
-    const result = await refresh();
+    const result = await refresh(true);
     if (!result?.active || !result.planPromptSeen)
       throw new Error('Free access could not be confirmed. Please try again.');
   }, [session, refresh]);
@@ -130,19 +159,18 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }, 60000);
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        setStatus('loading');
-        setAccess(null);
         void refresh();
       }
     });
     return () => {
       active = false;
       invalidate();
+      inFlight.current = null;
       clearInterval(interval);
       listener.remove();
-      if (expiryTimer.current) clearTimeout(expiryTimer.current);
     };
-  }, [refresh, invalidate]);
+  }, [refresh, invalidate, termsAccepted]);
+  useEffect(() => () => { expiryVersion.current++; if (expiryTimer.current) clearTimeout(expiryTimer.current); }, []);
   const canEnter =
     status === 'active' &&
     !(access?.accessKind === 'free' && !access.planPromptSeen);

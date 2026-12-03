@@ -23,10 +23,10 @@ function load(file, dependencies, append = '') {
   return exports;
 }
 
-function layout(session, canEnter) {
+function layout(session, canEnter, consent = { termsAccepted: true, accountPending: false }) {
   const placeholder = () => null;
   const Stack = Object.assign(function Stack() { return null; }, { Screen: () => null, Protected: () => null });
-  const auth = { useAuth: () => ({ ready: true, session, profile: null, termsAccepted: true }), AuthProvider: placeholder };
+  const auth = { useAuth: () => ({ ready: true, session, profile: null, ...consent }), AuthProvider: placeholder };
   const theme = { useAppTheme: () => ({ theme: { colors: {}, statusBar: 'dark' } }), AppThemeProvider: placeholder };
   const module = load('src/app/_layout.tsx', {
     '@/src/providers/SyncProvider': { SyncProvider: placeholder },
@@ -84,7 +84,7 @@ test('entry retains the signed-in access check; legal pages stay accessible sign
       'expo-router': { Redirect: () => null },
       '@/src/providers/AuthProvider': { useAuth: () => ({ session, termsAccepted: !!session }) },
     });
-    assert.equal(Entry().props.href, session ? '/subscribe' : '/welcome');
+    assert.equal(Entry().props.href, session ? '/cycle-intro' : '/welcome');
   }
 });
 
@@ -112,4 +112,11 @@ test('both legal routes offer Back with history and an entry-route exit on direc
       assert.equal(calls.at(-1), hasHistory ? 'back' : '/');
     }
   }
+});
+
+test('missing required consent and unknown account verification cannot expose tracking or the optional questionnaire',()=>{
+ const missing=layout({idToken:'test'},true,{termsAccepted:false,accountPending:false}).names;
+ assert.ok(missing.includes('terms-consent'));assert.ok(!missing.includes('(tabs)'));assert.ok(!missing.includes('cycle-intro'));
+ const unknown=layout({idToken:'test'},true,{termsAccepted:false,accountPending:true}).names;
+ assert.ok(unknown.includes('account-check'));assert.ok(!unknown.includes('terms-consent'));assert.ok(!unknown.includes('(tabs)'));assert.ok(!unknown.includes('cycle-intro'));
 });

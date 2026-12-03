@@ -3,7 +3,7 @@ import { clearDataRange } from '@/utils/clearCycleData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CycleData } from '@/utils/cycle';
 export type SyncMutation = { mutationId: string; generation: number; baseRevision: number; entry: SyncEntry };
-export type SyncEntry = { date: string; kind?: string | null; confirmed?: boolean; flow?: string; mucus?: string; mood?: string; symptoms?: string; notes?: string; diary?: string; diaryStyle?: unknown; reflection?: unknown; deleted?: boolean; revision?: number };
+export type SyncEntry = { date: string; kind?: string | null; confirmed?: boolean; flow?: string; mucus?: string; bleedingType?: string; periodPosition?: string; periodStart?: string; unexpected?: boolean; mood?: string; symptoms?: string; notes?: string; diary?: string; diaryStyle?: unknown; reflection?: unknown; deleted?: boolean; revision?: number };
 export type SyncState = { generation: number; revision: number; pending: SyncMutation[]; dirty: boolean };
 const initial = (): SyncState => ({ generation: 0, revision: 0, pending: [], dirty: false });
 export const syncKey = (sub: string) => `crimson-rhythm:sync:v1:${sub}`;
@@ -28,6 +28,7 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
   const journal = data.journal[date];
   const entry: SyncEntry = { date, kind: data.days[date] ?? null, confirmed: !data.pendingDays?.[date],
     flow: observation?.kind === 'menstrual' ? observation.flow : undefined,
+    ...(observation?.kind === 'menstrual' ? { bleedingType: observation.bleedingType, periodPosition: observation.periodPosition, periodStart: observation.periodStart, unexpected: observation.unexpected } : {}),
     mucus: observation?.kind === 'ovulation' ? observation.mucus : undefined,
     mood: journal?.mood, symptoms: journal?.symptoms, notes: journal?.notes,
     diary: data.diary?.[date], diaryStyle: data.diaryStyles?.[date], reflection: data.reflections?.[date] };
@@ -43,7 +44,7 @@ export function applyRemote(data: CycleData, entry: SyncEntry): CycleData {
   if (!entry.deleted) {
     if (entry.kind === 'menstrual' || entry.kind === 'ovulation') next.days[date] = entry.kind;
     if (entry.kind && entry.confirmed === false) next.pendingDays[date] = true;
-    if (entry.kind === 'menstrual' && entry.flow) next.observations[date] = { kind: 'menstrual', flow: entry.flow as 'normal' };
+    if (entry.kind === 'menstrual') next.observations[date] = { kind: 'menstrual', flow: entry.flow as 'normal', bleedingType: entry.bleedingType as 'period', periodPosition: entry.periodPosition as 'start', periodStart: entry.periodStart, unexpected: entry.unexpected };
     if (entry.kind === 'ovulation' && entry.mucus) next.observations[date] = { kind: 'ovulation', mucus: entry.mucus as 'dry' };
     if (entry.mood != null || entry.symptoms != null || entry.notes != null) next.journal[date] = { mood: entry.mood ?? '', symptoms: entry.symptoms ?? '', notes: entry.notes ?? '' };
     if (entry.diary != null) next.diary[date] = entry.diary;

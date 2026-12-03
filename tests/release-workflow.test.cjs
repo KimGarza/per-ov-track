@@ -6,7 +6,11 @@ test('dev merge cannot trigger an EAS build or submission', () => {
   const mobile = YAML.parse(
     fs.readFileSync('.github/workflows/build-mobile.yml', 'utf8'),
   );
-  assert.ok(!mobile.on.push.branches.includes('dev'));
+  assert.deepEqual(Object.keys(mobile.on), ['workflow_dispatch']);
+  const infra=YAML.parse(fs.readFileSync('.github/workflows/deploy-infra.yml','utf8'));
+  assert.ok(infra.on.push.paths.includes('server/api/**'));
+  assert.ok(infra.on.push.paths.includes('infra/**'));
+  assert.ok(!infra.on.push.paths.includes('src/**'));
   const simulator = YAML.parse(
     fs.readFileSync('.github/workflows/build-ios-simulator.yml', 'utf8'),
   );

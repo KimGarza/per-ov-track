@@ -1,4 +1,4 @@
-import { addDays, daysBetween, type CycleData } from './cycle';
+import { daysBetween, reportedPeriodStarts, type CycleData } from './cycle';
 
 /** Pure, deterministic cycle statistics. Predictions never become observations. */
 export type CycleInterval = { start: string; nextStart: string; days: number };
@@ -24,13 +24,7 @@ const median = (values: number[]) => {
 };
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-export function confirmedPeriodStarts(data: CycleData, today: string): string[] {
-  const dates = Object.keys(data.days)
-    .filter(day => day <= today && data.days[day] === 'menstrual' && !data.pendingDays?.[day])
-    .sort();
-  const set = new Set(dates);
-  return dates.filter(day => !set.has(addDays(day, -1)));
-}
+export const confirmedPeriodStarts = reportedPeriodStarts;
 export function analyzeCycles(data: CycleData, today: string, defaults = { cycleLength: 28, periodLength: 5 }): CycleInsights {
   const starts = confirmedPeriodStarts(data, today);
   const intervals: CycleInterval[] = [];
@@ -52,14 +46,12 @@ export function analyzeCycles(data: CycleData, today: string, defaults = { cycle
   const trendAdjustment = recent.length >= 6 ? clamp(trend * 0.25, -1, 1) : 0;
   const cycleLength = clamp(Math.round((center ?? defaults.cycleLength) + trendAdjustment), 21, 45);
   const lengths = starts.map(start => {
-    let count = 0;
-    let day = start;
-    while (data.days[day] === 'menstrual' && !data.pendingDays?.[day] && count < 10) {
-      count++;
-      day = addDays(day, 1);
-    }
-    return count;
-  }).filter(count => count >= 2 && count <= 10).slice(-6);
+    const end = Object.keys(data.days).filter(day => {
+      const o = data.observations?.[day];
+      return day >= start && o?.kind === 'menstrual' && o.periodPosition === 'end' && o.periodStart === start && !data.pendingDays?.[day];
+    }).sort()[0];
+    return end ? daysBetween(start, end) + 1 : 0;
+  }).filter(count => count >= 1 && count <= 20).slice(-6);
   const periodLength = Math.round(median(lengths) ?? defaults.periodLength);
   const confidence = recent.length === 0 ? 'default'
     : recent.length < 3 ? 'early'

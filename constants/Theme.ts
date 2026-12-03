@@ -31,11 +31,11 @@ function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decorat
 export const themes = {
   grace: defineTheme({
     primary: '#842438', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
-    background: '#F7DDD3', surface: '#FFF7F0', calendarSurface: '#FFF9F3', text: '#2d0b0b', muted: '#351310', placeholder: '#A4867B',
+    background: '#F7DDD3', surface: '#FFF7F0', calendarSurface: '#FFF9F3', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
-    calendarPeriod: 'rgb(240, 108, 115)', calendarFertile: '#a9d2a0', calendarText: '#2d0b0b', today: '#9A763A', todayPeriod: '#2d0b0b', todayFertile: '#358042', overlay: '#422E2866',
-    onBackground: '#422E28', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
-    cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#AD5D58', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
+    calendarPeriod: 'rgb(240, 108, 115)', calendarFertile: '#B2C39D', calendarText: '#6E2635', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
+    onBackground: '#6E2635', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
+    cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#842438', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
     border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650',
     botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#C49B65', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#F4D0C5',

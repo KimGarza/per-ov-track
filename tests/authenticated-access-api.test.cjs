@@ -77,6 +77,11 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           },
         },
       });
+    const incomplete = await invoke('POST', '/users/me/sync', {sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'}, {});
+    assert.equal(incomplete.statusCode, 200);
+    assert.equal(JSON.parse(incomplete.body).termsAccepted, false);
+    assert.equal((await invoke('GET','/sync',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'})).statusCode,403);
+    assert.equal((await invoke('POST','/users/me/terms',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'},{agree:true,version:'2026-12-02'})).statusCode,200);
     const signup = await invoke('POST', '/users/me/sync', {}, { termsAccepted: true, termsVersion: '2026-12-02' });
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);

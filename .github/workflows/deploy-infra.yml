@@ -7,6 +7,12 @@ on:
       - dev
       - stage
       - prod
+    paths:
+      - 'server/api/**'
+      - 'infra/**'
+      - 'scripts/package-api.sh'
+      - 'scripts/verify-api-artifact.mjs'
+      - '.github/workflows/deploy-infra.yml'
 
 permissions:
   id-token: write

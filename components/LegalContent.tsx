@@ -1,3 +1,4 @@
+import { load as loadSyncStore } from '@/src/services/sync/engine';
 import { View, Text, Share, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { useAppTheme } from './ThemeProvider';
@@ -37,7 +38,7 @@ export function LegalContent({ terms = false }: { terms?: boolean }) {
         {terms ? 'Terms of Use' : 'Privacy policy'}
       </Text>
       <Text style={g.caption}>
-        Updated December 2, 2026 · {owner} · support@crimsonrhythm.app
+        Updated December 3, 2026 · {owner} · support@crimsonrhythm.app
       </Text>
       {age && (
         <Text style={g.body}>Intended for users aged {age} and older.</Text>
@@ -51,7 +52,7 @@ export function LegalContent({ terms = false }: { terms?: boolean }) {
             'Contact support@crimsonrhythm.app for assistance or privacy requests. These terms do not exclude rights or remedies that applicable law does not permit us to exclude.',
           ]
         : [
-            'Information we process: email and authentication identifiers; your cycle dates, observations, settings, journal and reflection entries; theme/avatar preferences; subscription status and purchase identifiers; support messages and reply address. Passwords and verification codes are handled by Amazon Cognito rather than stored in our application database.',
+            'Information we process: email and authentication identifiers; your cycle dates, observations, optional cycle profile (including contraception, pregnancy, postpartum and breastfeeding answers), settings, journal and reflection entries; theme/avatar preferences; subscription status and purchase identifiers; support messages and reply address. Passwords and verification codes are handled by Amazon Cognito rather than stored in our application database.',
             'Purpose and providers: we use this information to authenticate your account, provide tracking, synchronize devices, verify paid access, prevent repeat free access, and respond to support. AWS provides authentication, database, infrastructure and support email delivery. Apple or Google processes store purchases; RevenueCat verifies subscription entitlements using your billing identifier. Cycle and journal content is not sent to RevenueCat.',
             'Local and cloud storage: downloaded records and pending edits remain on your device. On native devices the unified record store is encrypted with a device-held key. Browser storage is protected by browser/origin access controls, not equivalent device-key encryption. Online synchronization sends your changes to your account. Do not treat an entry as backed up until it is marked synced.',
             'Deletion and retention: account deletion removes application account records, synced health/journal data and database support messages. You may also clear cycle history separately. Support database records are automatically removed after 90 days. Delivered emails and infrastructure backups require separate retention/deletion handling; contact support for requests concerning these copies. A keyed email identifier and original free-access dates are retained to prevent restarting free access. This is pseudonymous information, not a raw email address, and contains no cycle or journal content.',
@@ -68,9 +69,11 @@ export function LegalContent({ terms = false }: { terms?: boolean }) {
 }
 export function ExportData() {
   const { store } = useSync();
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   const run = async () => {
+    if (busy) return; setBusy(true);
     try {
       setMessage('Preparing export…');
       let cloud: unknown = null;
@@ -79,13 +82,14 @@ export function ExportData() {
       } catch {
         /* Include device snapshot and explicitly identify incomplete cloud export. */
       }
+      const device = profile?.sub ? await loadSyncStore(profile.sub) : store;
       const text = JSON.stringify(
         {
           format: 'crimson-rhythm-export-v1',
           exportedAt: new Date().toISOString(),
           cloudAvailable: cloud !== null,
           cloud,
-          device: store,
+          device,
         },
         null,
         2,
@@ -111,11 +115,11 @@ export function ExportData() {
       );
     } catch {
       setMessage('Could not prepare export. Please try again.');
-    }
+    } finally { setBusy(false); }
   };
   return (
     <View style={{ gap: 8 }}>
-      <ActionButton
+      <ActionButton disabled={busy}
         onPress={() => {
           void run();
         }}
