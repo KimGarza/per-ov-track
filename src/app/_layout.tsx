@@ -22,8 +22,8 @@ export {
 } from 'expo-router';
 
 export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  initialRouteName: 'index',
+  // Deep links return through the normal authentication/access entry route.
+  anchor: 'index',
 };
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -101,14 +101,14 @@ function RootLayoutNav() {
       }}
     >
       <StatusBar style={theme.statusBar} />
-      <Stack>
+      <Stack initialRouteName="index">
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="terms" options={{ title: 'Terms of Use' }} />
         <Stack.Screen
           name="delete-account"
           options={{ title: 'Account deletion' }}
         />
-        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Protected guard={!!session && canEnter}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
