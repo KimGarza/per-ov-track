@@ -77,7 +77,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           },
         },
       });
-    const signup = await invoke('POST', '/users/me/sync');
+    const signup = await invoke('POST', '/users/me/sync', {}, { termsAccepted: true, termsVersion: '2026-12-02' });
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);
     const status = await invoke('GET', '/billing/status');

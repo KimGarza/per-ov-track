@@ -17,7 +17,7 @@ function fixture(response){
  return {account:load('src/services/accountSession.ts'),calls};
 }
 test('email and social tokens initialize accounts only through the authenticated API',async()=>{
- const {account,calls}=fixture({ok:true,json:async()=>({user:{id:'account-uuid'},created:false})});
+ const {account,calls}=fixture({ok:true,json:async()=>({user:{id:'account-uuid'},created:false,termsAccepted:false})});
  assert.equal((await account.initializeAccount('verified-id-token')).user.id,'account-uuid');
  assert.equal(calls[0].url,'https://example.invalid/dev/users/me/sync');
  assert.equal(calls[0].request.headers.Authorization,'Bearer verified-id-token');
