@@ -1,61 +1,197 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const ts = require('typescript');
-const React = require('react');
-const { renderToStaticMarkup } = require('react-dom/server');
-const path = require('node:path');
-const cycleSource = fs.readFileSync(path.join(__dirname, '../utils/cycle.ts'), 'utf8');
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const ts = require("typescript");
+const React = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+const path = require("node:path");
+const cycleSource = fs.readFileSync(
+  path.join(__dirname, "../utils/cycle.ts"),
+  "utf8",
+);
 const cycle = {};
-vm.runInNewContext(ts.transpileModule(cycleSource,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:cycle, Date});
+vm.runInNewContext(
+  ts.transpileModule(cycleSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText,
+  { exports: cycle, Date },
+);
 function render(day) {
- const exports = {};
- const styles = new Proxy({}, {get:()=>({})});
- const text = ({children}) => React.createElement('span',null,children);
- const view = ({children}) => React.createElement('div',null,children);
- const button = ({children,accessibilityLabel,disabled}) => React.createElement('button',{'aria-label':accessibilityLabel,disabled},children);
- const source = fs.readFileSync(path.join(__dirname,'../components/DayEditor.tsx'),'utf8');
- vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{
-  exports,Date,require:name=>{
-   if(name==='react'||name==='react/jsx-runtime')return require(name);
-   if(name==='./DraftReview')return {DraftReview:()=>null};
-   if(name.endsWith('/cycleModel'))return {periodStarts:()=>[]};
-   if(name==='./useToday')return {useToday:()=>cycle.dateKey(new Date())};
-   if(name==='@/hooks/useRecordDraft')return {useRecordDraft:(_key,record)=>({value:record,setValue:()=>{},ready:true,error:'',conflicted:false,clear:async()=>{},reset:async()=>{}})};
-   if(name==='react-native')return {View:view,ScrollView:view,Pressable:button,TextInput:({value,accessibilityLabel,editable})=>React.createElement('textarea',{'aria-label':accessibilityLabel,defaultValue:value,disabled:editable===false})};
-   if(name==='expo-symbols')return {SymbolView:()=>null};
-   if(name.endsWith('/Themed'))return {Text:text};
-   if(name.endsWith('/cycle'))return cycle;
-   if(name.endsWith('/faith'))return {holidayFor:()=>null};
-   if(name.endsWith('/checkIn'))return {moodOptions:['Calm','Happy','Tired','Emotional','Anxious'],symptomOptions:['Cramps','Headache','Bloating','Fatigue'],hasSymptom:()=>false};
-   if(name==='./ThemeProvider')return {EntryTone:({children})=>React.createElement(React.Fragment,null,children),useAppTheme:()=>({styles,theme:{colors:{},fonts:{},forms:{flowerSize:52},spacing:{},layout:{touchTarget:44}}})};
-   if(name==='./CycleDataProvider')return {useCycleData:()=>({ready:true,onboarding:{},data:{days:{'2000-01-01':'menstrual'},journal:{'2000-01-01':{mood:'Happy',symptoms:'Cramps',notes:'Saved past notes'}}}})};
-   if(name==='./EditSheet')return {EditSheet:({title,eyebrow,children,footer})=>React.createElement('section',null,title,eyebrow,children,footer)};
-   if(name==='./ActionButton')return {ActionButton:button};
-   if(name==='./EntryControls')return {FormSectionHeading:({title})=>text({children:title}),Encouragement:()=>text({children:'A little encouragement'}),FlowerMood:()=>null};
-   if(name==='./CycleOptions')return {CycleOptions:()=>null};
-   throw Error(name);
-  }
- });
- return renderToStaticMarkup(React.createElement(exports.DayEditor,{day,onClose:()=>{}}));
+  const exports = {};
+  const styles = new Proxy({}, { get: () => ({}) });
+  const text = ({ children }) => React.createElement("span", null, children);
+  const view = ({ children }) => React.createElement("div", null, children);
+  const button = ({ children, accessibilityLabel, disabled }) =>
+    React.createElement(
+      "button",
+      { "aria-label": accessibilityLabel, disabled },
+      children,
+    );
+  const source = fs.readFileSync(
+    path.join(__dirname, "../components/DayEditor.tsx"),
+    "utf8",
+  );
+  vm.runInNewContext(
+    ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+    }).outputText,
+    {
+      exports,
+      Date,
+      require: (name) => {
+        if (name === "react" || name === "react/jsx-runtime")
+          return require(name);
+        if (name === "./DraftReview") return { DraftReview: () => null };
+        if (name.endsWith("/diagnostics")) return { userError: () => "" };
+        if (name.endsWith("/cycleModel"))
+          return {
+            periodStarts: () => [],
+            recentCycleDay: (_d, _c, day, today) =>
+              cycle.daysBetween(day, today) <= 6,
+          };
+        if (name === "./useToday")
+          return { useToday: () => cycle.dateKey(new Date()) };
+        if (name === "@/hooks/useRecordDraft")
+          return {
+            useRecordDraft: (_key, record) => ({
+              value: record,
+              setValue: () => {},
+              ready: true,
+              error: "",
+              conflicted: false,
+              clear: async () => {},
+              reset: async () => {},
+            }),
+          };
+        if (name === "react-native")
+          return {
+            View: view,
+            ScrollView: view,
+            Pressable: button,
+            TextInput: ({ value, accessibilityLabel, editable }) =>
+              React.createElement("textarea", {
+                "aria-label": accessibilityLabel,
+                defaultValue: value,
+                disabled: editable === false,
+              }),
+          };
+        if (name === "expo-symbols") return { SymbolView: () => null };
+        if (name.endsWith("/Themed")) return { Text: text };
+        if (name.endsWith("/cycle")) return cycle;
+        if (name.endsWith("/faith")) return { holidayFor: () => null };
+        if (name.endsWith("/checkIn"))
+          return {
+            moodOptions: ["Calm", "Happy", "Tired", "Emotional", "Anxious"],
+            symptomOptions: ["Cramps", "Headache", "Bloating", "Fatigue"],
+            hasSymptom: () => false,
+          };
+        if (name === "./ThemeProvider")
+          return {
+            EntryTone: ({ children }) =>
+              React.createElement(React.Fragment, null, children),
+            useAppTheme: () => ({
+              styles,
+              theme: {
+                colors: {},
+                fonts: {},
+                forms: { flowerSize: 52 },
+                spacing: {},
+                layout: { touchTarget: 44 },
+              },
+            }),
+          };
+        if (name === "./CycleDataProvider")
+          return {
+            useCycleData: () => ({
+              ready: true,
+              onboarding: {},
+              data: {
+                days: { "2000-01-01": "menstrual" },
+                journal: {
+                  "2000-01-01": {
+                    mood: "Happy",
+                    symptoms: "Cramps",
+                    notes: "Saved past notes",
+                  },
+                },
+              },
+            }),
+          };
+        if (name === "./EditSheet")
+          return {
+            EditSheet: ({ title, eyebrow, children, footer }) =>
+              React.createElement(
+                "section",
+                null,
+                title,
+                eyebrow,
+                children,
+                footer,
+              ),
+          };
+        if (name === "./ActionButton") return { ActionButton: button };
+        if (name === "./EntryControls")
+          return {
+            FormSectionHeading: ({ title }) => text({ children: title }),
+            Encouragement: () => text({ children: "A little encouragement" }),
+            FlowerMood: () => null,
+          };
+        if (name === "./CycleOptions") return { CycleOptions: () => null };
+        throw Error(name);
+      },
+    },
+  );
+  return renderToStaticMarkup(
+    React.createElement(exports.DayEditor, { day, onClose: () => {} }),
+  );
 }
-test('past day opens read-only with saved values and an Edit action',()=>{
- const html=render('2000-01-01');
- assert.match(html,/Past day · viewing/);assert.match(html,/Saved past notes/);assert.match(html,/Edit/);
- assert.match(html,/<textarea[^>]*disabled/);
- assert.doesNotMatch(html,/Save check-in|Save changes/);
- for(const label of ['Menstrual','Ovulation','Symptoms','Calm','Anxious'])assert.ok(html.includes(label));
+test("past day opens read-only with saved values and an Edit action", () => {
+  const html = render("2000-01-01");
+  assert.match(html, /Past day · viewing/);
+  assert.match(html, /Saved past notes/);
+  assert.match(html, /Edit/);
+  assert.match(html, /<textarea[^>]*disabled/);
+  assert.doesNotMatch(html, /Save check-in|Save changes/);
+  for (const label of ["Menstrual", "Ovulation", "Symptoms", "Calm", "Anxious"])
+    assert.ok(html.includes(label));
 });
-test('today opens directly in the shared check-in form with encouragement and Save check-in',()=>{
- const html=render(cycle.dateKey(new Date()));
- for(const text of ['A little encouragement','Menstrual','Ovulation','Neither','Symptoms','Cramps','Mood','Calm','Happy','Tired','Emotional','Anxious','A little space for your thoughts','Save check-in'])assert.ok(html.includes(text),text);
- assert.match(html,/<textarea/);
+test("today opens directly in the shared check-in form with encouragement and Save check-in", () => {
+  const html = render(cycle.dateKey(new Date()));
+  for (const text of [
+    "A little encouragement",
+    "Menstrual",
+    "Ovulation",
+    "Neither",
+    "Symptoms",
+    "Cramps",
+    "Mood",
+    "Calm",
+    "Happy",
+    "Tired",
+    "Emotional",
+    "Anxious",
+    "A little space for your thoughts",
+    "Save check-in",
+  ])
+    assert.ok(html.includes(text), text);
+  assert.match(html, /<textarea/);
 });
 
-test('future days show the same check-in sections but cannot edit or save',()=>{
- const html=render('2099-01-01');
- assert.match(html,/Future day · read only/);assert.match(html,/cannot add a check-in for a future day/);
- assert.match(html,/<textarea[^>]*disabled/);assert.doesNotMatch(html,/Save check-in|Save changes|✎ Edit/);
- for(const label of ['Menstrual','Ovulation','Symptoms','Calm','Anxious'])assert.ok(html.includes(label));
+test("future days show only the restriction, without disabled editing controls", () => {
+  const html = render("2099-01-01");
+  assert.match(html, /cannot add a check-in for a future day/);
+  assert.doesNotMatch(
+    html,
+    /textarea|Your cycle on this day|Menstrual|Ovulation|Save check-in|✎ Edit/,
+  );
+});
+test("a recent past day opens for immediate editing", () => {
+  const html = render(cycle.addDays(cycle.dateKey(new Date()), -2));
+  assert.doesNotMatch(html, /Past day · viewing|✎ Edit/);
+  assert.match(html, /Save check-in/);
 });

@@ -1,3 +1,5 @@
+import { addNetworkStateListener } from "expo-network";
+import { reportError } from "../services/diagnostics";
 import {
   createContext,
   useContext,
@@ -6,12 +8,12 @@ import {
   useRef,
   useState,
   type ReactNode,
-} from 'react';
-import { refreshSession } from '../services/auth';
-import { AppState } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from './AuthProvider';
-import { useSubscription } from './SubscriptionProvider';
+} from "react";
+import { refreshSession } from "../services/auth";
+import { AppState } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useAuth } from "./AuthProvider";
+import { useSubscription } from "./SubscriptionProvider";
 import {
   load,
   migrate,
@@ -26,22 +28,25 @@ import {
   type Store,
   type Value,
   type Updates,
-} from '../services/sync/engine';
-import { changedDates, entryForDay } from '../services/cycleSync';
-import { emptyCycleData, readCycleData } from '@/utils/cycle';
-export type RetryResult = { outcome: 'success' | 'failed' | 'skipped'; message?: string };
+} from "../services/sync/engine";
+import { changedDates, entryForDay } from "../services/cycleSync";
+import { emptyCycleData, readCycleData } from "@/utils/cycle";
+export type RetryResult = {
+  outcome: "success" | "failed" | "skipped";
+  message?: string;
+};
 const Context = createContext<{
   store: Store | null;
   status: string;
   error: string;
   write: (updates: Updates) => Promise<void>;
   retry: () => Promise<RetryResult>;
-  resolve: (key: string, choice: 'local' | 'remote') => Promise<void>;
+  resolve: (key: string, choice: "local" | "remote") => Promise<void>;
   reset: (range: unknown) => Promise<void>;
 } | null>(null);
 export function useSync() {
   const c = useContext(Context);
-  if (!c) throw new Error('SyncProvider missing');
+  if (!c) throw new Error("SyncProvider missing");
   return c;
 }
 export function SyncProvider({ children }: { children: ReactNode }) {
@@ -50,17 +55,21 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const canSync = termsAccepted && (canEnter || access?.active === true);
   const account = profile?.sub;
   const [store, setStore] = useState<Store | null>(null),
-    [status, setStatus] = useState('loading'),
-    [error, setError] = useState('');
+    [status, setStatus] = useState("loading"),
+    [error, setError] = useState("");
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryLatest = useRef<() => Promise<RetryResult>>(async () => ({ outcome: 'skipped' }));
+  const retryLatest = useRef<() => Promise<RetryResult>>(async () => ({
+    outcome: "skipped",
+  }));
   const generation = useRef(0),
     failureCount = useRef(0),
     busy = useRef(false);
   const storeRef = useRef(store);
-  useEffect(() => { storeRef.current = store; }, [store]);
+  useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
   const initializeRef = useRef<() => Promise<boolean>>(async () => false);
-  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+  const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   useEffect(() => {
     let active = true;
     const lifecycle = generation;
@@ -73,26 +82,50 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
     const importSupport = async (s: Store) => {
       if (!account) return s;
-      const key = 'crimson.support-draft.' + account;
+      const key = "crimson.support-draft." + account;
       const raw = await AsyncStorage.getItem(key).catch(() => null);
       if (!raw) return s;
       let value;
-      try { value = JSON.parse(raw); } catch { return s; }
-      if (typeof value.message !== 'string' || typeof value.category !== 'string' || typeof value.operationId !== 'string') return s;
-      const migrated = await migrateDraft(account, 'support', value, {});
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        return s;
+      }
+      if (
+        typeof value.message !== "string" ||
+        typeof value.category !== "string" ||
+        typeof value.operationId !== "string"
+      )
+        return s;
+      const migrated = await migrateDraft(account, "support", value, {});
       await AsyncStorage.removeItem(key).catch(() => {});
       return migrated;
     };
     const initialize = async () => {
       if (!active || !account) return false;
       setStore(null);
-      setError('');
-      setStatus('loading');
+      setError("");
+      setStatus("loading");
       try {
         let existing = await load(account);
-        if (existing.hydrated || existing.pending.length || Object.keys(existing.documents).length || Object.keys(existing.drafts ?? {}).length) {
+        if (
+          existing.hydrated ||
+          existing.pending.length ||
+          Object.keys(existing.documents).length ||
+          Object.keys(existing.drafts ?? {}).length
+        ) {
           existing = await importSupport(existing);
-          if (active) { setStore(existing); storeRef.current = existing; setStatus(Object.keys(existing.conflicts).length ? 'conflict' : existing.pending.length ? 'pending' : 'synced'); }
+          if (active) {
+            setStore(existing);
+            storeRef.current = existing;
+            setStatus(
+              Object.keys(existing.conflicts).length
+                ? "conflict"
+                : existing.pending.length
+                  ? "pending"
+                  : "synced",
+            );
+          }
           return active;
         }
         const updates: Record<string, Value> = {};
@@ -102,7 +135,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
         const data = raw ? readCycleData(raw) : emptyCycleData();
         for (const date of changedDates(emptyCycleData(), data))
-          updates['day:' + date] = JSON.parse(
+          updates["day:" + date] = JSON.parse(
             JSON.stringify(entryForDay(data, date)),
           );
         const settings = await AsyncStorage.getItem(
@@ -114,8 +147,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
         if (legacyQueue) {
           for (const op of JSON.parse(legacyQueue).pending ?? []) {
-            legacyIds['day:' + op.entry.date] = op.mutationId;
-            updates['day:' + op.entry.date] = op.entry.deleted
+            legacyIds["day:" + op.entry.date] = op.mutationId;
+            updates["day:" + op.entry.date] = op.entry.deleted
               ? null
               : op.entry;
           }
@@ -124,7 +157,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           `crimson-rhythm:theme:v1:${account}`,
         );
         if (theme) updates.theme = { name: theme };
-        const s = await importSupport(await migrate(account, updates, legacyIds));
+        const s = await importSupport(
+          await migrate(account, updates, legacyIds),
+        );
         await AsyncStorage.multiRemove([
           `crimson-rhythm:cycle-data:v1:${account}`,
           `crimson-rhythm:cycle-onboarding:v1:${account}`,
@@ -133,18 +168,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         ]);
         if (active) {
           setStore(s);
-          setStatus(s.lastSync && !s.pending.length ? 'synced' : 'pending');
+          setStatus(s.lastSync && !s.pending.length ? "synced" : "pending");
           storeRef.current = s;
         }
         return active;
       } catch (e) {
+        reportError("store-initialize", e);
         if (active) {
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'Saved records could not be loaded',
-          );
-          setStatus('action required');
+          setError("Could not retrieve your saved data. Please try again.");
+          setStatus("action required");
         }
         return false;
       }
@@ -153,7 +185,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     void Promise.resolve().then(initialize);
     const unsubscribe = account
       ? subscribe(account, () => {
-          void read().catch(() => {});
+          void read().catch((error) => reportError("store-refresh", error));
         })
       : () => {};
     return () => {
@@ -163,11 +195,16 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [account]);
   const retry = useCallback(async () => {
-    if (!account || !session || !base || !canSync || busy.current) return { outcome: 'skipped' as const };
-    if (!storeRef.current && !(await initializeRef.current())) return { outcome: 'failed' as const, message: 'Saved records could not be loaded.' };
+    if (!account || !session || !base || !canSync || busy.current)
+      return { outcome: "skipped" as const };
+    if (!storeRef.current && !(await initializeRef.current()))
+      return {
+        outcome: "failed" as const,
+        message: "Saved records could not be loaded.",
+      };
     const attempt = generation.current;
     busy.current = true;
-    setStatus('syncing');
+    setStatus("syncing");
     try {
       let s: Store;
       try {
@@ -183,7 +220,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         if (!renewed || renewed.idToken === session.idToken)
           throw new SyncError(
             401,
-            'Sign in again to sync. Your device changes are preserved.',
+            "Sign in again to sync. Your device changes are preserved.",
           );
         s = await synchronize(
           account,
@@ -194,24 +231,31 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
       if (attempt === generation.current) {
         setStore(s);
-        setError('');
+        setError("");
         setStatus(
           Object.keys(s.conflicts).length
-            ? 'conflict'
+            ? "conflict"
             : s.pending.length
-              ? 'pending'
-              : 'synced',
+              ? "pending"
+              : "synced",
         );
         failureCount.current = 0;
       }
-      return { outcome: 'success' as const };
+      return { outcome: "success" as const };
     } catch (e) {
       if (attempt === generation.current) {
-        setError(e instanceof Error ? e.message : 'Sync unavailable');
+        reportError(
+          "sync-worker",
+          e,
+          e instanceof SyncError ? { status: e.status } : {},
+        );
+        setError(
+          "Could not update your account right now. Your saved device data is kept.",
+        );
         setStatus(
           e instanceof SyncError && e.status === null
-            ? 'saved locally'
-            : 'action required',
+            ? "saved locally"
+            : "action required",
         );
         failureCount.current++;
         if (
@@ -230,7 +274,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           );
         }
       }
-      return { outcome: 'failed' as const, message: e instanceof Error ? e.message : 'Sync unavailable' };
+      return {
+        outcome: "failed" as const,
+        message: e instanceof Error ? e.message : "Sync unavailable",
+      };
     } finally {
       busy.current = false;
     }
@@ -258,14 +305,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => {
       void retry();
     }, delay);
-    const foreground = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void retry();
+    const foreground = AppState.addEventListener("change", (s) => {
+      if (s === "active") void retry();
+    });
+    const reconnect = addNetworkStateListener((state) => {
+      if (state.isConnected && state.isInternetReachable !== false)
+        void retry();
     });
     const interval = setInterval(() => {
-      if (AppState.currentState === 'active') void retry();
+      if (AppState.currentState === "active") void retry();
     }, 60000);
     return () => {
       clearTimeout(timer);
+      reconnect.remove();
       clearInterval(interval);
       foreground.remove();
     };
@@ -273,23 +325,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [account, canSync, loaded, pendingCount, installation, retry]);
   const write = useCallback(
     async (updates: Updates) => {
-      if (!account) throw new Error('Account unavailable');
+      if (!account) throw new Error("Account unavailable");
       const attempt = generation.current;
       try {
         const s = await edit(account, updates);
         if (attempt !== generation.current) return;
         setStore(s);
-        setStatus('pending');
-        setError('');
+        setStatus("pending");
+        setError("");
         void retry();
       } catch (e) {
+        reportError("store-write", e);
         if (attempt === generation.current) {
-          setStatus('action required');
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'Changes could not be saved on this device.',
-          );
+          setStatus("action required");
+          setError("Could not save changes on this device. Please try again.");
         }
         throw e;
       }
@@ -297,7 +346,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [account, retry],
   );
   const resolve = useCallback(
-    async (key: string, choice: 'local' | 'remote') => {
+    async (key: string, choice: "local" | "remote") => {
       if (!account) return;
       const attempt = generation.current;
       await resolveConflict(account, key, choice);
@@ -311,7 +360,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(
     async (range: unknown) => {
       if (!account || !session || !base || !canEnter)
-        throw new Error('Internet and account access are required.');
+        throw new Error("Internet and account access are required.");
       const attempt = generation.current;
       const s = await resetOnline(
         account,

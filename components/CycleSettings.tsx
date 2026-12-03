@@ -1,23 +1,116 @@
-import { useState } from 'react';
-import { View } from 'react-native';
-import { useCycleData } from './CycleDataProvider';
-import { useAppTheme } from './ThemeProvider';
-import { ActionButton } from './ActionButton';
-import { Text } from './Themed';
-import { CycleProfile } from './CycleProfile';
-import { ClearCycleData } from './ClearCycleData';
-import { analyzeCycles } from '@/utils/cycleInsights';
-import { dateKey } from '@/utils/cycle';
+import { useState } from "react";
+import { TextInput, View } from "react-native";
+import { useCycleData } from "./CycleDataProvider";
+import { useAppTheme } from "./ThemeProvider";
+import { ActionButton } from "./ActionButton";
+import { Text } from "./Themed";
+import { ClearCycleData } from "./ClearCycleData";
+import { useRecordDraft } from "@/hooks/useRecordDraft";
+import { userError } from "@/src/services/diagnostics";
 export function CycleSettings() {
-  const { ready, data, onboarding, saveCycleSettings } = useCycleData();
+  const { ready, onboarding, patchCycleSettings } = useCycleData();
   const { styles: g } = useAppTheme();
-  const [editing, setEditing] = useState(false), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
-  if (!ready) return <Text style={g.body}>Loading your saved cycle settings…</Text>;
-  const insights = analyzeCycles(data, dateKey(new Date()), onboarding);
-  const suggestion = insights.completedCycles >= 3 && insights.cycleLength !== onboarding.cycleLength;
-  return <View style={g.stack}>
-    {editing ? <CycleProfile onDone={() => setEditing(false)} /> : <View style={[g.card, g.stack]}><Text style={g.sectionHeading}>Cycle profile &amp; estimates</Text><Text style={g.body}>Typical cycle: {onboarding.cycleLength} days{onboarding.cycleLengthKnown === false || !onboarding.completed ? ' · starting assumption' : ''}. Bleeding duration: {onboarding.periodLength} days.</Text><Text style={g.caption}>Estimates follow reported starts and your preferences. Missing days never end a period or create a new one.</Text><ActionButton onPress={() => setEditing(true)}>{onboarding.completed ? 'Edit cycle profile' : 'Continue cycle profile'}</ActionButton></View>}
-    {suggestion && <View style={[g.card, g.stack]}><Text style={g.body}>Your reported period starts suggest a typical cycle of {insights.cycleLength} days. Your current preference stays unchanged unless you accept.</Text><ActionButton disabled={busy} onPress={() => { setBusy(true); void saveCycleSettings({ ...onboarding, cycleLength: insights.cycleLength, cycleLengthKnown: true }).catch(() => setMessage('Could not save the suggested length.')).finally(() => setBusy(false)); }}>Use {insights.cycleLength} days</ActionButton></View>}
-    {!editing && <ClearCycleData />}{!!message && <Text accessibilityRole="alert" style={g.body}>{message}</Text>}
-  </View>;
+  const draft = useRecordDraft(
+    "cycle-settings",
+    {
+      cycleLength: onboarding.cycleLength,
+      periodLength: onboarding.periodLength,
+      ovulationDay:
+        onboarding.ovulationDay ??
+        Math.min(
+          onboarding.cycleLength,
+          Math.max(onboarding.periodLength + 1, onboarding.cycleLength - 13),
+        ),
+    },
+    ready,
+  );
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  if (!ready)
+    return <Text style={g.body}>Loading your saved cycle settings…</Text>;
+  const save = async () => {
+    const v = draft.value;
+    if (
+      !Number.isInteger(v.cycleLength) ||
+      v.cycleLength < 15 ||
+      v.cycleLength > 90 ||
+      !Number.isInteger(v.periodLength) ||
+      v.periodLength < 1 ||
+      v.periodLength > 20 ||
+      v.periodLength >= v.cycleLength ||
+      !Number.isInteger(v.ovulationDay) ||
+      v.ovulationDay <= v.periodLength ||
+      v.ovulationDay > v.cycleLength
+    ) {
+      setMessage(
+        "Enter 15–90 cycle days, 1–20 menstrual days, and an ovulation day after menstruation within that cycle.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await patchCycleSettings({
+        ...v,
+        completed: true,
+        cycleLengthKnown: true,
+        periodLengthKnown: true,
+        useCustomLengths: true,
+      });
+      await draft.clear();
+      setMessage("Cycle settings saved.");
+    } catch (error) {
+      setMessage(userError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={g.stack}>
+      <View style={[g.card, g.stack]}>
+        <Text style={g.sectionHeading}>Cycle settings</Text>
+        {(
+          [
+            ["cycleLength", "Cycle length · days"],
+            ["periodLength", "Menstrual duration · days"],
+            ["ovulationDay", "Ovulation · cycle day"],
+          ] as const
+        ).map(([key, label]) => (
+          <View key={key}>
+            <Text style={g.label}>{label}</Text>
+            <TextInput
+              accessibilityLabel={label}
+              keyboardType="number-pad"
+              value={
+                Number.isNaN(draft.value[key]) ? "" : String(draft.value[key])
+              }
+              onChangeText={(text) => {
+                draft.setValue((p) => ({
+                  ...p,
+                  [key]: text === "" ? NaN : Number(text),
+                }));
+                setMessage("");
+              }}
+              editable={!busy}
+              style={g.input}
+            />
+          </View>
+        ))}
+        <ActionButton
+          variant="primary"
+          disabled={busy}
+          onPress={() => {
+            void save();
+          }}
+        >
+          {busy ? "Saving…" : "Save cycle settings"}
+        </ActionButton>
+        {!!message && (
+          <Text accessibilityLiveRegion="polite" style={g.body}>
+            {message}
+          </Text>
+        )}
+      </View>
+      <ClearCycleData />
+    </View>
+  );
 }

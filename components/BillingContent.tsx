@@ -1,8 +1,9 @@
-import { LegalLinks } from './LegalContent';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import type { PurchasesPackage } from 'react-native-purchases';
-import { useSubscription } from '@/src/providers/SubscriptionProvider';
+import { userError } from "@/src/services/diagnostics";
+import { LegalLinks } from "./LegalContent";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import type { PurchasesPackage } from "react-native-purchases";
+import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import {
   billingTestMode,
   billingUnavailableReason,
@@ -10,26 +11,26 @@ import {
   loadBilling,
   manageBilling,
   reconcileBilling,
-} from '@/src/services/billing';
-import { packageForPlan, subscriptionPlans } from '@/utils/billingPlans';
-import { Text } from './Themed';
-import { useAppTheme } from './ThemeProvider';
-import { ActionButton } from './ActionButton';
+} from "@/src/services/billing";
+import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
+import { Text } from "./Themed";
+import { useAppTheme } from "./ThemeProvider";
+import { ActionButton } from "./ActionButton";
 export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const { status, access, refresh } = useSubscription();
   const { styles: g } = useAppTheme();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
   const [storeActive, setStoreActive] = useState(false);
   const mounted = useRef(true);
   const locked = useRef(false);
-  const userId = access?.billingId ?? '';
+  const userId = access?.billingId ?? "";
   const paid = access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
   const run = useCallback(
     async (
-      operation: 'load' | 'manage' | 'purchase' | 'recover',
+      operation: "load" | "manage" | "purchase" | "recover",
       item?: PurchasesPackage,
     ) => {
       if (locked.current || !userId) return;
@@ -40,26 +41,32 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
         return;
       }
       setBusy(true);
-      setMessage('');
+      setMessage("");
       try {
-        if (operation === 'purchase' && item && !unavailable)
+        if (operation === "purchase" && item && !unavailable)
           await buyPackage(userId, item);
-        if (operation === 'recover' && !unavailable) await reconcileBilling(userId, true);
-        if (operation === 'manage' && !unavailable) await manageBilling(userId);
+        if (operation === "recover" && !unavailable)
+          await reconcileBilling(userId, true);
+        if (operation === "manage" && !unavailable) await manageBilling(userId);
         // Only server verification can unlock tracking, including after a test purchase.
-        const verified = await refresh(operation !== 'load');
+        const verified = await refresh(operation !== "load");
         if (!mounted.current) return;
         if (!verified) {
-          if (operation !== 'load')
+          if (operation !== "load")
             setMessage(
-              'We could not verify your subscription. Please try again.',
+              "We could not verify your subscription. Please try again.",
             );
-        } else if (operation === 'recover') setMessage(verified.subscriptionActive ? 'Your subscription is active.' : 'No active subscription was verified for this account. Check the store account used for your purchase.');
-        else if (operation === 'purchase')
+        } else if (operation === "recover")
           setMessage(
             verified.subscriptionActive
-              ? 'Thank you! Your subscription is active.'
-              : 'Your purchase is awaiting automatic verification. This can take a short time.',
+              ? "Your subscription is active."
+              : "No active subscription was verified for this account. Check the store account used for your purchase.",
+          );
+        else if (operation === "purchase")
+          setMessage(
+            verified.subscriptionActive
+              ? "Thank you! Your subscription is active."
+              : "Your purchase is awaiting automatic verification. This can take a short time.",
           );
         if (!unavailable) {
           const result = await loadBilling(userId);
@@ -73,12 +80,17 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           mounted.current &&
           !(
             error &&
-            typeof error === 'object' &&
-            'userCancelled' in error &&
+            typeof error === "object" &&
+            "userCancelled" in error &&
             error.userCancelled
           )
         )
-          setMessage(error instanceof Error ? error.message : 'Unable to complete this request. Please try again.');
+          setMessage(
+            userError(
+              error,
+              "Could not complete the subscription request. Please try again.",
+            ),
+          );
       } finally {
         locked.current = false;
         if (mounted.current) setBusy(false);
@@ -89,7 +101,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   useEffect(() => {
     mounted.current = true;
     void Promise.resolve().then(() => {
-      if (mounted.current) return run('load');
+      if (mounted.current) return run("load");
     });
     return () => {
       mounted.current = false;
@@ -121,10 +133,10 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
                     !!unavailable ||
                     !item ||
                     storeActive ||
-                    status === 'loading'
+                    status === "loading"
                   }
                   onPress={() => {
-                    if (item) void run('purchase', item);
+                    if (item) void run("purchase", item);
                   }}
                 >
                   Choose {plan.id}
@@ -132,10 +144,12 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               </View>
             );
           })}
-          {storeActive && <Text style={g.caption}>A purchase was found and is being checked automatically.</Text>}
-          {unavailable && (
-            <Text style={g.caption}>{unavailable}</Text>
+          {storeActive && (
+            <Text style={g.caption}>
+              A purchase was found and is being checked automatically.
+            </Text>
           )}
+          {unavailable && <Text style={g.caption}>{unavailable}</Text>}
           {!unavailable && !busy && packages.length === 0 && (
             <Text style={g.caption}>
               Plans are not available yet. Please try again later.
@@ -143,9 +157,32 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           )}
         </>
       )}
-      {!paywall && paid && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
-      {paywall && !paid && <ActionButton variant="quiet" disabled={busy || !!unavailable || !userId} onPress={() => { void run('recover'); }}>I already subscribed</ActionButton>}
-      {!userId && !unavailable && <Text style={g.caption}>Checking your account before loading purchases…</Text>}
+      {!paywall && paid && (
+        <ActionButton
+          disabled={busy || !!unavailable}
+          onPress={() => {
+            void run("manage");
+          }}
+        >
+          Manage subscription
+        </ActionButton>
+      )}
+      {paywall && !paid && (
+        <ActionButton
+          variant="quiet"
+          disabled={busy || !!unavailable || !userId}
+          onPress={() => {
+            void run("recover");
+          }}
+        >
+          I already subscribed
+        </ActionButton>
+      )}
+      {!userId && !unavailable && (
+        <Text style={g.caption}>
+          Checking your account before loading purchases…
+        </Text>
+      )}
       <LegalLinks />
       {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
       {!!message && (

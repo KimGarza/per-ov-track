@@ -1,45 +1,202 @@
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '@/components/Themed';
-import { createGlobalStyles, type Theme } from '@/constants/Theme';
-import { mixColor, dateKey, type CycleObservation, type EstimatedPhase, type CycleKind, type DateRange } from '@/utils/cycle';
-import { SymbolView } from 'expo-symbols';
-import { christianDays } from '@/utils/faith';
-import { useAppTheme } from './ThemeProvider';
-import { TitleFlourish } from './DecorativeFrame';
+import { useMemo } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/Themed";
+import { createGlobalStyles, type Theme } from "@/constants/Theme";
+import {
+  mixColor,
+  dateKey,
+  type CycleObservation,
+  type EstimatedPhase,
+  type CycleKind,
+  type DateRange,
+} from "@/utils/cycle";
+import { christianDays } from "@/utils/faith";
+import { useAppTheme } from "./ThemeProvider";
+import { TitleFlourish } from "./DecorativeFrame";
 
-const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function DropMarker({ color, size }: { color: string; size?: number }) {
-  return <View pointerEvents="none" accessible={false} testID="menstrual-drop" style={size ? { width: size, height: size } : StyleSheet.absoluteFill}>
-    <View style={{ position: 'absolute', width: '70%', height: '70%', left: '15%', top: '17%', backgroundColor: color,
-      borderTopLeftRadius: 2, borderTopRightRadius: 100, borderBottomLeftRadius: 100, borderBottomRightRadius: 100,
-      transform: [{ rotate: '45deg' }] }} />
-  </View>;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      testID="menstrual-drop"
+      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: "70%",
+          height: "70%",
+          left: "15%",
+          top: "17%",
+          backgroundColor: color,
+          borderTopLeftRadius: 2,
+          borderTopRightRadius: 100,
+          borderBottomLeftRadius: 100,
+          borderBottomRightRadius: 100,
+          transform: [{ rotate: "45deg" }],
+        }}
+      />
+    </View>
+  );
 }
-export function FlowerMarker({ color, size }: { color: string; size?: number }) {
-  return <View pointerEvents="none" accessible={false} style={size ? { width: size, height: size } : StyleSheet.absoluteFill}>
-    {Array.from({ length: 5 }, (_, index) => {
-      const angle = (index * 72 - 90) * Math.PI / 180;
-      return <View key={index} style={{ position: 'absolute', width: '52%', height: '52%', borderRadius: 100,
-        left: `${24 + 24 * Math.cos(angle)}%`, top: `${24 + 24 * Math.sin(angle)}%`, backgroundColor: color }} />;
-    })}
-    <View style={{ position: 'absolute', left: '20%', top: '20%', width: '60%', height: '60%', borderRadius: 100, backgroundColor: color }} />
-  </View>;
+export function FlowerMarker({
+  color,
+  size,
+}: {
+  color: string;
+  size?: number;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
+    >
+      {Array.from({ length: 5 }, (_, index) => {
+        const angle = ((index * 72 - 90) * Math.PI) / 180;
+        return (
+          <View
+            key={index}
+            style={{
+              position: "absolute",
+              width: "52%",
+              height: "52%",
+              borderRadius: 100,
+              left: `${24 + 24 * Math.cos(angle)}%`,
+              top: `${24 + 24 * Math.sin(angle)}%`,
+              backgroundColor: color,
+            }}
+          />
+        );
+      })}
+      <View
+        style={{
+          position: "absolute",
+          left: "20%",
+          top: "20%",
+          width: "60%",
+          height: "60%",
+          borderRadius: 100,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
 }
-export function MonthNavigation({ month, onChange, onTitlePress, compact = false }: {
-  month: Date; onChange: (month: Date) => void; onTitlePress?: () => void; compact?: boolean;
+export function MonthNavigation({
+  month,
+  onChange,
+  onTitlePress,
+  compact = false,
+}: {
+  month: Date;
+  onChange: (month: Date) => void;
+  onTitlePress?: () => void;
+  compact?: boolean;
 }) {
   const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
-  const title = <Pressable accessibilityRole="button" accessibilityLabel={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}, open calendar`} onPress={onTitlePress} disabled={!onTitlePress} style={s.monthTitle}><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}><TitleFlourish /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.month, compact && { fontSize: theme.calendar.compactMonthFontSize }]}>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Text><TitleFlourish /></View></Pressable>;
-  const previous = <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))} style={s.arrow}><Text style={s.arrowText}>‹</Text></Pressable>;
-  const next = <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))} style={s.arrow}><Text style={s.arrowText}>›</Text></Pressable>;
-  return <View style={s.monthRow}>{previous}{title}{next}</View>;
+  const title = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}, open calendar`}
+      onPress={onTitlePress}
+      disabled={!onTitlePress}
+      style={s.monthTitle}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 5,
+          width: "100%",
+        }}
+      >
+        {!compact && <TitleFlourish />}
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+          style={[
+            s.month,
+            { flex: 1, minWidth: 0 },
+            compact && { fontSize: 22 },
+          ]}
+        >
+          {month.toLocaleDateString("en-US", {
+            month: "long",
+            year: "numeric",
+          })}
+        </Text>
+        {!compact && <TitleFlourish />}
+      </View>
+    </Pressable>
+  );
+  const previous = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Previous month"
+      onPress={() =>
+        onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))
+      }
+      style={s.arrow}
+    >
+      <Text style={s.arrowText}>‹</Text>
+    </Pressable>
+  );
+  const next = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Next month"
+      onPress={() =>
+        onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))
+      }
+      style={s.arrow}
+    >
+      <Text style={s.arrowText}>›</Text>
+    </Pressable>
+  );
+  return (
+    <View style={s.monthRow}>
+      {previous}
+      {title}
+      {next}
+    </View>
+  );
 }
-export function CalendarGrid({ month, today, days, selected, range, previewKind, predictedDays = {}, pendingDays = {}, phaseDays, observations = {}, lutealProgress = {}, onSelect, maxSelectableDate, rowHeight: requestedRowHeight }: {
-  observations?: Record<string, CycleObservation>; lutealProgress?: Record<string, number>;
-  maxSelectableDate?: string; phaseDays?: Record<string, EstimatedPhase>; predictedDays?: Record<string, CycleKind>; pendingDays?: Record<string, true>; month: Date; today: string; days: Record<string, CycleKind>; selected?: string;
-  range?: DateRange; previewKind?: CycleKind | null; onSelect: (key: string) => void; rowHeight?: number;
+export function CalendarGrid({
+  month,
+  today,
+  days,
+  selected,
+  range,
+  previewKind,
+  predictedDays = {},
+  pendingDays = {},
+  phaseDays,
+  observations = {},
+  lutealProgress = {},
+  onSelect,
+  maxSelectableDate,
+  rowHeight: requestedRowHeight,
+}: {
+  observations?: Record<string, CycleObservation>;
+  lutealProgress?: Record<string, number>;
+  maxSelectableDate?: string;
+  phaseDays?: Record<string, EstimatedPhase>;
+  predictedDays?: Record<string, CycleKind>;
+  pendingDays?: Record<string, true>;
+  month: Date;
+  today: string;
+  days: Record<string, CycleKind>;
+  selected?: string;
+  range?: DateRange;
+  previewKind?: CycleKind | null;
+  onSelect: (key: string) => void;
+  rowHeight?: number;
 }) {
   const { theme } = useAppTheme();
   const rowHeight = requestedRowHeight ?? theme.calendar.defaultRowHeight;
@@ -47,80 +204,444 @@ export function CalendarGrid({ month, today, days, selected, range, previewKind,
   const c = theme.colors;
   const phases = phaseDays ?? {};
   const holidays = useMemo(() => christianDays(month.getFullYear()), [month]);
-  const totalDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const count = Math.ceil((new Date(month.getFullYear(), month.getMonth(), 1).getDay() + totalDays) / 7) * 7;
-  return <>
-    <View style={s.grid}>{weekdays.map(day => <Text key={day} style={[s.weekday, rowHeight < 50 && { paddingBottom: 4, fontSize: 11 }]}>{day}</Text>)}</View>
-    <View style={s.grid}>{Array.from({ length: count }, (_, index) => {
-      const day = index - new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 1;
-      if (day < 1 || day > totalDays) return <View key={index} style={[s.cell, { height: rowHeight }]} />;
-      const key = dateKey(new Date(month.getFullYear(), month.getMonth(), day));
-      const inRange = !!range?.start && key >= range.start && key <= (range.end ?? range.start);
-      const kind = inRange ? previewKind : days[key] ?? predictedDays[key];
-      const estimated = !inRange && !!kind && (!days[key] || pendingDays[key] || key > today);
-      const fill = kind === 'menstrual' ? c.calendarPeriod : c.calendarFertile;
-      const displayFill = estimated ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend) : fill;
-      const phase = !kind && !inRange ? phases[key] : undefined;
-      const isToday = key === today;
-      const observation = observations[key];
-      const bleeding = observation?.kind === 'menstrual' ? observation.bleedingType ?? (observation.flow === 'spotting' ? 'spotting' : 'period') : 'period';
-      const markerColor = kind === 'menstrual' ? c.todayPeriod : kind === 'ovulation' ? c.todayFertile : c.today;
-      const label = [new Date(month.getFullYear(), month.getMonth(), day).toDateString(), isToday && 'Today', phase && `Estimated ${phase} phase`, kind === 'menstrual' && (estimated ? 'Predicted period' : bleeding === 'period' ? 'Recorded period' : `Recorded ${bleeding} bleeding`), estimated && 'Unconfirmed estimate', kind === 'ovulation' && (estimated ? 'Estimated ovulation' : 'User-reported suspected ovulation'), inRange && 'In selected range', holidays[key]?.name].filter(Boolean).join(', ');
-      return <View key={key} style={[s.cell, { height: rowHeight }, isToday && { paddingBottom: 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!!maxSelectableDate && key > maxSelectableDate} accessibilityState={{ selected: inRange || key === selected, disabled: !!maxSelectableDate && key > maxSelectableDate }} onPress={() => onSelect(key)} style={[
-          s.day,
-          !!maxSelectableDate && key > maxSelectableDate && { opacity: 0.3 },
-          { maxWidth: Math.min(theme.calendar.dayMaxWidth, rowHeight - (isToday ? 12 : 4)) },
-
-        ]}>
-          <DayVisual kind={kind ?? undefined} phase={phase} selected={key === selected || inRange} estimated={!!estimated} fill={kind ? displayFill : phase === 'luteal' ? c.calendarLuteal : phase === 'follicular' ? c.calendarFollicular : c.calendarSurface} surface={c.calendarSurface} border={c.calendarText} />
-          {phase === 'luteal' && <View pointerEvents="none" style={{ position: 'absolute', bottom: '15%' }}><SymbolView name={{ ios: (lutealProgress[key] ?? 0) < 0.34 ? 'moonphase.first.quarter' : (lutealProgress[key] ?? 0) < 0.67 ? 'moonphase.full.moon' : 'moonphase.last.quarter', android: 'dark_mode', web: 'dark_mode' }} size={10} tintColor={c.calendarText} /></View>}
-          {holidays[key] && <Text accessible={false} style={{ position: 'absolute', top: 1, right: 2, color: c.today, fontSize: 10 }}>✝</Text>}
-          <Text style={[s.dayText, rowHeight < 50 && { fontSize: theme.calendar.compactDayFontSize }, phase === 'luteal' && { transform: [{ translateY: -3 }] }, isToday && { color: markerColor, fontSize: rowHeight < 44 ? 13 : 19 }]}>{day}</Text>
-
-        </Pressable>
-        {isToday && <View testID="today-marker" pointerEvents="none" accessible={false} style={{ position: 'absolute', bottom: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: c.calendarText }} />}
-
-      </View>;
-    })}</View>
-  </>;
+  const totalDays = new Date(
+    month.getFullYear(),
+    month.getMonth() + 1,
+    0,
+  ).getDate();
+  const count =
+    Math.ceil(
+      (new Date(month.getFullYear(), month.getMonth(), 1).getDay() +
+        totalDays) /
+        7,
+    ) * 7;
+  return (
+    <>
+      <View style={s.grid}>
+        {weekdays.map((day) => (
+          <Text
+            key={day}
+            style={[
+              s.weekday,
+              rowHeight < 50 && { paddingBottom: 4, fontSize: 11 },
+            ]}
+          >
+            {day}
+          </Text>
+        ))}
+      </View>
+      <View style={s.grid}>
+        {Array.from({ length: count }, (_, index) => {
+          const day =
+            index -
+            new Date(month.getFullYear(), month.getMonth(), 1).getDay() +
+            1;
+          if (day < 1 || day > totalDays)
+            return <View key={index} style={[s.cell, { height: rowHeight }]} />;
+          const key = dateKey(
+            new Date(month.getFullYear(), month.getMonth(), day),
+          );
+          const inRange =
+            !!range?.start &&
+            key >= range.start &&
+            key <= (range.end ?? range.start);
+          const kind = inRange
+            ? previewKind
+            : (days[key] ?? predictedDays[key]);
+          const estimated =
+            !inRange &&
+            !!kind &&
+            (!days[key] || pendingDays[key] || key > today);
+          const fill =
+            kind === "menstrual" ? c.calendarPeriod : c.calendarFertile;
+          const displayFill = estimated
+            ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
+            : fill;
+          const phase = !kind && !inRange ? phases[key] : undefined;
+          const isToday = key === today;
+          const observation = observations[key];
+          const bleeding =
+            observation?.kind === "menstrual"
+              ? (observation.bleedingType ??
+                (observation.flow === "spotting" ? "spotting" : "period"))
+              : "period";
+          const markerColor = c.calendarText;
+          const label = [
+            new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
+            isToday && "Today",
+            phase && `Estimated ${phase} phase`,
+            kind === "menstrual" &&
+              (estimated
+                ? "Predicted period"
+                : bleeding === "period"
+                  ? "Recorded period"
+                  : `Recorded ${bleeding} bleeding`),
+            estimated && "Unconfirmed estimate",
+            kind === "ovulation" &&
+              (estimated
+                ? "Estimated ovulation"
+                : "User-reported suspected ovulation"),
+            inRange && "In selected range",
+            holidays[key]?.name,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          return (
+            <View
+              key={key}
+              style={[
+                s.cell,
+                { height: rowHeight },
+                isToday && { paddingBottom: 8 },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                disabled={!!maxSelectableDate && key > maxSelectableDate}
+                accessibilityState={{
+                  selected: inRange || key === selected,
+                  disabled: !!maxSelectableDate && key > maxSelectableDate,
+                }}
+                onPress={() => onSelect(key)}
+                style={[
+                  s.day,
+                  !!maxSelectableDate &&
+                    key > maxSelectableDate && { opacity: 0.3 },
+                  {
+                    maxWidth: Math.min(
+                      theme.calendar.dayMaxWidth,
+                      rowHeight - (isToday ? 12 : 4),
+                    ),
+                  },
+                ]}
+              >
+                <DayVisual
+                  kind={kind ?? undefined}
+                  phase={phase}
+                  selected={key === selected || inRange}
+                  estimated={!!estimated}
+                  fill={
+                    kind
+                      ? displayFill
+                      : phase === "luteal"
+                        ? c.calendarLuteal
+                        : phase === "follicular"
+                          ? c.calendarFollicular
+                          : c.calendarSurface
+                  }
+                  surface={c.calendarSurface}
+                  border={c.calendarText}
+                  progress={lutealProgress[key]}
+                />
+                {holidays[key] && (
+                  <Text
+                    accessible={false}
+                    style={{
+                      position: "absolute",
+                      top: 1,
+                      right: 2,
+                      color: c.today,
+                      fontSize: 10,
+                    }}
+                  >
+                    ✝
+                  </Text>
+                )}
+                <Text
+                  style={[
+                    s.dayText,
+                    rowHeight < 50 && {
+                      fontSize: theme.calendar.compactDayFontSize,
+                    },
+                    isToday && {
+                      color: markerColor,
+                      fontSize: rowHeight < 44 ? 13 : 19,
+                    },
+                  ]}
+                >
+                  {day}
+                </Text>
+              </Pressable>
+              {isToday && (
+                <View
+                  testID="today-marker"
+                  pointerEvents="none"
+                  accessible={false}
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: c.calendarText,
+                  }}
+                />
+              )}
+            </View>
+          );
+        })}
+      </View>
+    </>
+  );
 }
-export function DayVisual({ kind, phase, selected, estimated, fill, surface, border }: { kind?: CycleKind; phase?: EstimatedPhase; selected: boolean; estimated: boolean; fill: string; surface: string; border: string }) {
-  const shape = (color: string) => kind === 'menstrual' ? <DropMarker color={color} /> : kind === 'ovulation' ? <FlowerMarker color={color} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: color, borderRadius: 100 }]} />;
-  const layer = (size: number, color: string, key: string) => <View key={key} style={{ position: 'absolute', width: `${size}%`, height: `${size}%`, left: `${(100-size)/2}%`, top: `${(100-size)/2}%` }}>{shape(color)}</View>;
-  return <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-    {selected && <>{layer(100, border, 'selection')}{layer(91, surface, 'selection-gap')}</>}
-    {estimated && <>{layer(82, mixColor(fill, border, 0.18), 'estimated-edge')}{layer(77, surface, 'estimated-inner')}</>}
-    {(kind || phase) && layer(estimated ? 73 : 82, fill, 'fill')}
-  </View>;
+export function DayVisual({
+  kind,
+  phase,
+  selected,
+  estimated,
+  fill,
+  surface,
+  border,
+  progress = 0.5,
+}: {
+  kind?: CycleKind;
+  phase?: EstimatedPhase;
+  selected: boolean;
+  estimated: boolean;
+  fill: string;
+  surface: string;
+  border: string;
+  progress?: number;
+}) {
+  const shape = (color: string) =>
+    kind === "menstrual" ? (
+      <DropMarker color={color} />
+    ) : kind === "ovulation" ? (
+      <FlowerMarker color={color} />
+    ) : (
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: color, borderRadius: 100 },
+        ]}
+      />
+    );
+  const layer = (size: number, color: string, key: string) => (
+    <View
+      key={key}
+      style={{
+        position: "absolute",
+        width: `${size}%`,
+        height: `${size}%`,
+        left: `${(100 - size) / 2}%`,
+        top: `${(100 - size) / 2}%`,
+      }}
+    >
+      {shape(color)}
+    </View>
+  );
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      style={StyleSheet.absoluteFill}
+    >
+      {selected && (
+        <>
+          {layer(100, border, "selection")}
+          {layer(91, surface, "selection-gap")}
+        </>
+      )}
+      {estimated && (
+        <>
+          {layer(82, mixColor(fill, border, 0.18), "estimated-edge")}
+          {layer(77, surface, "estimated-inner")}
+        </>
+      )}
+      {(kind || phase) && layer(estimated ? 73 : 82, fill, "fill")}
+      {phase === "luteal" && !kind && (
+        <MoonDisc progress={progress} fill={fill} border={border} />
+      )}
+    </View>
+  );
+}
+/** Decorative cycle progression, not the astronomical moon or a measured hormone level. */
+export function MoonDisc({
+  progress,
+  fill,
+  border,
+}: {
+  progress: number;
+  fill: string;
+  border: string;
+}) {
+  const angle = Math.max(0.04, Math.min(0.96, progress)) * Math.PI * 2,
+    waxing = angle <= Math.PI,
+    terminator = Math.cos(angle);
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      testID="luteal-moon"
+      style={{
+        position: "absolute",
+        width: "82%",
+        height: "82%",
+        left: "9%",
+        top: "9%",
+        borderRadius: 100,
+        overflow: "hidden",
+      }}
+    >
+      {Array.from({ length: 28 }, (_, i) => {
+        const y = ((i + 0.5) / 28) * 2 - 1,
+          r = Math.sqrt(1 - y * y),
+          left = waxing ? terminator * r : -r,
+          right = waxing ? r : -terminator * r;
+        return (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              top: `${(i / 28) * 100}%`,
+              height: "3.7%",
+              left: `${(left + 1) * 50}%`,
+              width: `${Math.max(0, right - left) * 50}%`,
+              backgroundColor: mixColor(fill, border, 0.17),
+            }}
+          />
+        );
+      })}
+    </View>
+  );
 }
 export function CalendarLegend({ compact = false }: { compact?: boolean }) {
   const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
-  return <><View style={[s.legend, compact && { paddingTop: 4, marginTop: 4, gap: 12 }]}>
-    <View style={s.legendItem}><DropMarker color={theme.colors.calendarPeriod} size={15}/><Text style={s.legendText}>Tracked period</Text></View>
-    <View style={s.legendItem}><DropMarker color={mixColor(theme.colors.calendarPeriod,theme.colors.calendarSurface,theme.opacity.predictionBlend)} size={15}/><Text style={s.legendText}>Predicted</Text></View>
-    <View style={s.legendItem}><FlowerMarker color={mixColor(theme.colors.calendarFertile,theme.colors.calendarSurface,theme.opacity.predictionBlend)} size={15}/><Text style={s.legendText}>Ovulation · estimated / reported</Text></View>
-    <View style={s.legendItem}><View style={{flexDirection:'row',gap:2}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.calendarFollicular}}/><View style={{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.calendarLuteal}}/></View><Text style={s.legendText}>Estimated phases · moon = luteal</Text></View>
-    <View style={s.legendItem}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.calendarText }} /><Text style={s.legendText}>Today</Text></View>
-  </View></>;
+  return (
+    <>
+      <View
+        style={[s.legend, compact && { paddingTop: 4, marginTop: 4, gap: 12 }]}
+      >
+        <View style={s.legendItem}>
+          <DropMarker color={theme.colors.calendarPeriod} size={15} />
+          <Text style={s.legendText}>Tracked period</Text>
+        </View>
+        <View style={s.legendItem}>
+          <DropMarker
+            color={mixColor(
+              theme.colors.calendarPeriod,
+              theme.colors.calendarSurface,
+              theme.opacity.predictionBlend,
+            )}
+            size={15}
+          />
+          <Text style={s.legendText}>Predicted</Text>
+        </View>
+        <View style={s.legendItem}>
+          <FlowerMarker
+            color={mixColor(
+              theme.colors.calendarFertile,
+              theme.colors.calendarSurface,
+              theme.opacity.predictionBlend,
+            )}
+            size={15}
+          />
+          <Text style={s.legendText}>Ovulation · estimated / reported</Text>
+        </View>
+        <View style={s.legendItem}>
+          <View style={{ flexDirection: "row", gap: 2 }}>
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: theme.colors.calendarFollicular,
+              }}
+            />
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: theme.colors.calendarLuteal,
+              }}
+            />
+          </View>
+          <Text style={s.legendText}>Estimated phases · moon = luteal</Text>
+        </View>
+        <View style={s.legendItem}>
+          <View
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: theme.colors.calendarText,
+            }}
+          />
+          <Text style={s.legendText}>Today</Text>
+        </View>
+      </View>
+    </>
+  );
 }
 const createStyles = (theme: Theme) => {
   const g = createGlobalStyles(theme);
   const c = theme.colors;
   return StyleSheet.create({
-    monthRow: { flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.xs },
-    monthTitle: { flex: 1, minHeight: theme.layout.touchTarget, justifyContent: 'center' },
-    month: { ...g.heading, fontSize: theme.calendar.monthFontSize, textAlign: 'center' },
-    arrow: { width: theme.layout.touchTarget, height: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+    monthRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: theme.spacing.xs,
+    },
+    monthTitle: {
+      flex: 1,
+      minHeight: theme.layout.touchTarget,
+      justifyContent: "center",
+    },
+    month: {
+      ...g.heading,
+      fontSize: theme.calendar.monthFontSize,
+      textAlign: "center",
+    },
+    arrow: {
+      width: theme.layout.touchTarget,
+      height: theme.layout.touchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     arrowText: { color: c.text, fontSize: 38, lineHeight: 42 },
-    grid: { flexDirection: 'row', flexWrap: 'wrap' },
-    weekday: { width: '14.2857%', textAlign: 'center', color: c.text, fontFamily: theme.fonts.body, fontSize: 12, paddingBottom: theme.spacing.sm },
-    cell: { width: '14.2857%', height: theme.calendar.defaultRowHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
-    day: { width: '100%', maxWidth: theme.calendar.dayMaxWidth, aspectRatio: 1, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center' },
-    dayText: { color: c.calendarText, fontSize: theme.calendar.dayFontSize, fontFamily: theme.fonts.body },
-    legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: theme.spacing.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.xs },
-    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    grid: { flexDirection: "row", flexWrap: "wrap" },
+    weekday: {
+      width: "14.2857%",
+      textAlign: "center",
+      color: c.text,
+      fontFamily: theme.fonts.body,
+      fontSize: 12,
+      paddingBottom: theme.spacing.sm,
+    },
+    cell: {
+      width: "14.2857%",
+      height: theme.calendar.defaultRowHeight,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 2,
+    },
+    day: {
+      width: "100%",
+      maxWidth: theme.calendar.dayMaxWidth,
+      aspectRatio: 1,
+      borderRadius: theme.radius.pill,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dayText: {
+      color: c.calendarText,
+      fontSize: theme.calendar.dayFontSize,
+      fontFamily: theme.fonts.body,
+    },
+    legend: {
+      flexDirection: "row",
+      justifyContent: "center",
+      flexWrap: "wrap",
+      gap: theme.spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      paddingTop: theme.spacing.sm,
+      marginTop: theme.spacing.xs,
+    },
+    legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
     dot: { width: 13, height: 13, borderRadius: theme.radius.pill },
     legendText: { ...g.caption, color: c.text },
   });

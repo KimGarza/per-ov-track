@@ -1,3 +1,5 @@
+> Historical checklist from PR #77. The current interface and synchronization repair is documented in [CALENDAR_SYNC_REPAIR.md](CALENDAR_SYNC_REPAIR.md); it removes the questionnaire and manual conflict workflow.
+
 # Cycle onboarding, calendar and reliability changes
 
 This branch implements the combined December 3 implementation list. It is intended for manual merge into dev. No deployment, mobile build, store submission or merge is performed by this branch's preparation.
