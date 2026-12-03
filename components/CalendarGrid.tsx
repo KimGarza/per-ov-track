@@ -25,20 +25,15 @@ export function FlowerMarker({ color, size }: { color: string; size?: number }) 
     <View style={{ position: 'absolute', left: '20%', top: '20%', width: '60%', height: '60%', borderRadius: 100, backgroundColor: color }} />
   </View>;
 }
-export function MonthNavigation({ month, onChange, onTitlePress, compact = false, onUpdate, cycleLabel }: {
+export function MonthNavigation({ month, onChange, onTitlePress, compact = false }: {
   month: Date; onChange: (month: Date) => void; onTitlePress?: () => void; compact?: boolean;
-  onUpdate?: () => void; cycleLabel?: string;
 }) {
-  const { theme, styles: g } = useAppTheme();
+  const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
   const title = <Pressable accessibilityRole="button" accessibilityLabel={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}, open calendar`} onPress={onTitlePress} disabled={!onTitlePress} style={s.monthTitle}><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}><TitleFlourish /><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.month, compact && { fontSize: theme.calendar.compactMonthFontSize }]}>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Text><TitleFlourish /></View></Pressable>;
   const previous = <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))} style={s.arrow}><Text style={s.arrowText}>‹</Text></Pressable>;
   const next = <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))} style={s.arrow}><Text style={s.arrowText}>›</Text></Pressable>;
-  if (!onUpdate) return <View style={s.monthRow}>{previous}{title}{next}</View>;
-  return <>
-    <View style={[s.monthRow, { gap: theme.spacing.sm }]}>{title}<Pressable accessibilityRole="button" accessibilityLabel="+ Update your cycle data" onPress={onUpdate} style={[g.outlineButton, g.calendarAction]}><Text style={g.calendarActionText}>Update cycle{ '\n' }data</Text></Pressable></View>
-    <View style={s.monthRow}>{previous}<Text style={{ flex: 1, textAlign: 'center', color: theme.colors.text, fontSize: 13 }}>{cycleLabel}</Text>{next}</View>
-  </>;
+  return <View style={s.monthRow}>{previous}{title}{next}</View>;
 }
 export function CalendarGrid({ month, today, days, selected, range, previewKind, predictedDays = {}, pendingDays = {}, phaseDays, onSelect, maxSelectableDate, rowHeight: requestedRowHeight }: {
   maxSelectableDate?: string; phaseDays?: Record<string, EstimatedPhase>; predictedDays?: Record<string, CycleKind>; pendingDays?: Record<string, true>; month: Date; today: string; days: Record<string, CycleKind>; selected?: string;
@@ -102,8 +97,9 @@ export function CalendarLegend({ compact = false }: { compact?: boolean }) {
   const { theme, todayMarker } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
   return <><View style={[s.legend, compact && { paddingTop: 4, marginTop: 4, gap: 12 }]}>
-    {([['Menstrual', theme.colors.calendarPeriod], ['Ovulation', theme.colors.calendarFertile]] as const).map(([label, color]) => <View key={label} style={s.legendItem}>{label === 'Ovulation' ? <FlowerMarker color={color} size={15} /> : <DropMarker color={color} size={15} />}<Text style={s.legendText}>{label}</Text></View>)}
-
+    <View style={s.legendItem}><DropMarker color={theme.colors.calendarPeriod} size={15}/><Text style={s.legendText}>Tracked period</Text></View>
+    <View style={s.legendItem}><DropMarker color={mixColor(theme.colors.calendarPeriod,theme.colors.calendarSurface,theme.opacity.predictionBlend)} size={15}/><Text style={s.legendText}>Predicted</Text></View>
+    <View style={s.legendItem}><FlowerMarker color={theme.colors.calendarFertile} size={15}/><Text style={s.legendText}>Ovulation</Text></View>
     <View style={s.legendItem}>{todayMarker === 'heart' ? <Text style={{ color: theme.colors.todayPeriod, fontSize: 12 }}>♥</Text> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.calendarText }} />}<Text style={s.legendText}>Today</Text></View>
   </View></>;
 }

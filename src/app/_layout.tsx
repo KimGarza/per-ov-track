@@ -52,11 +52,11 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AppThemeProvider>
-        <AuthProvider>
+      <AuthProvider>
+        <AppThemeProvider>
           <AccountApp />
-        </AuthProvider>
-      </AppThemeProvider>
+        </AppThemeProvider>
+      </AuthProvider>
     </GestureHandlerRootView>
   );
 }
@@ -77,7 +77,7 @@ function AccountApp() {
 
 function RootLayoutNav() {
   const { theme } = useAppTheme();
-  const { ready, session } = useAuth();
+  const { ready, session, termsAccepted } = useAuth();
   const { canEnter } = useSubscription();
   if (!ready)
     return (
@@ -109,17 +109,20 @@ function RootLayoutNav() {
           name="delete-account"
           options={{ title: 'Account deletion' }}
         />
-        <Stack.Protected guard={!!session && canEnter}>
+        <Stack.Protected guard={!!session && termsAccepted && canEnter}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
             name="cloud-check"
             options={{ title: 'Cloud connection test' }}
           />
         </Stack.Protected>
-        <Stack.Protected guard={!!session}>
+        <Stack.Protected guard={!!session && termsAccepted}>
           <Stack.Screen name="subscribe" options={{ headerShown: false }} />
           <Stack.Screen name="account" options={{ title: 'My Account' }} />
           <Stack.Screen name="support" options={{ title: 'Help & Support' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!!session && !termsAccepted}>
+          <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
@@ -136,7 +139,7 @@ function RootLayoutNav() {
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session && canEnter}>
+        <Stack.Protected guard={!!session && termsAccepted && canEnter}>
           <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

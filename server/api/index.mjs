@@ -288,6 +288,23 @@ export async function handler(event) {
       });
     }
   }
+  if (method === 'POST' && path.endsWith('/users/me/terms')) {
+    let input;
+    try { input = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
+    if (input.agree !== true || input.version !== '2026-12-02') return json(400, { error: 'TERMS_ACCEPTANCE_REQUIRED' });
+    try {
+      const db = await rawPool();
+      const result = await db.query('UPDATE users SET terms_version=$2, terms_accepted_at=NOW() WHERE cognito_sub=$1 RETURNING id', [userId, input.version]);
+      return result.rowCount ? json(200, { accepted: true }) : json(404, { error: 'Account not initialized' });
+    } catch (error) { console.error('Terms acceptance unavailable', { name: error.name, code: error.code }); return json(503, { error: 'Terms acceptance could not be saved' }); }
+  }
+  const consentExempt = path.endsWith('/users/me/sync') || path.endsWith('/users/me/terms') || path.endsWith('/billing/status') || path.endsWith('/auth/sign-out') || (method === 'DELETE' && path.endsWith('/users/me'));
+  if (!consentExempt) {
+    try {
+      const result = await (await rawPool()).query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
+      if (result.rows[0]?.terms_version !== '2026-12-02') return json(403, { error: 'TERMS_REQUIRED' });
+    } catch { return json(503, { error: 'Unable to verify terms acceptance' }); }
+  }
   if (isPaidRoute(path)) {
     try {
       if (!(await verifyAccess()).active)
@@ -392,11 +409,17 @@ export async function handler(event) {
       const db = await pool();
       if (!verifiedEmail(claims.email_verified))
         return json(403, { error: 'Verify your email before continuing.' });
+      let input = {};
+      try { input = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
       const client = await db.connect();
       try {
         await client.query('BEGIN');
         const { user, created } = await provisionAccount(client, claims);
+        const acceptedCurrentTerms = input.termsAccepted === true && input.termsVersion === '2026-12-02';
+        if (created && !acceptedCurrentTerms) { const error = new Error('Terms agreement required before account creation'); error.code = 'TERMS_REQUIRED'; throw error; }
+        if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [userId, input.termsVersion]);
         await freeAccessFor(client, user, claims, await freeAccessKey());
+        const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
         await client.query('COMMIT');
         return json(200, {
           user: {
@@ -406,6 +429,7 @@ export async function handler(event) {
             billing_id: user.billing_id,
           },
           created,
+          termsAccepted: consent.rows[0]?.terms_version === '2026-12-02',
         });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
@@ -414,6 +438,7 @@ export async function handler(event) {
         client.release();
       }
     } catch (error) {
+      if (error.code === 'TERMS_REQUIRED') return json(428, { error: 'TERMS_REQUIRED' });
       console.error('User sync failed', { name: error.name, code: error.code });
       return json(503, { error: 'Account sync temporarily unavailable' });
     }

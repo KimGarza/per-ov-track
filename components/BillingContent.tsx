@@ -1,6 +1,6 @@
 import { LegalLinks } from './LegalContent';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
@@ -67,7 +67,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           setMessage(
             verified.subscriptionActive
               ? 'Thank you! Your subscription is active.'
-              : 'Your purchase is awaiting verification. Tap Refresh status shortly.',
+              : 'Your purchase is awaiting automatic verification. This can take a short time.',
           );
         if (!unavailable) {
           const result = await loadBilling(userId);
@@ -139,12 +139,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               </View>
             );
           })}
-          {storeActive && (
-            <Text style={g.caption}>
-              A purchase was found. Refresh or restore it to verify access to
-              this account.
-            </Text>
-          )}
+          {storeActive && <Text style={g.caption}>A purchase was found and is being checked automatically.</Text>}
           {!paywall && unavailable && (
             <Text style={g.caption}>{unavailable}</Text>
           )}
@@ -155,54 +150,8 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           )}
         </>
       )}
-      {paywall && (
-        <ActionButton
-          variant="quiet"
-          disabled={busy || !!unavailable}
-          onPress={() => {
-            void run('restore');
-          }}
-        >
-          Restore a purchase
-        </ActionButton>
-      )}
-      {!paywall && (
-        <View style={g.tagRow}>
-          <ActionButton
-            disabled={busy || !!unavailable}
-            onPress={() => {
-              void run('restore');
-            }}
-          >
-            Restore purchases
-          </ActionButton>
-          <ActionButton
-            disabled={busy}
-            onPress={() => {
-              void run('load');
-            }}
-          >
-            Refresh status
-          </ActionButton>
-          {paid && (
-            <ActionButton
-              disabled={busy || !!unavailable}
-              onPress={() => {
-                void run('manage');
-              }}
-            >
-              Manage subscription
-            </ActionButton>
-          )}
-        </View>
-      )}
-      {
-        <Text style={g.caption}>
-          Both plans include full access. Subscriptions renew automatically
-          until canceled. The checkout shows the final price and renewal terms.
-          Deleting the app or your account does not cancel a subscription.
-        </Text>
-      }
+      {!paywall && paid && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
+      <PressableRestore disabled={busy || !!unavailable} onPress={() => { void run('restore'); }} />
       <LegalLinks />
       {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
       {!!message && (
@@ -212,4 +161,9 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
       )}
     </View>
   );
+}
+
+function PressableRestore({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
+  const { styles: g } = useAppTheme();
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{ alignSelf: 'flex-start', paddingVertical: 6, opacity: disabled ? 0.5 : 1 }}><Text style={g.caption}>Restore a previous purchase</Text></Pressable>;
 }

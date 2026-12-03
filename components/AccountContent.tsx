@@ -41,7 +41,7 @@ export function AccountContent({
   ) => void;
 }) {
   const { profile, session, signOut } = useAuth();
-  const { theme } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -174,10 +174,10 @@ export function AccountContent({
   }
   return (
     <View
-      style={{ gap: 16, backgroundColor: theme.colors.background, flexGrow: 1 }}
+      style={{ gap: 16, flexGrow: 1, width: '100%', maxWidth: 740, alignSelf: 'center' }}
     >
       {section === 'account' && (
-        <>
+        <View style={[g.card, { width: '100%', gap: 16 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Pressable
               accessibilityRole="button"
@@ -196,9 +196,10 @@ export function AccountContent({
                 {avatarChoices.find((a) => a.id === avatar)?.icon}
               </Text>
             </Pressable>
-            <Text style={{ flex: 1, color: theme.colors.text }}>
-              {profile?.email ?? 'My account'}
-            </Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text style={{ color: theme.colors.muted, fontSize: 12 }}>Signed in as</Text>
+              <Text numberOfLines={2} style={{ color: theme.colors.text }}>{profile?.email ?? 'My account'}</Text>
+            </View>
           </View>
           {chooser && (
             <View
@@ -238,13 +239,13 @@ export function AccountContent({
               ))}
             </View>
           )}
-          <ActionButton onPress={() => onNavigate('privacy')}>
-            Privacy &amp; Data ›
+          <ActionButton style={{ alignSelf: 'stretch', width: '100%', justifyContent: 'flex-start', borderRadius: 12 }} onPress={() => onNavigate('privacy')}>
+            ♧   Privacy &amp; Data     ›
           </ActionButton>
-          <ActionButton onPress={() => onNavigate('account-options')}>
-            Account options ›
+          <ActionButton style={{ alignSelf: 'stretch', width: '100%', justifyContent: 'flex-start', borderRadius: 12 }} onPress={() => onNavigate('account-options')}>
+            ⚙   Account options     ›
           </ActionButton>
-        </>
+        </View>
       )}
       {section === 'account-options' && (
         <>

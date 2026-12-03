@@ -25,8 +25,9 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const { open, pages } = menu;
   const panel = pages.at(-1);
   const { width } = useWindowDimensions();
-  const compact = width < 680 && !!panel;
-  const railWidth = compact ? (width < 380 ? 96 : 116) : Math.min(280, width * 0.82);
+  const narrow = width < 520;
+  const compact = width < 680 && !!panel && !narrow;
+  const railWidth = narrow ? width : compact ? 240 : Math.min(280, width * 0.82);
   const { theme, styles: g } = useAppTheme();
   const { session, signOut } = useAuth();
   const [avatar, setAvatar] = useState('✿');
@@ -44,7 +45,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
-  const items = [{ label: 'My Account', icon: avatar, id: 'account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription' }, { label: 'Help & Support', icon: '?', id: 'support' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Faith', icon: '✝', id: 'faith' }, { label: 'Journal', icon: '✎', id: 'journal' }] as const;
+  const items = [{ label: 'My Account', icon: avatar, id: 'account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription' }, { label: 'Help & Support', icon: '?', id: 'support' }] as const;
   const inactive = open || themesOpen || !!panel || externalOverlay;
   const softenCalendar = !!panel || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
@@ -56,7 +57,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close navigation and content" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
-          <View style={{ width: railWidth, backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border }}>
+          <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border }}>
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {!compact && <Text style={[g.heading, { flex: 1, fontSize: 25 }]}>✝ Crimson Rhythm</Text>}

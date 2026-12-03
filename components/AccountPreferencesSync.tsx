@@ -24,11 +24,10 @@ export function AccountPreferencesSync() {
       applying.current = false;
       return;
     }
-    if (previous.current === name) return;
+    if (!store || previous.current === name) return;
     const before = previous.current;
     previous.current = name;
-    if (store)
-      void write({ theme: { name } }).catch(() => {
+    void write({ theme: { name } }).catch(() => {
         applying.current = true;
         previous.current = before;
         setName(before);
