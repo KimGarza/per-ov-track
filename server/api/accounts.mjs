@@ -1,3 +1,4 @@
+import { hasDeletionRecord, lockAccountLifecycle } from './account-deletion.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 export const verifiedEmail = value => value === true || value === 'true';
 export function emailAccessKey(email, secret) {
@@ -8,6 +9,8 @@ export function emailAccessKey(email, secret) {
 export async function provisionAccount(client, claims) {
   const sub = claims.sub;
   if (!sub) throw new Error('Identity missing');
+  await lockAccountLifecycle(client, sub);
+  if (await hasDeletionRecord(client, sub)) throw new Error('Account unavailable');
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : null;
   const inserted = await client.query(`INSERT INTO users(id,cognito_sub,email,billing_id,email_verified,first_name,last_name,display_name)
     VALUES($1,$2,$3,$2,$4,$5,$6,$7) ON CONFLICT(cognito_sub) DO NOTHING RETURNING *`, [randomUUID(),sub,email,verifiedEmail(claims.email_verified),claims.given_name ?? null,claims.family_name ?? null,claims.name ?? null]);

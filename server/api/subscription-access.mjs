@@ -36,47 +36,60 @@ export async function verifyAndSaveAccess({
     throw new Error('Billing environment not configured');
   if (developmentBrowser && environment !== 'dev')
     throw new Error('Development access forbidden');
-  // Serializing per account keeps simultaneous verification responses from overwriting a newer result.
+  const claims = { sub: userId, email, email_verified: emailVerified, identities };
+  const setup = await db.connect();
+  let billingId;
+  let verificationOrder;
+  try {
+    const { rows } = await setup.query(
+      `SELECT COALESCE((SELECT billing_id FROM users WHERE cognito_sub=$1),$1) AS billing_id,
+              nextval('subscription_verification_order') AS verification_order`,
+      [userId],
+    );
+    billingId = rows[0].billing_id;
+    verificationOrder = rows[0].verification_order;
+  } finally {
+    setup.release();
+  }
+
+  // No connection or account lock is held while waiting for the billing provider.
+  let status;
+  let billingError;
+  if (developmentBrowser) {
+    status = {
+      active: true,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      sandbox: true,
+      productId: 'development_browser',
+    };
+  } else if (apiKey) {
+    try {
+      status = billingVerifier
+        ? await billingVerifier(billingId)
+        : await fetchBillingStatus({
+            userId: billingId,
+            apiKey,
+            allowSandbox: environment !== 'prod',
+            fetchImpl,
+          });
+    } catch (error) {
+      billingError = error;
+    }
+  }
+
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const { user } = await provisionAccount(client, {
-      sub: userId,
-      email,
-      email_verified: emailVerified,
-      identities,
-    });
-    const free = await freeAccessFor(
-      client,
-      user,
-      { email, email_verified: emailVerified },
-      freeAccessKey,
-    );
-    let status;
-    let billingError;
-    if (developmentBrowser)
-      status = {
-        active: true,
-        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-        sandbox: true,
-        productId: 'development_browser',
-      };
-    else if (apiKey) {
-      try {
-        status = billingVerifier
-          ? await billingVerifier(user.billing_id)
-          : await fetchBillingStatus({
-              userId: user.billing_id,
-              apiKey,
-              allowSandbox: environment !== 'prod',
-              fetchImpl,
-            });
-      } catch (error) {
-        billingError = error;
-      }
+    const { user } = await provisionAccount(client, claims);
+    if (user.billing_id !== billingId) throw new Error('Billing identity changed');
+    const free = await freeAccessFor(client, user, claims, freeAccessKey);
+    const clock = await client.query('SELECT clock_timestamp() AS server_now');
+    const serverNow = clock.rows[0].server_now;
+    if (status?.active && !(Date.parse(status.expiresAt) > Date.parse(serverNow))) {
+      status = { ...status, active: false };
     }
     const subscriptionActive = status?.active === true && !developmentBrowser;
-    const accessKind = developmentBrowser
+    const accessKind = developmentBrowser && status?.active
       ? 'development'
       : subscriptionActive
         ? 'subscription'
@@ -98,11 +111,13 @@ export async function verifyAndSaveAccess({
         sandbox: false,
         productId: null,
       };
-    await client.query(
-      `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind)
-      VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6)
+    const saved = await client.query(
+      `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind,verification_order)
+      VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6,$7)
       ON CONFLICT(user_id) DO UPDATE SET active=EXCLUDED.active,expires_at=EXCLUDED.expires_at,
-        verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,updated_at=NOW()`,
+        verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,updated_at=NOW()
+      WHERE subscription_access.verification_order < EXCLUDED.verification_order
+      RETURNING user_id`,
       [
         user.id,
         status.active,
@@ -110,9 +125,10 @@ export async function verifyAndSaveAccess({
         status.sandbox ?? false,
         status.productId ?? null,
         accessKind,
+        verificationOrder,
       ],
     );
-    const clock = await client.query('SELECT NOW() AS server_now');
+    if (!saved.rows.length) throw new Error('Access verification was superseded');
     await client.query('COMMIT');
     return {
       active: status.active,
@@ -120,7 +136,7 @@ export async function verifyAndSaveAccess({
       subscriptionActive,
       accessKind,
       freeAccessEndsAt: free?.expires_at ?? null,
-      serverNow: clock.rows[0].server_now,
+      serverNow,
       planPromptSeen: user.plan_prompt_seen,
       billingId: user.billing_id,
     };

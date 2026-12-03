@@ -8,14 +8,14 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
   const { theme, styles: g } = useAppTheme();
   const content = <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.overlay }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.sm }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close editor" disabled={busy} onPress={onClose} style={StyleSheet.absoluteFill} />
+        <Pressable accessible={false} importantForAccessibility="no" tabIndex={-1} disabled={busy} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal onAccessibilityEscape={() => { if (!busy) onClose(); }} style={[g.card, { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', maxHeight: '95%', minHeight: primary ? '80%' : undefined, padding: theme.spacing.md }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
             <View style={{ flex: 1, gap: theme.spacing.xs }}>
               <Text accessibilityRole="header" style={dateHeader ? g.dateHeading : [g.heading, { fontSize: 30 }]}>{title}</Text>
               {eyebrow && <Text style={[g.eyebrow, { textAlign: dateHeader ? 'center' : 'left' }]}>{eyebrow}</Text>}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close editor" disabled={busy} onPress={onClose} style={{ padding: 8, minWidth: 40, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close editor" disabled={busy} onPress={onClose} style={{ padding: theme.spacing.sm, minWidth: theme.layout.touchTarget, minHeight: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
           </View>
           <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingRight: 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
           {footer && <View style={{ marginTop: theme.spacing.sm }}>{footer}</View>}
