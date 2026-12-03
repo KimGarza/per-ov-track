@@ -16,6 +16,7 @@ import {
 } from '@/utils/authValidation';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -125,7 +126,7 @@ export function AuthField({
   );
 }
 export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, signIn, signInWithEmail } = useAuth();
+  const { session, termsAccepted, signIn, signInWithEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
   const params = useLocalSearchParams<{ email?: string; notice?: string }>();
   const inFlight = useRef(false);
@@ -139,7 +140,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  if (session) return <Redirect href="/subscribe" />;
+  const [agreed, setAgreed] = useState(false);
+  if (session) return <Redirect href={termsAccepted ? '/subscribe' : '/terms-consent'} />;
   const emailError =
     submitted && !validEmail(normalizeEmail(email))
       ? 'Enter a valid email address.'
@@ -202,6 +204,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   function submit() {
     setSubmitted(true);
     if (
+      (mode === 'signup' && !agreed) ||
       !validEmail(normalizeEmail(email)) ||
       (needsPassword &&
         (mode === 'signin' ? !password : !validPassword(password))) ||
@@ -213,11 +216,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
       const address = normalizeEmail(email);
       if (mode === 'signup') {
         await createEmailAccount(address, password);
+        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, 'yes');
         setPassword('');
         setConfirm('');
         router.push({ pathname: '/verify-email', params: { email: address } });
       }
-      if (mode === 'signin') await signInWithEmail(address, password);
+      if (mode === 'signin') { const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`)) === 'yes'; await signInWithEmail(address, password, agreed || pendingSignup); if (pendingSignup) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`); }
       if (mode === 'verify') {
         await confirmEmailAccount(address, code);
         router.replace({
@@ -346,6 +350,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <Text style={g.caption}>{passwordRequirements}</Text>
                 </>
               )}
+              {(mode === 'signup' || mode === 'signin') && <View style={[g.choiceRow,{justifyContent:'flex-start',padding:12}]}><Pressable accessibilityRole="checkbox" accessibilityLabel="Agree to the Terms and Conditions and Privacy Policy" accessibilityState={{checked:agreed}} disabled={busy} onPress={()=>setAgreed(value=>!value)} style={{minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:20,color:theme.colors.rose}}>{agreed?'☑':'☐'}</Text></Pressable><Text style={[g.caption,{flex:1}]}>I agree to the Terms and Conditions and Privacy Policy.</Text></View>}
+              {mode === 'signup' && !agreed && <Text accessibilityRole="alert" style={g.caption}>Agree above before creating an account.</Text>}
               {!!error && (
                 <Text accessibilityRole="alert" style={g.errorText}>
                   {error}
@@ -446,12 +452,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       <AuthButton
                         label="Google"
                         provider="google"
-                        disabled={busy}
+                        disabled={busy || (mode === 'signup' && !agreed)}
                         onPress={() => {
                           void run(() =>
                             signIn(
                               'Google',
                               mode === 'signup' ? 'signup' : 'login',
+                              agreed,
                             ),
                           );
                         }}
@@ -461,12 +468,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       <AuthButton
                         label="Apple"
                         provider="apple"
-                        disabled={busy}
+                        disabled={busy || (mode === 'signup' && !agreed)}
                         onPress={() => {
                           void run(() =>
                             signIn(
                               'SignInWithApple',
                               mode === 'signup' ? 'signup' : 'login',
+                              agreed,
                             ),
                           );
                         }}

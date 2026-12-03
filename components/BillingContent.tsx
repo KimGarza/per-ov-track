@@ -10,7 +10,6 @@ import {
   buyPackage,
   loadBilling,
   manageBilling,
-  restoreBilling,
 } from '@/src/services/billing';
 import { packageForPlan, subscriptionPlans } from '@/utils/billingPlans';
 import { Text } from './Themed';
@@ -31,7 +30,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const unavailable = billingUnavailableReason();
   const run = useCallback(
     async (
-      operation: 'load' | 'restore' | 'manage' | 'purchase',
+      operation: 'load' | 'manage' | 'purchase',
       item?: PurchasesPackage,
     ) => {
       if (locked.current || !userId) return;
@@ -46,8 +45,6 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
       try {
         if (operation === 'purchase' && item && !unavailable)
           await buyPackage(userId, item);
-        if (operation === 'restore' && !unavailable)
-          await restoreBilling(userId);
         if (operation === 'manage' && !unavailable) await manageBilling(userId);
         // Only server verification can unlock tracking, including after a test purchase.
         const verified = await refresh();
@@ -57,17 +54,11 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
             setMessage(
               'We could not verify your subscription. Please try again.',
             );
-        } else if (operation === 'restore')
-          setMessage(
-            verified.subscriptionActive
-              ? 'Your subscription is restored.'
-              : 'No active subscription was found.',
-          );
-        else if (operation === 'purchase')
+        } else if (operation === 'purchase')
           setMessage(
             verified.subscriptionActive
               ? 'Thank you! Your subscription is active.'
-              : 'Your purchase is awaiting verification. Tap Refresh status shortly.',
+              : 'Your purchase is awaiting automatic verification. This can take a short time.',
           );
         if (!unavailable) {
           const result = await loadBilling(userId);
@@ -139,12 +130,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               </View>
             );
           })}
-          {storeActive && (
-            <Text style={g.caption}>
-              A purchase was found. Refresh or restore it to verify access to
-              this account.
-            </Text>
-          )}
+          {storeActive && <Text style={g.caption}>A purchase was found and is being checked automatically.</Text>}
           {!paywall && unavailable && (
             <Text style={g.caption}>{unavailable}</Text>
           )}
@@ -155,54 +141,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           )}
         </>
       )}
-      {paywall && (
-        <ActionButton
-          variant="quiet"
-          disabled={busy || !!unavailable}
-          onPress={() => {
-            void run('restore');
-          }}
-        >
-          Restore a purchase
-        </ActionButton>
-      )}
-      {!paywall && (
-        <View style={g.tagRow}>
-          <ActionButton
-            disabled={busy || !!unavailable}
-            onPress={() => {
-              void run('restore');
-            }}
-          >
-            Restore purchases
-          </ActionButton>
-          <ActionButton
-            disabled={busy}
-            onPress={() => {
-              void run('load');
-            }}
-          >
-            Refresh status
-          </ActionButton>
-          {paid && (
-            <ActionButton
-              disabled={busy || !!unavailable}
-              onPress={() => {
-                void run('manage');
-              }}
-            >
-              Manage subscription
-            </ActionButton>
-          )}
-        </View>
-      )}
-      {
-        <Text style={g.caption}>
-          Both plans include full access. Subscriptions renew automatically
-          until canceled. The checkout shows the final price and renewal terms.
-          Deleting the app or your account does not cancel a subscription.
-        </Text>
-      }
+      {!paywall && paid && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
       <LegalLinks />
       {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
       {!!message && (

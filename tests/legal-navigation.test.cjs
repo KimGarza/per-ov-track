@@ -26,7 +26,7 @@ function load(file, dependencies, append = '') {
 function layout(session, canEnter) {
   const placeholder = () => null;
   const Stack = Object.assign(function Stack() { return null; }, { Screen: () => null, Protected: () => null });
-  const auth = { useAuth: () => ({ ready: true, session, profile: null }), AuthProvider: placeholder };
+  const auth = { useAuth: () => ({ ready: true, session, profile: null, termsAccepted: true }), AuthProvider: placeholder };
   const theme = { useAppTheme: () => ({ theme: { colors: {}, statusBar: 'dark' } }), AppThemeProvider: placeholder };
   const module = load('src/app/_layout.tsx', {
     '@/src/providers/SyncProvider': { SyncProvider: placeholder },
@@ -82,7 +82,7 @@ test('entry retains the signed-in access check; legal pages stay accessible sign
     assert.ok(!routes.includes('(tabs)'));
     const { default: Entry } = load('src/app/index.tsx', {
       'expo-router': { Redirect: () => null },
-      '@/src/providers/AuthProvider': { useAuth: () => ({ session }) },
+      '@/src/providers/AuthProvider': { useAuth: () => ({ session, termsAccepted: !!session }) },
     });
     assert.equal(Entry().props.href, session ? '/subscribe' : '/welcome');
   }

@@ -34,6 +34,11 @@ function render(mode) {
           if (name === 'react' || name === 'react/jsx-runtime')
             return require(name);
           if (name === 'react-native') return native;
+          if (name === '@react-native-async-storage/async-storage') return {
+            getItem: async () => null,
+            setItem: async () => {},
+            removeItem: async () => {},
+          };
           if (name === 'react-native-safe-area-context')
             return { SafeAreaView: native.View };
           if (name === 'expo-router')

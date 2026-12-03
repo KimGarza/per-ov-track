@@ -1,5 +1,5 @@
 import { clearOffline } from '@/src/services/offlineAccess';
-import { initializeAccount } from '@/src/services/accountSession';
+import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
 import { apiPost } from '@/src/services/api';
 import { AppState, Platform } from 'react-native';
 import { emailSignIn } from '@/src/services/cognito';
@@ -32,13 +32,16 @@ import {
 WebBrowser.maybeCompleteAuthSession();
 type AuthContextValue = {
   ready: boolean;
+  termsAccepted: boolean;
+  acceptTerms: () => Promise<void>;
   session: Session | null;
   profile: Profile | null;
   signIn: (
     provider?: 'Google' | 'SignInWithApple',
     mode?: 'login' | 'signup',
+    acceptedTerms?: boolean,
   ) => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 };
 const Context = createContext<AuthContextValue | null>(null);
@@ -51,6 +54,7 @@ export const useAuth = () => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const [ready, setReady] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
@@ -58,6 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       const stored = await loadSession();
       const current = stored ? await refreshSession(stored) : null;
+      if (current) {
+        const result = await initializeAccount(current.idToken).catch(() => null);
+        if (active && result) setTermsAccepted(result.termsAccepted);
+      }
       if (active) {
         setSession(current);
         setProfile(current ? decodeProfile(current.idToken) : null);
@@ -76,8 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       next: Session,
       mode: 'login' | 'signup' = 'login',
       attempt = generation.current,
+      acceptedTerms = false,
     ) => {
-      const result = await initializeAccount(next.idToken);
+      const result = await initializeAccount(next.idToken, acceptedTerms);
       if (mode === 'signup' && result.created === false) {
         await revokeSession(next);
         throw new Error(
@@ -89,13 +98,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (attempt !== generation.current) return;
       setProfile(decodeProfile(next.idToken));
       setSession(next);
+      setTermsAccepted(result.termsAccepted);
     },
     [],
   );
   const signInWithEmail = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, acceptedTerms = false) => {
       const attempt = ++generation.current;
-      await finishSignIn(await emailSignIn(email, password), 'login', attempt);
+      await finishSignIn(await emailSignIn(email, password), 'login', attempt, acceptedTerms);
     },
     [finishSignIn],
   );
@@ -103,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       provider?: 'Google' | 'SignInWithApple',
       mode: 'login' | 'signup' = 'login',
+      acceptedTerms = false,
     ) => {
       const attempt = ++generation.current;
       if (!provider)
@@ -141,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         discovery,
       );
       const next = toSession(token);
-      await finishSignIn(next, mode, attempt);
+      await finishSignIn(next, mode, attempt, acceptedTerms);
     },
     [finishSignIn],
   );
@@ -172,6 +183,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
+  const acceptTerms = useCallback(async () => {
+    if (!session) throw new Error('Sign in again to accept the terms.');
+    if (!(await recordTermsAcceptance(session.idToken))) throw new Error('The acceptance could not be confirmed. Please try again.');
+    setTermsAccepted(true);
+  }, [session]);
   const signOut = useCallback(async () => {
     generation.current++;
     if (profile?.sub) await clearOffline(profile.sub);
@@ -183,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await revokeSession(session);
     setSession(null);
     setProfile(null);
+    setTermsAccepted(false);
     const { clientId, logoutEndpoint } = authConfig();
     const returnUri =
       process.env.EXPO_PUBLIC_COGNITO_LOGOUT_URL ||
@@ -194,8 +211,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session, profile]);
   const value = useMemo(
-    () => ({ ready, session, profile, signIn, signInWithEmail, signOut }),
-    [ready, session, profile, signIn, signInWithEmail, signOut],
+    () => ({ ready, session, profile, termsAccepted, acceptTerms, signIn, signInWithEmail, signOut }),
+    [ready, session, profile, termsAccepted, acceptTerms, signIn, signInWithEmail, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

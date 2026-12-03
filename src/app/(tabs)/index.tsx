@@ -19,7 +19,6 @@ import {
 } from '@/components/DecorativeFrame';
 import { FaithBackdrop, ThemeFloralAccent } from '@/components/FaithBackdrop';
 import { FreeAccessNotice } from '@/components/FreeAccessNotice';
-import { IllustrationPlaceholder } from '@/components/IllustrationPlaceholder';
 import { JournalBook, JournalIconButton } from '@/components/JournalBook';
 import { JumpToDateModal } from '@/components/JumpToDateModal';
 import { panelTitles, type PrimaryPanel } from '@/components/PrimaryPanels';
@@ -29,9 +28,7 @@ import { useAppTheme } from '@/components/ThemeProvider';
 import { useToday } from '@/components/useToday';
 import { createGlobalStyles, type Theme } from '@/constants/Theme';
 import {
-  cycleDay,
   dateKey,
-  daysBetween,
   estimateCyclePhases,
   parseDate,
   type JournalEntry,
@@ -114,11 +111,6 @@ export default function HomeScreen() {
       Math.floor((calendarHeight - theme.calendar.chromeHeight) / rows),
     ),
   );
-  const currentCycleDay = onboarding.predictionStart
-    ? (daysBetween(onboarding.predictionStart, today) %
-        onboarding.cycleLength) +
-      1
-    : cycleDay(data, today);
   const openDay = (day: string, field?: keyof JournalEntry) => {
     setSelected(day);
     setEditor({ type: 'day', day, field });
@@ -184,18 +176,6 @@ export default function HomeScreen() {
             </View>
           ) : (
             <>
-              <Text
-                style={[
-                  g.caption,
-                  {
-                    textAlign: 'center',
-                    paddingVertical: theme.spacing.md,
-                    color: theme.colors.onBackground,
-                  },
-                ]}
-              >
-                ♡ Select day to track the story of your cycle.
-              </Text>
               <CalendarSwipeArea
                 onPrevious={() =>
                   changeMonth(
@@ -210,18 +190,13 @@ export default function HomeScreen() {
               >
                 <View style={[g.card, s.calendar]}>
                   <ThemeFloralAccent />
-                  <MonthNavigation
-                    compact
-                    month={month}
-                    onChange={changeMonth}
-                    onTitlePress={() => setJumpOpen(true)}
-                    onUpdate={() => openPanel('settings')}
-                    cycleLabel={
-                      currentCycleDay
-                        ? `${onboarding.predictionStart ? 'Estimated cycle day' : 'Cycle day'} ${currentCycleDay}`
-                        : 'Your cycle'
-                    }
-                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                    <Text style={[g.caption, { flex: 1 }]}>♡ Select day to track the story of your cycle</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel('settings')} style={[g.outlineButton, { flexDirection: 'row', gap: 6, paddingHorizontal: 12 }]}>
+                      <Text style={{ color: theme.colors.rose, fontSize: 16 }}>⚙</Text><Text numberOfLines={1} style={g.label}>Cycle Data</Text>
+                    </Pressable>
+                  </View>
+                  <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Return to current month"
@@ -309,9 +284,6 @@ export default function HomeScreen() {
                 </Text>
               </Pressable>
 
-              <View style={{ marginTop: theme.spacing.md }}>
-                <IllustrationPlaceholder />
-              </View>
             </>
           )}
         </ScrollView>
