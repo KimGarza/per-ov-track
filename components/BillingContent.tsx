@@ -1,6 +1,6 @@
 import { LegalLinks } from './LegalContent';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
@@ -10,7 +10,6 @@ import {
   buyPackage,
   loadBilling,
   manageBilling,
-  restoreBilling,
 } from '@/src/services/billing';
 import { packageForPlan, subscriptionPlans } from '@/utils/billingPlans';
 import { Text } from './Themed';
@@ -31,7 +30,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const unavailable = billingUnavailableReason();
   const run = useCallback(
     async (
-      operation: 'load' | 'restore' | 'manage' | 'purchase',
+      operation: 'load' | 'manage' | 'purchase',
       item?: PurchasesPackage,
     ) => {
       if (locked.current || !userId) return;
@@ -46,8 +45,6 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
       try {
         if (operation === 'purchase' && item && !unavailable)
           await buyPackage(userId, item);
-        if (operation === 'restore' && !unavailable)
-          await restoreBilling(userId);
         if (operation === 'manage' && !unavailable) await manageBilling(userId);
         // Only server verification can unlock tracking, including after a test purchase.
         const verified = await refresh();
@@ -57,13 +54,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
             setMessage(
               'We could not verify your subscription. Please try again.',
             );
-        } else if (operation === 'restore')
-          setMessage(
-            verified.subscriptionActive
-              ? 'Your subscription is restored.'
-              : 'No active subscription was found.',
-          );
-        else if (operation === 'purchase')
+        } else if (operation === 'purchase')
           setMessage(
             verified.subscriptionActive
               ? 'Thank you! Your subscription is active.'
@@ -151,7 +142,6 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
         </>
       )}
       {!paywall && paid && <ActionButton disabled={busy || !!unavailable} onPress={() => { void run('manage'); }}>Manage subscription</ActionButton>}
-      <PressableRestore disabled={busy || !!unavailable} onPress={() => { void run('restore'); }} />
       <LegalLinks />
       {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
       {!!message && (
@@ -161,9 +151,4 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
       )}
     </View>
   );
-}
-
-function PressableRestore({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
-  const { styles: g } = useAppTheme();
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{ alignSelf: 'flex-start', paddingVertical: 6, opacity: disabled ? 0.5 : 1 }}><Text style={g.caption}>Restore a previous purchase</Text></Pressable>;
 }
