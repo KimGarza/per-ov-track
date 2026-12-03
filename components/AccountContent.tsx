@@ -239,12 +239,12 @@ export function AccountContent({
               ))}
             </View>
           )}
-          <ActionButton style={{ alignSelf: 'stretch', width: '100%', justifyContent: 'flex-start', borderRadius: 12 }} onPress={() => onNavigate('privacy')}>
-            ♧   Privacy &amp; Data     ›
-          </ActionButton>
-          <ActionButton style={{ alignSelf: 'stretch', width: '100%', justifyContent: 'flex-start', borderRadius: 12 }} onPress={() => onNavigate('account-options')}>
-            ⚙   Account options     ›
-          </ActionButton>
+          <Pressable accessibilityRole="button" onPress={() => onNavigate('privacy')} style={[g.choiceRow, { minHeight: 52 }]}>
+            <Text style={[g.body, { flex: 1 }]}>♧   Privacy &amp; Data</Text><Text style={g.body}>›</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => onNavigate('account-options')} style={[g.choiceRow, { minHeight: 52 }]}>
+            <Text style={[g.body, { flex: 1 }]}>⚙   Account options</Text><Text style={g.body}>›</Text>
+          </Pressable>
         </View>
       )}
       {section === 'account-options' && (

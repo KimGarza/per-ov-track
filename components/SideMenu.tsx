@@ -45,7 +45,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
-  const items = [{ label: 'My Account', icon: avatar, id: 'account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription' }, { label: 'Help & Support', icon: '?', id: 'support' }] as const;
+  const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
   const inactive = open || themesOpen || !!panel || externalOverlay;
   const softenCalendar = !!panel || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
@@ -64,7 +64,9 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
                 <Pressable accessibilityRole="button" accessibilityLabel="Close menu and content" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
               </View>
               {!compact && <Text style={[g.body, { fontStyle: 'italic' }]}>Grace for every cycle</Text>}
-              {items.map(item => <View key={item.id}><Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : pages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: 12, backgroundColor: (item.id === 'themes' ? themesOpen : pages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
+              {items.map(item => <View key={item.id}>
+              {item.group && !compact && <Text style={{ color: theme.colors.muted, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: item.id === 'account' ? 4 : 14, marginBottom: 2, paddingHorizontal: 12 }}>{item.group}</Text>}
+              <Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : pages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: theme.radius.sm, backgroundColor: (item.id === 'themes' ? themesOpen : pages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
                 {item.id === 'themes' ? <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} tintColor={theme.colors.rose} size={22} /> : <Text style={{ color: theme.colors.rose, fontSize: 21 }}>{item.icon}</Text>}
                 <Text style={{ color: theme.colors.text, fontSize: compact ? 12 : 16, flexShrink: 1, flex: compact ? undefined : 1, textAlign: compact ? 'center' : 'left' }}>{item.label}</Text>
                 {item.id === 'themes' && <Text accessible={false} style={{ color: theme.colors.rose, fontSize: 17 }}>{themesOpen ? '⌃' : '⌄'}</Text>}
@@ -76,9 +78,9 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
           </View>
           {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => dispatch({ type: 'back' })}>
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => dispatch({ type: 'back' })} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}><Text style={g.body}>‹ Back</Text></Pressable>
-
+                <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => dispatch({ type: 'close' })} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 24 }}>×</Text></Pressable>
               </View>
               <Text accessibilityRole="header" style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</Text>
             </View>

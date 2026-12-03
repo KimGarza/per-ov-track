@@ -99,7 +99,8 @@ export function CalendarLegend({ compact = false }: { compact?: boolean }) {
   return <><View style={[s.legend, compact && { paddingTop: 4, marginTop: 4, gap: 12 }]}>
     <View style={s.legendItem}><DropMarker color={theme.colors.calendarPeriod} size={15}/><Text style={s.legendText}>Tracked period</Text></View>
     <View style={s.legendItem}><DropMarker color={mixColor(theme.colors.calendarPeriod,theme.colors.calendarSurface,theme.opacity.predictionBlend)} size={15}/><Text style={s.legendText}>Predicted</Text></View>
-    <View style={s.legendItem}><FlowerMarker color={theme.colors.calendarFertile} size={15}/><Text style={s.legendText}>Ovulation</Text></View>
+    <View style={s.legendItem}><FlowerMarker color={mixColor(theme.colors.calendarFertile,theme.colors.calendarSurface,theme.opacity.predictionBlend)} size={15}/><Text style={s.legendText}>Estimated ovulation</Text></View>
+    <View style={s.legendItem}><View style={{flexDirection:'row',gap:2}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.calendarFollicular}}/><View style={{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.calendarLuteal}}/></View><Text style={s.legendText}>Estimated cycle phases</Text></View>
     <View style={s.legendItem}>{todayMarker === 'heart' ? <Text style={{ color: theme.colors.todayPeriod, fontSize: 12 }}>♥</Text> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.calendarText }} />}<Text style={s.legendText}>Today</Text></View>
   </View></>;
 }

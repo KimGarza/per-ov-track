@@ -39,7 +39,7 @@ export function CycleSettings() {
     </View>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:section==='dates'}} onPress={()=>setSection(value=>value==='dates'?null:'dates')} style={g.choiceRow}><Text style={[g.body,{flex:1}]}>Edit period / ovulation dates</Text><Text style={g.body}>⌄</Text></Pressable>
     {section==='dates'&&<View style={g.card}>
-      <View style={g.tagRow}>{([{value:'menstrual',label:'Period'},{value:'ovulation',label:'Ovulation'},{value:null,label:'Remove markings'}] as const).map(option=><Pressable key={option.label} accessibilityRole="button" accessibilityState={{selected:kind===option.value}} disabled={busy} onPress={()=>setKind(option.value)} style={[g.tag,kind===option.value&&g.tagSelected,{borderRadius:12}]}><Text style={g.tagText}>{option.label}</Text></Pressable>)}</View>
+      <View style={g.tagRow}>{([{value:'menstrual',label:'Period'},{value:'ovulation',label:'Ovulation'},{value:null,label:'Remove markings'}] as const).map(option=><Pressable key={option.label} accessibilityRole="button" accessibilityState={{selected:kind===option.value}} disabled={busy} onPress={()=>setKind(option.value)} style={[g.tag,kind===option.value&&g.tagSelected]}><Text style={g.tagText}>{option.label}</Text></Pressable>)}</View>
       {kind&&<CycleOptions kind={kind} flow={flow} mucus={mucus} onFlow={setFlow} onMucus={setMucus} disabled={busy}/>}
       <DateSelection earliest={recordedDates(data)[0]} value={range} onChange={setRange}/><Text style={g.caption}>Replaces markings on the selected dates only. Notes and journal entries are kept.</Text>
       <ActionButton disabled={busy||!range.start} onPress={()=>{void saveDates();}}>Save selected dates</ActionButton>

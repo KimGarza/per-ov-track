@@ -192,8 +192,8 @@ export default function HomeScreen() {
                   <ThemeFloralAccent />
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                     <Text style={[g.caption, { flex: 1 }]}>♡ Select day to track the story of your cycle</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel('settings')} style={[g.outlineButton, { flexDirection: 'row', gap: 6, paddingHorizontal: 12, borderRadius: 12 }]}>
-                      <Text style={{ color: theme.colors.rose, fontSize: 16 }}>⚙</Text><Text style={g.label}>Cycle Data</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel('settings')} style={[g.outlineButton, { flexDirection: 'row', gap: 6, paddingHorizontal: 12 }]}>
+                      <Text style={{ color: theme.colors.rose, fontSize: 16 }}>⚙</Text><Text numberOfLines={1} style={g.label}>Cycle Data</Text>
                     </Pressable>
                   </View>
                   <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
