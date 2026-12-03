@@ -337,7 +337,7 @@ const createStyles = (theme: Theme, width: number) => {
     },
     calendar: {
       backgroundColor: c.calendarSurface,
-      paddingHorizontal: 28,
+      paddingHorizontal: theme.decoration === "botanical" ? 28 : theme.spacing.sm,
       paddingVertical: theme.spacing.lg,
     },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },

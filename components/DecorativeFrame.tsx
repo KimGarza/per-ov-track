@@ -35,29 +35,30 @@ export function DecorativeFrame({
       />
       {variant === "calendar" ? (
         <>
-          <Image
-            source={side}
-            resizeMode="stretch"
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 10,
-              bottom: 10,
-              width: 28,
-            }}
-          />
-          <Image
-            source={side}
-            resizeMode="stretch"
-            style={{
-              position: "absolute",
-              right: 0,
-              top: 10,
-              bottom: 10,
-              width: 28,
-              transform: [{ scaleX: -1 }],
-            }}
-          />
+          {(["left", "right"] as const).map((edge) => (
+            <View
+              key={edge}
+              style={{
+                position: "absolute",
+                [edge]: 0,
+                top: 10,
+                bottom: 10,
+                width: 52,
+                justifyContent: "center",
+              }}
+            >
+              <Image
+                source={side}
+                resizeMode="contain"
+                style={{
+                  width: "100%",
+                  aspectRatio: 1 / 3,
+                  maxHeight: "100%",
+                  transform: [{ scaleX: edge === "right" ? -1 : 1 }],
+                }}
+              />
+            </View>
+          ))}
         </>
       ) : (
         <>
@@ -99,7 +100,7 @@ export function OrnamentalDivider() {
     >
       <Image
         source={divider}
-        resizeMode="stretch"
+        resizeMode="contain"
         style={{
           width: "100%",
           height: 56,

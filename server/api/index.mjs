@@ -1,9 +1,9 @@
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
-import { requestDeletion, finishDeletion } from './account-deletion.mjs';
+import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, freeAccessFor, verifiedEmail } from './accounts.mjs';
-import { parseResetRange } from './reset-range.mjs';
+import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
   allowsDevelopmentBrowser,
   entitledPool,
@@ -128,13 +128,15 @@ export async function handler(event) {
     !event.requestContext
   ) {
     const db = await rawPool();
-    const job = (
-      await db.query(
-        'SELECT cognito_sub FROM account_deletions ORDER BY requested_at LIMIT 1',
-      )
-    ).rows[0];
-    if (job) await finishDeletion(db, job.cognito_sub, deleteIdentity);
-    return json(200, { processed: job ? 1 : 0 });
+    const subject = await claimPendingDeletion(db);
+    if (!subject) return json(200, { processed: 0 });
+    try {
+      await finishDeletion(db, subject, deleteIdentity);
+      return json(200, { processed: 1 });
+    } catch (error) {
+      console.error('Scheduled deletion deferred', { name: error.name, code: error.code });
+      return json(503, { error: 'Deletion deferred' });
+    }
   }
   if (
     event?.internalOperation === 'support-maintenance' &&
@@ -182,14 +184,12 @@ export async function handler(event) {
   const userId = event.requestContext?.authorizer?.jwt?.claims?.sub;
   if (!userId) return json(401, { error: 'Authentication required' });
   if (!(method === 'DELETE' && path.endsWith('/users/me'))) {
-    const disabled = await (
-      await rawPool()
-    ).query(
-      "SELECT 1 FROM users WHERE cognito_sub=$1 AND account_status='disabled'",
-      [userId],
-    );
-    if (disabled.rows.length)
-      return json(403, { error: 'Account deletion is pending' });
+    try {
+      if (await hasDeletionRecord(await rawPool(), userId))
+        return json(403, { error: 'Account is unavailable' });
+    } catch {
+      return json(503, { error: 'Unable to verify account status.' });
+    }
   }
   const tokenClaims = event.requestContext.authorizer.jwt.claims;
   const tokenFamily = tokenClaims.origin_jti ?? tokenClaims.jti;
@@ -293,7 +293,7 @@ export async function handler(event) {
   if (method === 'POST' && path.endsWith('/users/me/terms')) {
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
-    if (input.agree !== true || input.version !== '2026-12-02') return json(400, { error: 'TERMS_ACCEPTANCE_REQUIRED' });
+    if (input?.agree !== true || input.version !== '2026-12-02') return json(400, { error: 'TERMS_ACCEPTANCE_REQUIRED' });
     try {
       const db = await rawPool();
       const result = await db.query('UPDATE users SET terms_version=$2, terms_accepted_at=NOW() WHERE cognito_sub=$1 RETURNING id', [userId, input.version]);
@@ -356,7 +356,7 @@ export async function handler(event) {
       [userId],
     );
     const legacy = await db.query(
-      'SELECT entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,reflection FROM cycle_day_entries WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1) AND deleted_at IS NULL',
+      'SELECT entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,diary_style,reflection FROM cycle_day_entries WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1) AND deleted_at IS NULL',
       [userId],
     );
     return json(200, {
@@ -417,7 +417,7 @@ export async function handler(event) {
       try {
         await client.query('BEGIN');
         const { user, created } = await provisionAccount(client, claims);
-        const acceptedCurrentTerms = input.termsAccepted === true && input.termsVersion === '2026-12-02';
+        const acceptedCurrentTerms = input?.termsAccepted === true && input.termsVersion === '2026-12-02';
         if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [userId, input.termsVersion]);
         await freeAccessFor(client, user, claims, await freeAccessKey());
         const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
@@ -502,13 +502,14 @@ export async function handler(event) {
     }
   }
   if (path.endsWith('/cycle/sync') && ['GET', 'POST'].includes(method)) {
-    const input =
-      method === 'GET'
-        ? {
-            since: Number(event.queryStringParameters?.since ?? 0),
-            after: event.queryStringParameters?.after,
-          }
+    let input;
+    try {
+      input = method === 'GET'
+        ? { since: Number(event.queryStringParameters?.since ?? 0), after: event.queryStringParameters?.after }
         : JSON.parse(event.body || '{}');
+    } catch {
+      return json(400, { error: 'Invalid JSON' });
+    }
     return handleCycleSync(await pool(), userId, method, input);
   }
   if (
@@ -613,10 +614,7 @@ export async function handler(event) {
       const allowed = ['trying', 'struggling', 'no', 'pregnant', 'unsure'];
       const validDate = (value) =>
         value == null ||
-        (typeof value === 'string' &&
-          /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-          !Number.isNaN(Date.parse(value)) &&
-          value <= new Date().toISOString().slice(0, 10));
+        (isCalendarDate(value) && value <= new Date().toISOString().slice(0, 10));
       if (
         !validDate(input.predictionStart) ||
         !validDate(input.lastPeriodStart) ||
@@ -699,9 +697,7 @@ export async function handler(event) {
         });
       const input = JSON.parse(event.body || '{}');
       if (
-        typeof input.date !== 'string' ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
-        Number.isNaN(Date.parse(input.date)) ||
+        !isCalendarDate(input?.date) ||
         ![null, 'menstrual', 'ovulation'].includes(input.kind ?? null)
       )
         return json(400, { error: 'Invalid day entry' });
@@ -751,7 +747,7 @@ export async function handler(event) {
       return json(503, { error: 'Cycle day unavailable' });
     }
   }
-  if (!path.endsWith('/db-test') || !['GET', 'POST'].includes(method))
+  if (process.env.APP_ENV !== 'dev' || !path.endsWith('/db-test') || !['GET', 'POST'].includes(method))
     return json(404, { error: 'Not found' });
   try {
     const db = await pool();
