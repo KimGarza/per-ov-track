@@ -82,7 +82,7 @@ test('entry retains the signed-in access check; legal pages stay accessible sign
     assert.ok(!routes.includes('(tabs)'));
     const { default: Entry } = load('src/app/index.tsx', {
       'expo-router': { Redirect: () => null },
-      '@/src/providers/AuthProvider': { useAuth: () => ({ session }) },
+      '@/src/providers/AuthProvider': { useAuth: () => ({ session, termsAccepted: !!session }) },
     });
     assert.equal(Entry().props.href, session ? '/subscribe' : '/welcome');
   }
