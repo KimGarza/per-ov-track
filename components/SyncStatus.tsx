@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View, Text } from 'react-native';
 import { useSync } from '@/src/providers/SyncProvider';
 import { useAppTheme } from './ThemeProvider';
@@ -13,6 +14,8 @@ function describe(value: unknown): string {
 export function SyncStatus() {
   const { store, status, error, retry, resolve } = useSync();
   const { styles: g } = useAppTheme();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   if (!store) return null;
   const conflicts = Object.entries(store.conflicts);
   return (
@@ -55,22 +58,23 @@ export function SyncStatus() {
           <Text selectable style={g.caption}>
             Cloud: {describe(c.remote.value)}
           </Text>
-          <ActionButton
+          <ActionButton disabled={busy}
             onPress={() => {
-              void resolve(key, 'local');
+              setBusy(true); void resolve(key, 'local').catch(() => setMessage('Your choice could not be saved. Both versions are preserved.')).finally(() => setBusy(false));
             }}
           >
             Keep this device’s version
           </ActionButton>
-          <ActionButton
+          <ActionButton disabled={busy}
             onPress={() => {
-              void resolve(key, 'remote');
+              setBusy(true); void resolve(key, 'remote').catch(() => setMessage('Your choice could not be saved. Both versions are preserved.')).finally(() => setBusy(false));
             }}
           >
             Keep cloud version
           </ActionButton>
         </View>
       ))}
+      {!!message && <Text accessibilityRole="alert" style={g.caption}>{message}</Text>}
       {__DEV__ && (
         <Text selectable style={g.caption}>
           Sync diagnostics · cursor {store.cursor} · generation{' '}

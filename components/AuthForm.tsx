@@ -126,7 +126,7 @@ export function AuthField({
   );
 }
 export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, termsAccepted, signIn, signInWithEmail } = useAuth();
+  const { session, signIn, signInWithEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
   const params = useLocalSearchParams<{ email?: string; notice?: string }>();
   const inFlight = useRef(false);
@@ -141,7 +141,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [agreed, setAgreed] = useState(false);
-  if (session) return <Redirect href={termsAccepted ? '/subscribe' : '/terms-consent'} />;
+  if (session) return <Redirect href="/" />;
   const emailError =
     submitted && !validEmail(normalizeEmail(email))
       ? 'Enter a valid email address.'
@@ -216,12 +216,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
       const address = normalizeEmail(email);
       if (mode === 'signup') {
         await createEmailAccount(address, password);
-        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, 'yes');
+        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, 'yes').catch(() => {});
         setPassword('');
         setConfirm('');
         router.push({ pathname: '/verify-email', params: { email: address } });
       }
-      if (mode === 'signin') { const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`)) === 'yes'; await signInWithEmail(address, password, agreed || pendingSignup); if (pendingSignup) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`); }
+      if (mode === 'signin') { const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null)) === 'yes'; await signInWithEmail(address, password, agreed || pendingSignup); if (pendingSignup) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`).catch(() => {}); }
       if (mode === 'verify') {
         await confirmEmailAccount(address, code);
         router.replace({

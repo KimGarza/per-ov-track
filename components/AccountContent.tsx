@@ -1,3 +1,5 @@
+import { apiDelete } from '@/src/services/api';
+import { refreshSession } from '@/src/services/auth';
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { removeAccountStore } from '@/src/services/sync/engine';
 import { ActionButton } from '@/components/ActionButton';
@@ -138,31 +140,27 @@ export function AccountContent({
     setBusy(true);
     setMessage('');
     try {
-      const response = await fetch(`${base}/users/me`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${session.idToken}` },
-      });
-      if (!response.ok)
-        throw new Error(
-          'Account deletion was not confirmed. Please try again while connected.',
-        );
+      const current = await refreshSession(session);
+      if (!current) throw new Error('Sign in again before deleting your account.');
+      await apiDelete('/users/me', { token: current.idToken });
+      // Server deletion is confirmed. Local cleanup is best-effort and sign-out always follows.
       if (profile?.sub) {
         const sub = profile.sub;
-        await removeAccountStore(sub);
-        await AsyncStorage.removeItem('crimson.support-draft.' + sub);
+        await removeAccountStore(sub).catch(() => {});
+        await AsyncStorage.removeItem('crimson.support-draft.' + sub).catch(() => {});
         await AsyncStorage.multiRemove([
           `crimson-rhythm:cycle-data:v1:${sub}`,
           `crimson-rhythm:cycle-onboarding:v1:${sub}`,
           `crimson-rhythm:cycle-onboarding:v1:${sub}:pending`,
           `crimson-rhythm:sync:v1:${sub}`,
           `crimson-rhythm:theme:v1:${sub}`,
-        ]);
+        ]).catch(() => {});
         if (Platform.OS !== 'web')
           await SecureStore.deleteItemAsync(`crimson.pin.${sub}`).catch(
             () => {},
           );
       }
-      await signOut();
+      await signOut().catch(() => {});
       router.replace('/welcome');
     } catch (error) {
       setMessage(
@@ -181,6 +179,7 @@ export function AccountContent({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Pressable
               accessibilityRole="button"
+              disabled={busy || !store}
               accessibilityLabel="Choose account avatar"
               onPress={() => setChooser(!chooser)}
               style={{
@@ -216,6 +215,7 @@ export function AccountContent({
                 <Pressable
                   key={choice.id}
                   accessibilityRole="button"
+                  disabled={busy || !store}
                   accessibilityLabel={`Choose ${choice.id} avatar`}
                   onPress={() => {
                     void saveAvatar(choice.id);

@@ -1,28 +1,8 @@
 name: Deploy to EAS
 
 on:
-  push:
-    # TEMPORARY: Dev EAS builds/submissions paused until November 28, 2026 (quota).
-    # Restore dev to this list when builds are available again.
-    # branches: [dev, stage, prod]
-    branches: [stage, prod]
-    paths:
-      - 'src/**'
-      - 'components/**'
-      - 'constants/**'
-      - 'hooks/**'
-      - 'utils/**'
-      - 'assets/**'
-      - 'data/**'
-      - 'app.json'
-      - 'eas.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'babel.config.*'
-      - 'metro.config.*'
-      - 'tsconfig.json'
-      - 'expo-env.d.ts'
-      - '.github/workflows/build-mobile.yml'
+  # App builds/submissions are manual while conserving Actions/EAS quota.
+  workflow_dispatch:
 
 permissions:
   contents: read

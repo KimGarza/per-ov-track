@@ -77,7 +77,7 @@ function AccountApp() {
 
 function RootLayoutNav() {
   const { theme } = useAppTheme();
-  const { ready, session, termsAccepted } = useAuth();
+  const { ready, session, termsAccepted, accountPending } = useAuth();
   const { canEnter } = useSubscription();
   if (!ready)
     return (
@@ -117,12 +117,16 @@ function RootLayoutNav() {
           />
         </Stack.Protected>
         <Stack.Protected guard={!!session && termsAccepted}>
+          <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
           <Stack.Screen name="subscribe" options={{ headerShown: false }} />
           <Stack.Screen name="account" options={{ title: 'My Account' }} />
           <Stack.Screen name="support" options={{ title: 'Help & Support' }} />
         </Stack.Protected>
-        <Stack.Protected guard={!!session && !termsAccepted}>
+        <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
           <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!!session && accountPending}>
+          <Stack.Screen name="account-check" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

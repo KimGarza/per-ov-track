@@ -19,6 +19,10 @@ function render(day) {
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{
   exports,Date,require:name=>{
    if(name==='react'||name==='react/jsx-runtime')return require(name);
+   if(name==='./DraftReview')return {DraftReview:()=>null};
+   if(name.endsWith('/cycleModel'))return {periodStarts:()=>[]};
+   if(name==='./useToday')return {useToday:()=>cycle.dateKey(new Date())};
+   if(name==='@/hooks/useRecordDraft')return {useRecordDraft:(_key,record)=>({value:record,setValue:()=>{},ready:true,error:'',conflicted:false,clear:async()=>{},reset:async()=>{}})};
    if(name==='react-native')return {View:view,ScrollView:view,Pressable:button,TextInput:({value,accessibilityLabel,editable})=>React.createElement('textarea',{'aria-label':accessibilityLabel,defaultValue:value,disabled:editable===false})};
    if(name==='expo-symbols')return {SymbolView:()=>null};
    if(name.endsWith('/Themed'))return {Text:text};
@@ -26,7 +30,7 @@ function render(day) {
    if(name.endsWith('/faith'))return {holidayFor:()=>null};
    if(name.endsWith('/checkIn'))return {moodOptions:['Calm','Happy','Tired','Emotional','Anxious'],symptomOptions:['Cramps','Headache','Bloating','Fatigue'],hasSymptom:()=>false};
    if(name==='./ThemeProvider')return {EntryTone:({children})=>React.createElement(React.Fragment,null,children),useAppTheme:()=>({styles,theme:{colors:{},fonts:{},forms:{flowerSize:52},spacing:{},layout:{touchTarget:44}}})};
-   if(name==='./CycleDataProvider')return {useCycleData:()=>({ready:true,data:{days:{'2000-01-01':'menstrual'},journal:{'2000-01-01':{mood:'Happy',symptoms:'Cramps',notes:'Saved past notes'}}}})};
+   if(name==='./CycleDataProvider')return {useCycleData:()=>({ready:true,onboarding:{},data:{days:{'2000-01-01':'menstrual'},journal:{'2000-01-01':{mood:'Happy',symptoms:'Cramps',notes:'Saved past notes'}}}})};
    if(name==='./EditSheet')return {EditSheet:({title,eyebrow,children,footer})=>React.createElement('section',null,title,eyebrow,children,footer)};
    if(name==='./ActionButton')return {ActionButton:button};
    if(name==='./EntryControls')return {FormSectionHeading:({title})=>text({children:title}),Encouragement:()=>text({children:'A little encouragement'}),FlowerMood:()=>null};

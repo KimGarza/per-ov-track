@@ -273,6 +273,8 @@ export async function handler(event) {
   if (method === 'GET' && path.endsWith('/billing/status')) {
     try {
       const access = await verifyAccess();
+      const consent = await (await rawPool()).query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
+      access.termsAccepted = consent.rows[0]?.terms_version === '2026-12-02';
       return json(200, {
         ...access,
         ...issueOfflineAccess(
@@ -416,7 +418,6 @@ export async function handler(event) {
         await client.query('BEGIN');
         const { user, created } = await provisionAccount(client, claims);
         const acceptedCurrentTerms = input.termsAccepted === true && input.termsVersion === '2026-12-02';
-        if (created && !acceptedCurrentTerms) { const error = new Error('Terms agreement required before account creation'); error.code = 'TERMS_REQUIRED'; throw error; }
         if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [userId, input.termsVersion]);
         await freeAccessFor(client, user, claims, await freeAccessKey());
         const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);

@@ -1,6 +1,7 @@
+import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
 import { ThemeChoices } from './ThemeChoices';
-import { createContext, useCallback, useContext, useEffect, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useReducer, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,25 +30,17 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const compact = width < 680 && !!panel && !narrow;
   const railWidth = narrow ? width : compact ? 240 : Math.min(280, width * 0.82);
   const { theme, styles: g } = useAppTheme();
-  const { session, signOut } = useAuth();
-  const [avatar, setAvatar] = useState('✿');
-  useEffect(() => {
-    if (!session) return;
-    const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-    if (!base) return;
-    let active = true;
-    void fetch(`${base}/users/me`, { headers: { Authorization: `Bearer ${session.idToken}` } })
-      .then(async response => response.ok ? await response.json() : null)
-      .then(result => { if (active) setAvatar(({ flower: '✿', dove: '🕊', heart: '♡', cross: '✝', sun: '☼', leaf: '❧' } as Record<string, string>)[result?.user?.avatar] ?? '✿'); }).catch(() => {});
-    return () => { active = false; };
-  }, [session, open]);
+  const { signOut } = useAuth();
+  const { store } = useSync();
+  const avatarId = store ? visible(store, 'avatar')?.id : 'flower';
+  const avatar = ({ flower: '✿', dove: '🕊', heart: '♡', cross: '✝', sun: '☼', leaf: '❧' } as Record<string,string>)[String(avatarId)] ?? '✿';
   const openPanel = useCallback((value: PrimaryPanel) => {
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
   const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
-  const inactive = open || themesOpen || !!panel || externalOverlay;
-  const softenCalendar = !!panel || externalOverlay;
+  const inactive = open || externalOverlay;
+  const softenCalendar = (open && !!panel) || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
   return <MenuContext.Provider value={{ openMenu: () => dispatch({ type: 'open' }), openPanel, setExternalOverlay }}>
     <View style={{ flex: 1 }}>

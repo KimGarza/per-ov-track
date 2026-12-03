@@ -92,7 +92,7 @@ test('unified server merges independent fields, rejects conflicts, deduplicates 
 test('pagination, independent upload receipts, and multiple resets preserve unrelated data', async () => {
   const f = await fixture();
   try {
-    for (let i = 0; i < 205; i++) {
+    for (let i = 0; i < 260; i++) {
       const d = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
       assert.equal(
         (await f.invoke('POST', f.put('day:' + d, { kind: 'menstrual' })))
@@ -107,7 +107,7 @@ test('pagination, independent upload receipts, and multiple resets preserve unre
       cursor: first.cursor,
       boundary: first.boundary,
     });
-    assert.equal(second.changes.length, 6);
+    assert.equal(second.changes.length, 61);
     assert.equal(second.more, false);
     const theme = await f.invoke('POST', f.put('theme', { name: 'petal' }));
     assert.equal(theme.status, 200);
@@ -177,4 +177,17 @@ test('retention requires snapshot recovery, preserves current documents, and acc
   } finally {
     await f.db.close();
   }
+});
+
+test('cycle profiles and explicit bleeding positions round-trip; old clients cannot silently erase their meaning', async()=>{
+ const f=await fixture();try{
+ const settings={completed:false,cycleLength:31,periodLength:4,profileVersion:2,questionnaireStatus:'partial',questionnaireStep:2,regularity:'variable',contraception:'none',pregnant:false,postpartum:false,breastfeeding:false};
+ const profile=await f.invoke('POST',f.put('settings',settings));assert.equal(profile.status,200);
+ const day={kind:'menstrual',bleedingType:'period',periodPosition:'start',periodStart:'2026-11-01',unexpected:true,flow:'light'};
+ const saved=await f.invoke('POST',f.put('day:2026-11-01',day));assert.equal(saved.status,200);
+ const pulled=await f.invoke('GET',{});assert.equal(pulled.changes.find(x=>x.key==='settings').value.questionnaireStep,2);assert.equal(pulled.changes.find(x=>x.key==='day:2026-11-01').value.periodPosition,'start');
+ const old=await f.invoke('POST',f.put('settings',{completed:true,cycleLength:28,periodLength:5},settings,profile.revision));assert.equal(old.status,409);assert.equal(old.error,'CLIENT_UPDATE_REQUIRED');
+ const oldDay=await f.invoke('POST',f.put('day:2026-11-01',{kind:'menstrual',flow:'normal'},day,saved.revision));assert.equal(oldDay.status,409);
+ const spotting=await f.invoke('POST',f.put('day:2026-11-02',{kind:'menstrual',bleedingType:'spotting',periodPosition:'start'}));assert.equal(spotting.status,400);
+ }finally{await f.db.close();}
 });

@@ -6,10 +6,11 @@ export async function initializeAccount(idToken: string, acceptTerms = false): P
   try { result = await apiPost<AccountResult>('/users/me/sync', { termsAccepted: acceptTerms, termsVersion: TERMS_VERSION }, { token: idToken, timeoutMs: 15000 }); }
   catch (error) {
     if (error instanceof ApiError) {
-      if (error.status === 428) throw new Error('Agree to the Terms and Conditions on the sign-up screen before creating your account.');
-      if (error.status === 403) throw new Error('Please verify your email before continuing.');
-      if (error.status === 401) throw new Error('Your sign-in expired. Please sign in again.');
-      throw new Error('Could not connect to your Crimson Rhythm account. Please check your connection or try again shortly.');
+      const failed = (message: string) => Object.assign(new Error(message), { status: error.status, reason: error.reason });
+      if (error.status === 428) throw failed('Agree to the Terms and Conditions on the sign-up screen before creating your account.');
+      if (error.status === 403) throw failed('Please verify your email before continuing.');
+      if (error.status === 401) throw failed('Your sign-in expired. Please sign in again.');
+      throw failed('Could not connect to your Crimson Rhythm account. Please check your connection or try again shortly.');
     }
     throw new Error('Your Crimson Rhythm account could not be opened. Please try again shortly.');
   }

@@ -1,3 +1,5 @@
+import { useSync } from '@/src/providers/SyncProvider';
+import { SymbolView } from 'expo-symbols';
 import {
   CalendarGrid,
   CalendarLegend,
@@ -17,7 +19,7 @@ import {
   OrnamentalDivider,
   TitleFlourish,
 } from '@/components/DecorativeFrame';
-import { FaithBackdrop, ThemeFloralAccent } from '@/components/FaithBackdrop';
+import { FaithBackdrop } from '@/components/FaithBackdrop';
 import { FreeAccessNotice } from '@/components/FreeAccessNotice';
 import { JournalBook, JournalIconButton } from '@/components/JournalBook';
 import { JumpToDateModal } from '@/components/JumpToDateModal';
@@ -29,13 +31,12 @@ import { useToday } from '@/components/useToday';
 import { createGlobalStyles, type Theme } from '@/constants/Theme';
 import {
   dateKey,
-  estimateCyclePhases,
   parseDate,
   type JournalEntry,
 } from '@/utils/cycle';
-import { predictionData } from '@/utils/cycleSettings';
 import { dailyVerse } from '@/utils/faith';
-import { predictedCalendar } from '@/utils/onboarding';
+import { cycleTimeline } from '@/utils/cycleModel';
+import { IllustrationPlaceholder } from '@/components/IllustrationPlaceholder';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -61,7 +62,7 @@ export default function HomeScreen() {
       router.setParams({ panel: undefined });
     }
   }, [panel, openPanel]);
-  const { data, ready, error, retry, onboarding, saveOnboarding, syncStatus } =
+  const { data, ready, error, retry, onboarding, patchCycleSettings, syncStatus, cloudChecked } =
     useCycleData();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -78,21 +79,16 @@ export default function HomeScreen() {
     const date = parseDate(today);
     return new Date(date.getFullYear(), date.getMonth(), 1);
   });
-  const [selected, setSelected] = useState(today);
+  const [selected, setSelected] = useState<string>();
+  const { store: accountStore } = useSync();
+  const introSkipped = !!accountStore?.drafts?.['cycle-intro-skipped'];
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileOffered, setProfileOffered] = useState(false);
+  const offerProfile = ready && cloudChecked && !onboarding.completed && !onboarding.questionnaireStatus && !profileOffered && !introSkipped;
   const [journalOpen, setJournalOpen] = useState(false);
   const [verseOpen, setVerseOpen] = useState(false);
-  const predictions = useMemo(
-    () => ({
-      ...predictedCalendar(data, onboarding, today, month),
-      ...predictedCalendar(
-        data,
-        onboarding,
-        today,
-        new Date(month.getFullYear(), month.getMonth() + 1, 1),
-      ),
-    }),
-    [data, onboarding, today, month],
-  );
+  const timeline = useMemo(() => cycleTimeline(data, onboarding, today, month), [data, onboarding, today, month]);
+  const predictions = timeline.predicted;
   const [editor, setEditor] = useState<Editor>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
   const rows = Math.ceil(
@@ -116,8 +112,8 @@ export default function HomeScreen() {
     setEditor({ type: 'day', day, field });
   };
   const changeMonth = (value: Date) => {
-    setMonth(value);
-    setSelected(dateKey(value));
+    setMonth(new Date(value.getFullYear(), value.getMonth(), 1));
+    setSelected(undefined);
   };
   return (
     <SafeAreaView style={g.screen} edges={['top']}>
@@ -157,6 +153,7 @@ export default function HomeScreen() {
             <VerseIconButton onPress={() => setVerseOpen(true)} />
           </View>
           <FreeAccessNotice />
+          {ready && !onboarding.completed && !onboarding.noticeDismissed && <View style={[g.card, g.row, { marginBottom: theme.spacing.sm }]}><Pressable accessibilityRole="button" onPress={() => setProfileOpen(true)} style={{ flex: 1 }}><Text style={g.body}>Help us get to know your cycle better</Text><Text style={g.linkText}>Continue your optional cycle profile</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Dismiss cycle profile notice" style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} onPress={() => { void patchCycleSettings({ noticeDismissed: true, questionnaireStatus: onboarding.questionnaireStatus ?? 'skipped' }).catch(() => {}); }}><Text style={g.body}>×</Text></Pressable></View>}
           {!ready ? (
             <View style={g.card}>
               <Text accessibilityLiveRegion="polite" style={g.body}>
@@ -176,6 +173,12 @@ export default function HomeScreen() {
             </View>
           ) : (
             <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                    <Text style={[g.caption, { flex: 1 }]}>♡ Select day to track the story of your cycle</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel('settings')} style={[g.outlineButton, { flexDirection: 'row', gap: 6, paddingHorizontal: 12 }]}>
+                      <SymbolView name={{ios:'gearshape',android:'settings',web:'settings'}} size={17} tintColor={theme.colors.rose} /><Text numberOfLines={1} style={g.label}>Cycle Data</Text>
+                    </Pressable>
+                  </View>
               <CalendarSwipeArea
                 onPrevious={() =>
                   changeMonth(
@@ -188,14 +191,8 @@ export default function HomeScreen() {
                   )
                 }
               >
-                <View style={[g.card, s.calendar]}>
-                  <ThemeFloralAccent />
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                    <Text style={[g.caption, { flex: 1 }]}>♡ Select day to track the story of your cycle</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel('settings')} style={[g.outlineButton, { flexDirection: 'row', gap: 6, paddingHorizontal: 12 }]}>
-                      <Text style={{ color: theme.colors.rose, fontSize: 16 }}>⚙</Text><Text numberOfLines={1} style={g.label}>Cycle Data</Text>
-                    </Pressable>
-                  </View>
+                <View style={[g.card, s.calendar]}><View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: theme.colors.botanicalBorder, borderRadius: theme.radius.sm, padding: theme.spacing.sm, backgroundColor: theme.colors.calendarSurface }}>
+
                   <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
                   <Pressable
                     accessibilityRole="button"
@@ -207,21 +204,15 @@ export default function HomeScreen() {
                       ↺ Today
                     </Text>
                   </Pressable>
-                  <Text style={g.caption}>
-                    Predictions are estimates, not confirmed ovulation or
-                    reliable contraception.
-                  </Text>
                   <CalendarGrid
                     month={month}
                     today={today}
                     days={data.days}
                     predictedDays={predictions}
                     pendingDays={data.pendingDays}
-                    phaseDays={estimateCyclePhases(
-                      predictionData(data, onboarding),
-                      month,
-                      today,
-                    )}
+                    phaseDays={timeline.phases}
+                    lutealProgress={timeline.lutealProgress}
+                    observations={data.observations}
                     selected={selected}
                     rowHeight={rowHeight}
                     onSelect={(day) => openDay(day)}
@@ -235,9 +226,7 @@ export default function HomeScreen() {
                         fontSize: 11,
                       }}
                     >
-                      {syncStatus === 'syncing'
-                        ? 'Syncing your changes…'
-                        : 'Saved on this device · Waiting to sync'}
+                      {syncStatus === 'syncing' ? 'Syncing your changes…' : syncStatus === 'conflict' ? 'Some changes need your review' : syncStatus === 'action required' ? error ?? 'Your changes need attention' : 'Saved on this device · Waiting to sync'}
                     </Text>
                   )}
                   {syncStatus !== 'saved' && (
@@ -252,7 +241,7 @@ export default function HomeScreen() {
                   )}
                   <OrnamentalDivider />
                   <CalendarLegend compact />
-                </View>
+                </View></View>
               </CalendarSwipeArea>
               <Pressable
                 accessibilityRole="button"
@@ -283,7 +272,7 @@ export default function HomeScreen() {
                   {dailyVerse(today).reference} · KJV · Tap to reflect
                 </Text>
               </Pressable>
-
+              <View style={{ marginTop: theme.spacing.md }}><IllustrationPlaceholder /></View>
             </>
           )}
         </ScrollView>
@@ -296,8 +285,8 @@ export default function HomeScreen() {
         onJump={changeMonth}
       />
       <CycleOnboardingModal
-        visible={ready && !onboarding.completed}
-        onSave={saveOnboarding}
+        visible={(profileOpen || offerProfile) && ready}
+        onClose={() => { setProfileOpen(false); setProfileOffered(true); }}
       />
       {journalOpen && <JournalBook onClose={() => setJournalOpen(false)} />}
       {verseOpen && (
@@ -309,6 +298,7 @@ export default function HomeScreen() {
           key={editor.day}
           day={editor.day}
           predictedKind={predictions[editor.day]}
+          predictionWindow={timeline.windows[editor.day]}
           initialField={editor.field}
           onClose={() => setEditor(null)}
         />
@@ -339,8 +329,8 @@ const createStyles = (theme: Theme, width: number) => {
     },
     calendar: {
       backgroundColor: c.calendarSurface,
-      paddingHorizontal: theme.spacing.sm,
-      paddingVertical: theme.spacing.xs,
+      paddingHorizontal: width < 400 ? theme.spacing.sm : theme.spacing.md,
+      paddingVertical: theme.spacing.lg,
     },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });

@@ -38,6 +38,7 @@ export function validateDocument(key, v) {
           'kind',
           'confirmed',
           'flow',
+          'bleedingType', 'periodPosition', 'periodStart', 'unexpected',
           'mucus',
           'mood',
           'symptoms',
@@ -49,6 +50,14 @@ export function validateDocument(key, v) {
         ].includes(k),
       ) &&
       (v.date == null || v.date === d) &&
+      (v.flow == null || v.kind === 'menstrual') &&
+      (v.mucus == null || v.kind === 'ovulation') &&
+      (['bleedingType','periodPosition','periodStart','unexpected'].every(k => v[k] == null) || v.kind === 'menstrual') &&
+      [undefined, null, 'period', 'spotting', 'other', 'unsure'].includes(v.bleedingType) &&
+      [undefined, null, 'start', 'ongoing', 'end', 'unknown'].includes(v.periodPosition) &&
+      (v.periodStart == null || (date(v.periodStart) && v.periodStart <= d)) &&
+      (v.unexpected == null || typeof v.unexpected === 'boolean') &&
+      (v.periodPosition !== 'start' || (v.kind === 'menstrual' && [undefined, null, 'period'].includes(v.bleedingType) && v.flow !== 'spotting')) &&
       [undefined, null, 'menstrual', 'ovulation'].includes(v.kind) &&
       [undefined, null, 'spotting', 'light', 'normal', 'heavy'].includes(
         v.flow,
@@ -94,14 +103,17 @@ export function validateDocument(key, v) {
           'predictionStart',
           'useCustomLengths',
           'predictionsEnabled',
+          'profileVersion', 'questionnaireStatus', 'questionnaireStep', 'noticeDismissed', 'regularity', 'typicalFlow',
+          'cycleLengthKnown', 'periodLengthKnown', 'contraception', 'contraceptiveMethod',
+          'pregnant', 'postpartum', 'breastfeeding', 'trackingGoal', 'lastPeriodApproximate',
         ].includes(k),
       ) &&
       Number.isInteger(v.cycleLength) &&
-      v.cycleLength >= 21 &&
-      v.cycleLength <= 45 &&
+      v.cycleLength >= 15 &&
+      v.cycleLength <= 90 &&
       Number.isInteger(v.periodLength) &&
       v.periodLength >= 1 &&
-      v.periodLength <= 10 &&
+      v.periodLength <= 20 &&
       ['lastPeriodStart', 'lastOvulation', 'predictionStart'].every(
         (k) => v[k] == null || date(v[k]),
       ) &&
@@ -114,7 +126,15 @@ export function validateDocument(key, v) {
         'pregnant',
         'unsure',
       ].includes(v.pregnancyIntent) &&
-      ['completed', 'useCustomLengths', 'predictionsEnabled'].every(
+      [undefined, null, 2].includes(v.profileVersion) &&
+      [undefined, null, 'partial', 'skipped', 'completed'].includes(v.questionnaireStatus) &&
+      (v.questionnaireStep == null || (Number.isInteger(v.questionnaireStep) && v.questionnaireStep >= 0 && v.questionnaireStep <= 3)) &&
+      [undefined, null, 'regular', 'variable', 'unknown'].includes(v.regularity) &&
+      [undefined, null, 'light', 'normal', 'heavy', 'varies', 'unknown'].includes(v.typicalFlow) &&
+      [undefined, null, 'none', 'hormonal', 'nonhormonal', 'stopped', 'unknown'].includes(v.contraception) &&
+      [undefined, null, 'understand', 'symptoms', 'conceive', 'other'].includes(v.trackingGoal) &&
+      (v.contraceptiveMethod == null || (typeof v.contraceptiveMethod === 'string' && v.contraceptiveMethod.length <= 100)) &&
+      ['completed', 'useCustomLengths', 'predictionsEnabled', 'noticeDismissed', 'cycleLengthKnown', 'periodLengthKnown', 'pregnant', 'postpartum', 'breastfeeding', 'lastPeriodApproximate'].every(
         (k) => v[k] == null || typeof v[k] === 'boolean',
       ) &&
       (v.ovulationDay == null ||
@@ -137,6 +157,7 @@ export function reconcile(base, local, remote, key) {
       flow: v.flow ?? null,
       mucus: v.mucus ?? null,
       confirmed: v.confirmed ?? true,
+      bleedingType: v.bleedingType ?? null, periodPosition: v.periodPosition ?? null, periodStart: v.periodStart ?? null, unexpected: v.unexpected ?? false,
     });
     if (
       !equal(group(base), group(local)) &&
@@ -427,6 +448,10 @@ export async function handleUnifiedSync(db, sub, method, input) {
           [uid, key],
         )
       ).rows[0] ?? { value: null, revision: 0 };
+      if (value && remote.value && ((key === 'settings' && remote.value.profileVersion === 2 && value.profileVersion !== 2) || (key.startsWith('day:') && remote.value.bleedingType && value.kind === remote.value.kind && !value.bleedingType))) {
+        await c.query('ROLLBACK');
+        return json(409, { error: 'CLIENT_UPDATE_REQUIRED', remote: { key, value: remote.value, revision: Number(remote.revision) } });
+      }
       if (baseRevision > 0) {
         const original = (
           await c.query(

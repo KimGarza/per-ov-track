@@ -1,7 +1,9 @@
 export type CycleKind = 'menstrual' | 'ovulation';
 export type PeriodFlow = 'spotting' | 'light' | 'normal' | 'heavy';
 export type CervicalMucus = 'dry' | 'sticky' | 'creamy' | 'watery' | 'stretchy';
-export type CycleObservation = { kind: 'menstrual'; flow?: PeriodFlow } | { kind: 'ovulation'; mucus?: CervicalMucus };
+export type BleedingType = 'period' | 'spotting' | 'other' | 'unsure';
+export type PeriodPosition = 'start' | 'ongoing' | 'end' | 'unknown';
+export type CycleObservation = { kind: 'menstrual'; flow?: PeriodFlow; bleedingType?: BleedingType; periodPosition?: PeriodPosition; unexpected?: boolean; periodStart?: string } | { kind: 'ovulation'; mucus?: CervicalMucus };
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
 export type DiaryStyle = { font: 'theme' | 'CormorantGaramond' | 'SpaceMono' | 'system'; ink: 'text' | 'rose' | 'olive'; highlight: 'none' | 'rose' | 'sage' };
 export type ReflectionEntry = { pattern: string; action: string; completed: string[] };
@@ -62,12 +64,15 @@ export function applyRange(data: CycleData, kind: CycleKind | null, start: strin
   }
   return { ...data, days, ...(data.observations || observation ? { observations } : {}) };
 }
+export function reportedPeriodStarts(data: CycleData, today: string): string[] {
+  return Object.keys(data.days).filter(day => {
+    const observation = data.observations?.[day];
+    return day <= today && !data.pendingDays?.[day] && data.days[day] === 'menstrual' && observation?.kind === 'menstrual' && observation.periodPosition === 'start' && (observation.bleedingType ?? 'period') === 'period' && observation.flow !== 'spotting';
+  }).sort();
+}
 export function cycleDay(data: CycleData, today: string): number | null {
-  const periods = Object.keys(data.days).filter(key => key <= today && !data.pendingDays?.[key] && data.days[key] === 'menstrual').sort();
-  if (!periods.length) return null;
-  let start = periods[periods.length - 1];
-  while (data.days[addDays(start, -1)] === 'menstrual' && !data.pendingDays?.[addDays(start, -1)]) start = addDays(start, -1);
-  return daysBetween(start, today) + 1;
+  const starts = reportedPeriodStarts(data, today);
+  return starts.length ? daysBetween(starts[starts.length - 1], today) + 1 : null;
 }
 export function readCycleData(value: string): CycleData {
   const parsed: unknown = JSON.parse(value);
@@ -88,7 +93,11 @@ export function readCycleData(value: string): CycleData {
       parseDate(day);
       if (!observation || observation.kind !== data.days[day]) throw new Error('Invalid observation marking');
       if (observation.kind === 'menstrual') {
-        if (Object.keys(observation).some(key => !['kind', 'flow'].includes(key)) || (observation.flow !== undefined && !['spotting', 'light', 'normal', 'heavy'].includes(observation.flow))) throw new Error('Invalid flow');
+        if (observation.bleedingType && !['period','spotting','other','unsure'].includes(observation.bleedingType)) throw new Error('Invalid bleeding type');
+        if (observation.periodPosition && !['start','ongoing','end','unknown'].includes(observation.periodPosition)) throw new Error('Invalid period position');
+        if (observation.periodStart) parseDate(observation.periodStart);
+        if (observation.unexpected != null && typeof observation.unexpected !== 'boolean') throw new Error('Invalid bleeding flag');
+        if (Object.keys(observation).some(key => !['kind', 'flow', 'bleedingType', 'periodPosition', 'unexpected', 'periodStart'].includes(key)) || (observation.flow !== undefined && !['spotting', 'light', 'normal', 'heavy'].includes(observation.flow))) throw new Error('Invalid flow');
       } else if (observation.kind === 'ovulation') {
         if (Object.keys(observation).some(key => !['kind', 'mucus'].includes(key)) || (observation.mucus !== undefined && !['dry', 'sticky', 'creamy', 'watery', 'stretchy'].includes(observation.mucus))) throw new Error('Invalid mucus');
       } else throw new Error('Invalid observation');
@@ -144,29 +153,3 @@ export function mixColor(color: string, surface: string, amount = 0.48): string 
 }
 
 export type EstimatedPhase = 'follicular' | 'luteal';
-// Visual context only: these calendar estimates cannot confirm ovulation.
-// Use confirmed period starts; future plans never train the estimate.
-export function estimateCyclePhases(data: CycleData, month: Date, today: string): Record<string, EstimatedPhase> {
-  const periods = Object.keys(data.days).filter(key => key <= today && !data.pendingDays?.[key] && data.days[key] === 'menstrual').sort();
-  if (!periods.length) return {};
-  const periodSet = new Set(periods);
-  const starts = periods.filter(key => !periodSet.has(addDays(key, -1)));
-  const intervals = starts.slice(1).map((key, index) => daysBetween(starts[index], key)).filter(length => length >= 21 && length <= 45).slice(-6).sort((a, b) => a - b);
-  const middle = Math.floor(intervals.length / 2);
-  const length = intervals.length ? Math.round((intervals[middle] + intervals[Math.floor((intervals.length - 1) / 2)]) / 2) : 28;
-  const result: Record<string, EstimatedPhase> = {};
-  const first = dateKey(new Date(month.getFullYear(), month.getMonth(), 1));
-  const last = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-  starts.forEach((start, index) => {
-    const end = starts[index + 1] ?? addDays(start, length);
-    const cycleLength = daysBetween(start, end);
-    // Do not fill unexplained long gaps or repeat an overdue cycle indefinitely.
-    if (cycleLength < 21 || cycleLength > 45 || end <= first || start > last) return;
-    const ovulation = addDays(end, -14);
-    for (const key of rangeDates(start > first ? start : first, addDays(end, -1) < last ? addDays(end, -1) : last)) {
-      if (data.days[key] || key === ovulation) continue;
-      result[key] = key > ovulation ? 'luteal' : 'follicular';
-    }
-  });
-  return result;
-}

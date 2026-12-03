@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 import { useAuth } from '@/src/providers/AuthProvider';
 export default function Entry() {
-  const { session, termsAccepted } = useAuth();
-  return <Redirect href={session ? (termsAccepted ? '/subscribe' : '/terms-consent') : '/welcome'} />;
+  const { session, termsAccepted, accountPending } = useAuth();
+  return <Redirect href={session ? (accountPending ? '/account-check' : termsAccepted ? '/cycle-intro' : '/terms-consent') : '/welcome'} />;
 }

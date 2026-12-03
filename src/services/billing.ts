@@ -57,3 +57,16 @@ export function clearBillingIdentity() {
     if (await sdk.isConfigured() && !(await sdk.isAnonymous())) await sdk.logOut();
   });
 }
+
+export function reconcileBilling(userId: string, interactive = false) {
+  return serialize(async () => {
+    const sdk = await sdkFor(userId);
+    if (interactive) return sdk.restorePurchases();
+    await sdk.invalidateCustomerInfoCache();
+    const info = await sdk.getCustomerInfo();
+    // Only silently reconcile a subscription already recognized for this custom account.
+    // Unknown store receipts require the contextual user-authorized recovery flow.
+    if (info.entitlements.active.premium) { await sdk.syncPurchases(); return sdk.getCustomerInfo(); }
+    return info;
+  });
+}

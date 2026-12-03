@@ -1,0 +1,57 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const ts=require('typescript'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const cache={};
+function load(file){if(cache[file])return cache[file];const exports={};cache[file]=exports;vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,Date,require:name=>load(path.join(path.dirname(file),name)+'.ts')});return exports;}
+const {cycleTimeline,periodStarts}=load('utils/cycleModel.ts');
+const {analyzeCycles}=load('utils/cycleInsights.ts');
+const config={completed:false,cycleLength:28,periodLength:5,regularity:'regular'};
+const month=new Date(2026,9,1),today='2026-10-07';
+const data=()=>({version:1,days:{},journal:{},observations:{}});
+function start(d,day){d.days[day]='menstrual';d.observations[day]={kind:'menstrual',bleedingType:'period',periodPosition:'start'};return d;}
+test('empty/spotting/ongoing/end-only logs never fabricate a cycle anchor',()=>{
+ for(const detail of [null,{flow:'spotting',periodPosition:'start'},{bleedingType:'spotting',periodPosition:'start'},{bleedingType:'other',periodPosition:'start'},{bleedingType:'period',periodPosition:'ongoing'},{bleedingType:'period',periodPosition:'end'}]){
+ const d=data();if(detail){d.days['2026-10-01']='menstrual';d.observations['2026-10-01']={kind:'menstrual',...detail};}
+ const result=cycleTimeline(d,config,today,month);assert.equal(result.anchor,undefined);assert.equal(Object.keys(result.predicted).length,0);assert.equal(Object.keys(result.phases).length,0);
+ }
+});
+test('missing daily logs cannot split a period, shorten its duration, or change the preferred cycle length',()=>{
+ const d=start(data(),'2026-10-01');d.days['2026-10-04']='menstrual';d.observations['2026-10-04']={kind:'menstrual',bleedingType:'period',periodPosition:'ongoing'};
+ const result=cycleTimeline(d,config,today,month);assert.equal(periodStarts(d,today).length,1);assert.equal(result.anchor,'2026-10-01');assert.equal(result.predicted['2026-10-29'],'menstrual');
+ assert.equal(analyzeCycles(d,today,config).periodLength,5);assert.equal(result.predicted['2026-10-04'],undefined);
+});
+test('a corrected earlier start shifts every derived phase and prediction without rewriting history',()=>{
+ const d=start(data(),'2026-10-04');const before=cycleTimeline(d,config,today,month);
+ d.observations['2026-10-04'].periodPosition='ongoing';start(d,'2026-10-01');const saved=JSON.stringify(d);const after=cycleTimeline(d,config,today,month);
+ assert.equal(before.predicted['2026-10-18'],'ovulation');assert.equal(after.predicted['2026-10-15'],'ovulation');assert.equal(after.phases['2026-10-16'],'luteal');assert.equal(after.predicted['2026-10-29'],'menstrual');assert.equal(JSON.stringify(d),saved);
+});
+test('pregnancy/postpartum/hormonal contraception suppress ordinary cycle estimates; tracking is retained',()=>{
+ const d=start(data(),'2026-10-01');
+ for(const patch of [{pregnant:true},{pregnancyIntent:'pregnant'},{postpartum:true},{breastfeeding:true},{contraception:'hormonal'},{contraception:'unknown'},{predictionsEnabled:false}])assert.equal(Object.keys(cycleTimeline(d,{...config,...patch},today,month).predicted).length,0);
+ assert.ok(Object.keys(cycleTimeline(d,{...config,contraception:'nonhormonal'},today,month).predicted).length);
+ assert.equal(d.days['2026-10-01'],'menstrual');
+});
+test('suspected ovulation suggests a future period without inventing a historical start; stale anchors stop projecting',()=>{
+ const d=data();d.days['2026-10-01']='ovulation';const result=cycleTimeline(d,config,today,month);assert.equal(result.anchor,undefined);assert.equal(result.predicted['2026-10-15'],'menstrual');
+ const old=start(data(),'2026-01-01');const stale=cycleTimeline(old,config,today,month);assert.equal(stale.stale,true);assert.equal(Object.keys(stale.predicted).length,0);
+});
+test('reported starts across missed months do not divide the gap into invented cycles; explicit end dates alone teach duration',()=>{
+ const d=start(start(data(),'2026-08-01'),'2026-10-01');d.days['2026-10-05']='menstrual';d.observations['2026-10-05']={kind:'menstrual',bleedingType:'period',periodPosition:'end',periodStart:'2026-10-01'};
+ const result=analyzeCycles(d,today,config);assert.equal(result.completedCycles,0);assert.equal(result.periodLength,5);assert.equal(cycleTimeline(d,config,today,month).predicted['2026-10-29'],'menstrual');
+});
+test('month boundaries and leap days use one custom-length timeline; recorded markings always win',()=>{
+ const d=start(data(),'2028-02-01');const c={...config,cycleLength:30,periodLength:3,ovulationDay:17};const timeline=cycleTimeline(d,c,'2028-02-02',new Date(2028,2,19));assert.equal(timeline.predicted['2028-03-02'],'menstrual');
+ d.days['2028-03-02']='ovulation';assert.equal(cycleTimeline(d,c,'2028-03-02',new Date(2028,2,1)).predicted['2028-03-02'],undefined);
+});
+
+test('a new suspected ovulation shifts the next estimate and luteal context without fabricating a period start',()=>{
+ const d=data();d.days['2026-10-10']='ovulation';let t=cycleTimeline(d,config,'2026-10-11',month);assert.equal(t.phases['2026-10-11'],'luteal');assert.equal(t.predicted['2026-10-24'],'menstrual');assert.equal(t.anchor,undefined);
+ start(d,'2026-10-01');d.days['2026-10-10']=undefined;delete d.days['2026-10-10'];d.days['2026-10-20']='ovulation';t=cycleTimeline(d,config,'2026-10-21',new Date(2026,10,1));assert.equal(t.predicted['2026-11-03'],'menstrual');assert.equal(t.anchor,'2026-10-01');assert.equal(config.cycleLength,28);
+});
+test('variable or unknown profiles show wider approximate windows without changing the stated cycle length',()=>{
+ const d=start(data(),'2026-10-01');const regular=cycleTimeline(d,config,today,month),variable=cycleTimeline(d,{...config,regularity:'variable'},today,month);assert.equal(regular.predicted['2026-10-29'],'menstrual');assert.equal(variable.predicted['2026-10-29'],'menstrual');assert.ok(variable.windows['2026-10-29'].from<regular.windows['2026-10-29'].from);
+});
+
+test('future plans remain unconfirmed even after their date passes, until the user explicitly records a start',()=>{
+ const d=start(data(),'2026-10-01');d.pendingDays={'2026-10-01':true};assert.equal(cycleTimeline(d,config,'2026-10-10',month).anchor,undefined);delete d.pendingDays['2026-10-01'];assert.equal(cycleTimeline(d,config,'2026-10-10',month).anchor,'2026-10-01');assert.equal(Object.keys(d.days).length,1);
+});

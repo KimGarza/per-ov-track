@@ -15,6 +15,7 @@ import { useSubscription } from './SubscriptionProvider';
 import {
   load,
   migrate,
+  migrateDraft,
   edit,
   subscribe,
   synchronize,
@@ -28,12 +29,13 @@ import {
 } from '../services/sync/engine';
 import { changedDates, entryForDay } from '../services/cycleSync';
 import { emptyCycleData, readCycleData } from '@/utils/cycle';
+export type RetryResult = { outcome: 'success' | 'failed' | 'skipped'; message?: string };
 const Context = createContext<{
   store: Store | null;
   status: string;
   error: string;
   write: (updates: Updates) => Promise<void>;
-  retry: () => Promise<void>;
+  retry: () => Promise<RetryResult>;
   resolve: (key: string, choice: 'local' | 'remote') => Promise<void>;
   reset: (range: unknown) => Promise<void>;
 } | null>(null);
@@ -43,17 +45,21 @@ export function useSync() {
   return c;
 }
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { profile, session } = useAuth();
-  const { canEnter } = useSubscription();
+  const { profile, session, termsAccepted } = useAuth();
+  const { canEnter, access } = useSubscription();
+  const canSync = termsAccepted && (canEnter || access?.active === true);
   const account = profile?.sub;
   const [store, setStore] = useState<Store | null>(null),
     [status, setStatus] = useState('loading'),
     [error, setError] = useState('');
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryLatest = useRef<() => Promise<void>>(async () => {});
+  const retryLatest = useRef<() => Promise<RetryResult>>(async () => ({ outcome: 'skipped' }));
   const generation = useRef(0),
     failureCount = useRef(0),
     busy = useRef(false);
+  const storeRef = useRef(store);
+  useEffect(() => { storeRef.current = store; }, [store]);
+  const initializeRef = useRef<() => Promise<boolean>>(async () => false);
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
   useEffect(() => {
     let active = true;
@@ -65,12 +71,32 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         if (active) setStore(s);
       }
     };
-    void Promise.resolve().then(async () => {
-      if (!active) return;
+    const importSupport = async (s: Store) => {
+      if (!account) return s;
+      const key = 'crimson.support-draft.' + account;
+      const raw = await AsyncStorage.getItem(key).catch(() => null);
+      if (!raw) return s;
+      let value;
+      try { value = JSON.parse(raw); } catch { return s; }
+      if (typeof value.message !== 'string' || typeof value.category !== 'string' || typeof value.operationId !== 'string') return s;
+      const migrated = await migrateDraft(account, 'support', value, {});
+      await AsyncStorage.removeItem(key).catch(() => {});
+      return migrated;
+    };
+    const initialize = async () => {
+      if (!active || !account) return false;
       setStore(null);
-      if (!account) return;
+      setError('');
+      setStatus('loading');
       try {
+        let existing = await load(account);
+        if (existing.hydrated || existing.pending.length || Object.keys(existing.documents).length || Object.keys(existing.drafts ?? {}).length) {
+          existing = await importSupport(existing);
+          if (active) { setStore(existing); storeRef.current = existing; setStatus(Object.keys(existing.conflicts).length ? 'conflict' : existing.pending.length ? 'pending' : 'synced'); }
+          return active;
+        }
         const updates: Record<string, Value> = {};
+        const legacyIds: Record<string, string> = {};
         const raw = await AsyncStorage.getItem(
           `crimson-rhythm:cycle-data:v1:${account}`,
         );
@@ -88,6 +114,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
         if (legacyQueue) {
           for (const op of JSON.parse(legacyQueue).pending ?? []) {
+            legacyIds['day:' + op.entry.date] = op.mutationId;
             updates['day:' + op.entry.date] = op.entry.deleted
               ? null
               : op.entry;
@@ -97,7 +124,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           `crimson-rhythm:theme:v1:${account}`,
         );
         if (theme) updates.theme = { name: theme };
-        const s = await migrate(account, updates);
+        const s = await importSupport(await migrate(account, updates, legacyIds));
         await AsyncStorage.multiRemove([
           `crimson-rhythm:cycle-data:v1:${account}`,
           `crimson-rhythm:cycle-onboarding:v1:${account}`,
@@ -106,8 +133,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         ]);
         if (active) {
           setStore(s);
-          setStatus('pending');
+          setStatus(s.lastSync && !s.pending.length ? 'synced' : 'pending');
+          storeRef.current = s;
         }
+        return active;
       } catch (e) {
         if (active) {
           setError(
@@ -117,8 +146,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           );
           setStatus('action required');
         }
+        return false;
       }
-    });
+    };
+    initializeRef.current = initialize;
+    void Promise.resolve().then(initialize);
     const unsubscribe = account
       ? subscribe(account, () => {
           void read().catch(() => {});
@@ -131,7 +163,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [account]);
   const retry = useCallback(async () => {
-    if (!account || !session || !base || !canEnter || busy.current) return;
+    if (!account || !session || !base || !canSync || busy.current) return { outcome: 'skipped' as const };
+    if (!storeRef.current && !(await initializeRef.current())) return { outcome: 'failed' as const, message: 'Saved records could not be loaded.' };
     const attempt = generation.current;
     busy.current = true;
     setStatus('syncing');
@@ -171,6 +204,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
         failureCount.current = 0;
       }
+      return { outcome: 'success' as const };
     } catch (e) {
       if (attempt === generation.current) {
         setError(e instanceof Error ? e.message : 'Sync unavailable');
@@ -196,10 +230,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           );
         }
       }
+      return { outcome: 'failed' as const, message: e instanceof Error ? e.message : 'Sync unavailable' };
     } finally {
       busy.current = false;
     }
-  }, [account, session, base, canEnter]);
+  }, [account, session, base, canSync]);
   useEffect(() => {
     retryLatest.current = retry;
   }, [retry]);
@@ -213,7 +248,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const pendingCount = store?.pending.length;
   const installation = store?.device;
   useEffect(() => {
-    if (!loaded || !account || !canEnter) return;
+    if (!loaded || !account || !canSync) return;
     const delay = Math.min(
       60000,
       failureCount.current
@@ -235,7 +270,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       foreground.remove();
     };
     // Trigger once per edit/queue change; successful reconciliation must not create a polling loop.
-  }, [account, canEnter, loaded, pendingCount, installation, retry]);
+  }, [account, canSync, loaded, pendingCount, installation, retry]);
   const write = useCallback(
     async (updates: Updates) => {
       if (!account) throw new Error('Account unavailable');

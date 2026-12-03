@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Text } from '@/components/Themed';
 import { guidanceTopics, parseGuidanceResponse, topicCards, type GuidanceCard } from '@/utils/faith';
@@ -12,6 +12,8 @@ export function BibleGuidance() {
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState<{ title: string; cards: GuidanceCard[]; ai: boolean } | null>(null);
   const requestId = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => { requestId.current++; pending.current?.abort(); }, []);
   const ask = async () => {
     if (!question.trim() || busy) return;
     const endpoint = process.env.EXPO_PUBLIC_GUIDANCE_API_URL;
@@ -19,13 +21,14 @@ export function BibleGuidance() {
     const id = ++requestId.current;
     setBusy(true); setError(null);
     const controller = new AbortController();
+    pending.current = controller;
     const timer = setTimeout(() => controller.abort(), 45000);
     try {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: question.trim() }), signal: controller.signal });
       if (!response.ok) throw new Error('Guidance unavailable');
       const cards = parseGuidanceResponse(await response.json());
       if (id === requestId.current) setReading({ title: 'Your Bible guidance', cards, ai: true });
-    } catch { setError('We could not get personal guidance right now. Your question is still here. You can try again or choose a topic below.'); }
+    } catch { if (id === requestId.current) setError('We could not get personal guidance right now. Your question is still here. You can try again or choose a topic below.'); }
     finally { clearTimeout(timer); if (id === requestId.current) setBusy(false); }
   };
   return <>
@@ -33,7 +36,7 @@ export function BibleGuidance() {
       <Text style={[g.heading, { fontSize: 30 }]}>Bring it to Scripture</Text>
       <Text style={g.body}>Money, possessions, relationships, or whatever is weighing on your heart.</Text>
       <TextInput accessibilityLabel="What do you need guidance on?" value={question} onChangeText={setQuestion} editable={!busy} maxLength={2000} multiline placeholder="What do you need guidance on?" placeholderTextColor={theme.colors.muted} style={[g.input, { minHeight: 90 }]} />
-      <Text style={[g.body, { fontSize: 12, lineHeight: 18 }]}>When you ask for AI guidance, only this question is sent. Your cycle and journal entries stay on your device.</Text>
+      <Text style={[g.body, { fontSize: 12, lineHeight: 18 }]}>When you ask for AI guidance, only this question is sent. Your cycle and journal entries are not included in this guidance request.</Text>
       <Pressable accessibilityRole="button" disabled={!question.trim() || busy} onPress={() => { void ask(); }} style={[g.button, (!question.trim() || busy) && g.disabled]}><Text style={g.buttonText}>{busy ? 'Finding reflections…' : 'Ask for Bible guidance'}</Text></Pressable>
       {error && <Text accessibilityRole="alert" style={g.body}>{error}</Text>}
       <Text style={{ color: theme.colors.text, fontWeight: '600' }}>Or choose a reflection topic</Text>

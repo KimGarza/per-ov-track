@@ -7,23 +7,35 @@ type Proof = { payload: string; signature: string; publicKey: string };
 const deviceKey = 'crimson.offline.device';
 const key = (sub: string) => 'crimson.offline.' + sub;
 let memoryDevice: string | undefined;
-export async function deviceId() {
-  if (Platform.OS === 'web') return (memoryDevice ??= randomUUID());
-  let d = await SecureStore.getItemAsync(deviceKey);
-  if (!d) {
-    d = randomUUID();
-    await SecureStore.setItemAsync(deviceKey, d);
-  }
-  return d;
+let deviceTask: Promise<string> | undefined;
+const writes = new Map<string, Promise<unknown>>();
+function serialize<T>(sub: string, action: () => Promise<T>): Promise<T> {
+  const next = (writes.get(sub) ?? Promise.resolve()).then(action, action);
+  writes.set(sub, next.catch(() => {}));
+  return next;
 }
-export async function cacheOffline(sub: string, proof?: Proof) {
+export async function deviceId(): Promise<string> {
+  if (memoryDevice) return memoryDevice;
+  if (Platform.OS === 'web') return (memoryDevice = randomUUID());
+  if (deviceTask) return deviceTask;
+  deviceTask = (async () => {
+    let d = await SecureStore.getItemAsync(deviceKey);
+    if (!d) { d = randomUUID(); await SecureStore.setItemAsync(deviceKey, d); }
+    return (memoryDevice = d);
+  })().finally(() => { deviceTask = undefined; });
+  return deviceTask;
+}
+export function cacheOffline(sub: string, proof?: Proof, active: () => boolean = () => true) {
+  return serialize(sub, async () => {
+  if (!active()) return;
   if (Platform.OS === 'web') return;
   if (!proof) {
-    await clearOffline(sub);
+    await SecureStore.deleteItemAsync(key(sub));
     return;
   }
   const prior = await SecureStore.getItemAsync(key(sub));
-  const old = prior ? JSON.parse(prior) : null;
+  let old: { maxWall?: number } | null = null;
+  try { old = prior ? JSON.parse(prior) : null; } catch { /* A verified response replaces corrupt cache metadata. */ }
   // Key changes require a successful authenticated online response, never a local flag.
   await SecureStore.setItemAsync(
     key(sub),
@@ -33,11 +45,14 @@ export async function cacheOffline(sub: string, proof?: Proof) {
       maxWall: Math.max(Date.now(), old?.maxWall ?? 0),
     }),
   );
+  if (!active()) await SecureStore.deleteItemAsync(key(sub));
+  });
 }
 export async function clearOffline(sub: string) {
-  if (Platform.OS !== 'web') await SecureStore.deleteItemAsync(key(sub));
+  if (Platform.OS !== 'web') await serialize(sub, () => SecureStore.deleteItemAsync(key(sub)));
 }
-export async function readOffline(sub: string): Promise<AccessStatus | null> {
+export function readOffline(sub: string): Promise<AccessStatus | null> {
+  return serialize(sub, async () => {
   if (Platform.OS === 'web') return null;
   try {
     const raw = await SecureStore.getItemAsync(key(sub));
@@ -79,4 +94,5 @@ export async function readOffline(sub: string): Promise<AccessStatus | null> {
   } catch {
     return null;
   }
+  });
 }

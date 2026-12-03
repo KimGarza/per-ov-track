@@ -1,8 +1,10 @@
 import { randomUUID } from 'expo-crypto';
 import { apiPost } from '@/src/services/api';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useState, useRef, useEffect } from 'react';
+import { useRecordDraft } from '@/hooks/useRecordDraft';
+import { refreshSession } from '@/src/services/auth';
+import { discardDraft } from '@/src/services/sync/engine';
+import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { Text } from './Themed';
 import { ActionButton } from './ActionButton';
@@ -11,39 +13,15 @@ import { useAppTheme } from './ThemeProvider';
 export function SupportContent({ onClose }: { onClose: () => void }) {
   const { session, profile } = useAuth();
   const { theme, styles: g } = useAppTheme();
-  const [supportCategory, setSupportCategory] = useState('Feedback');
+  const [initialOperation] = useState(randomUUID);
+  const draft = useRecordDraft('support', { category: 'Feedback', message: '', operationId: initialOperation }, !!profile?.sub);
+  const supportCategory = draft.value.category, supportMessage = draft.value.message;
+  const setSupportCategory = (category: string) => draft.setValue(p => ({ ...p, category, operationId: randomUUID() }));
+  const setSupportMessage = (message: string) => draft.setValue(p => ({ ...p, message, operationId: randomUUID() }));
   const [topicsOpen, setTopicsOpen] = useState(false);
-  const [supportMessage, setSupportMessage] = useState('');
   const [supportSent, setSupportSent] = useState(false);
   const [resetError, setResetError] = useState('');
   const [busy, setBusy] = useState(false);
-  const operation = useRef(randomUUID());
-  const draftKey = profile?.sub ? 'crimson.support-draft.' + profile.sub : null;
-  useEffect(() => {
-    if (draftKey)
-      void AsyncStorage.getItem(draftKey)
-        .then((raw) => {
-          if (raw) {
-            const d = JSON.parse(raw);
-            setSupportMessage(d.message);
-            setSupportCategory(d.category);
-            operation.current = d.operationId;
-          }
-        })
-        .catch(() => {});
-  }, [draftKey]);
-  useEffect(() => {
-    if (draftKey && supportMessage)
-      void AsyncStorage.setItem(
-        draftKey,
-        JSON.stringify({
-          message: supportMessage,
-          category: supportCategory,
-          operationId: operation.current,
-        }),
-      ).catch(() => {});
-  }, [draftKey, supportMessage, supportCategory]);
-
   const categories = [
     'Feedback',
     'Technical issue',
@@ -52,22 +30,25 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
     'Other',
   ];
   const send = async () => {
-    if (!session || !supportMessage.trim() || busy) return;
+    if (!session || !supportMessage.trim() || busy || !draft.ready) return;
+    const sent = draft.value;
     setBusy(true);
     setResetError('');
     try {
+      const current = await refreshSession(session);
+      if (!current) throw new Error('Sign in again to send your message. Your draft is preserved.');
       await apiPost(
         '/support/messages',
         {
           category: supportCategory,
           message: supportMessage.trim(),
-          operationId: operation.current,
+          operationId: sent.operationId,
         },
-        { token: session.idToken },
+        { token: current.idToken },
       );
-      if (draftKey) await AsyncStorage.removeItem(draftKey);
+      if (profile?.sub) await discardDraft(profile.sub, 'support', sent).catch(() => {});
       setSupportSent(true);
-      setSupportMessage('');
+
     } catch (error) {
       setResetError(
         error instanceof Error ? error.message : 'Could not send message',
@@ -133,7 +114,6 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
                 accessibilityRole="button"
                 accessibilityState={{ selected: supportCategory === category }}
                 onPress={() => {
-                  operation.current = randomUUID();
                   setSupportCategory(category);
                   setTopicsOpen(false);
                 }}
@@ -154,7 +134,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       </View>
       <TextInput
         multiline
-        editable={!busy}
+        editable={!busy && draft.ready}
         accessibilityLabel="Support message"
         placeholder="Write your message…"
         placeholderTextColor={theme.colors.placeholder}
@@ -162,7 +142,6 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         value={supportMessage}
         onFocus={() => setTopicsOpen(false)}
         onChangeText={(value) => {
-          operation.current = randomUUID();
           setSupportMessage(value);
         }}
         style={{
@@ -179,13 +158,14 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       <Text style={g.caption}>Sent privately to support@crimsonrhythm.app</Text>
       <ActionButton
         variant="primary"
-        disabled={busy || !session || !supportMessage.trim()}
+        disabled={busy || !draft.ready || !session || !supportMessage.trim()}
         onPress={() => {
           void send();
         }}
       >
         {busy ? 'Sending…' : 'Send message'}
       </ActionButton>
+      {!!draft.error && <Text accessibilityRole="alert" style={g.errorText}>{draft.error}</Text>}
       {!!resetError && (
         <Text
           accessibilityRole="alert"
