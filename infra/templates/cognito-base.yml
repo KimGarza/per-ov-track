@@ -16,6 +16,8 @@ Resources:
   UserPool:
     Type: AWS::Cognito::UserPool
     Properties:
+      LambdaConfig:
+        PreSignUp: !GetAtt AccountLinker.Arn
       UserPoolTier: ESSENTIALS
       UserPoolName: !Sub 'crimrhyth-${env}-users'
       UsernameAttributes: [email]
@@ -33,6 +35,110 @@ Resources:
             - 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${Domain}'
             - Domain: !Select [1, !Split ['@', !Ref SenderEmail]]
         - EmailSendingAccount: COGNITO_DEFAULT
+  AccountLinkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'crimrhyth-${env}-account-linker-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+  AccountLinkerPoolAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: LinkVerifiedFederatedAccounts
+      Roles: [!Ref AccountLinkerRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [cognito-idp:ListUsers, cognito-idp:AdminLinkProviderForUser]
+            Resource: !GetAtt UserPool.Arn
+  AccountLinker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'crimrhyth-${env}-account-linker'
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt AccountLinkerRole.Arn
+      Timeout: 5
+      Code:
+        ZipFile: |
+          const { CognitoIdentityProviderClient, ListUsersCommand, AdminLinkProviderForUserCommand } =
+            require('@aws-sdk/client-cognito-identity-provider');
+          const client = new CognitoIdentityProviderClient({ maxAttempts: 1 });
+          const providers = new Map([
+            ['google', 'Google'],
+            ['signinwithapple', 'SignInWithApple'],
+          ]);
+          const isVerified = (value) => value === 'true' || value === true;
+          const attribute = (user, name) => user.Attributes?.find((item) => item.Name === name)?.Value;
+          const nativeAccount = (user) => user.Enabled === true && user.UserStatus === 'CONFIRMED' &&
+            user.Username && !/^(google|signinwithapple)_/i.test(user.Username);
+          exports.handler = async (event) => {
+            if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
+            const username = event.userName ?? '';
+            const separator = username.indexOf('_');
+            if (separator < 1) return event;
+            const provider = providers.get(username.slice(0, separator).toLowerCase());
+            const subject = username.slice(separator + 1);
+            const attrs = event.request?.userAttributes ?? {};
+            const email = attrs.email?.trim().toLowerCase();
+            if (!provider || !subject || !email || !isVerified(attrs.email_verified)) return event;
+            // Google can verify an address it does not host. The pool does not map
+            // Workspace's hosted-domain claim, so only Gmail is eligible for this match.
+            if (provider === 'Google' && !email.endsWith('@gmail.com')) return event;
+            if (provider === 'SignInWithApple' && email.endsWith('@privaterelay.appleid.com')) return event;
+
+            const matches = [];
+            let token;
+            do {
+              const page = await client.send(new ListUsersCommand({
+                UserPoolId: event.userPoolId,
+                Filter: 'email = "' + email.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"',
+                Limit: 10,
+                PaginationToken: token,
+              }));
+              for (const user of page.Users ?? []) {
+                if (attribute(user, 'email')?.trim().toLowerCase() !== email) continue;
+                matches.push(user);
+              }
+              if (matches.length > 1) throw new Error('An existing account needs help linking. Contact support.');
+              token = page.PaginationToken;
+            } while (token);
+            const target = matches[0];
+            if (!target) return event;
+            if (!nativeAccount(target) || !isVerified(attribute(target, 'email_verified')))
+              throw new Error('Sign in with your original method or contact support to link this account.');
+
+            // Keep the existing Cognito subject as the app's identity. Cognito
+            // includes the new provider in the same profile's identities claim.
+            await client.send(new AdminLinkProviderForUserCommand({
+              UserPoolId: event.userPoolId,
+              DestinationUser: {
+                ProviderName: 'Cognito',
+                ProviderAttributeValue: target.Username,
+              },
+              SourceUser: {
+                ProviderName: provider,
+                ProviderAttributeName: 'Cognito_Subject',
+                ProviderAttributeValue: subject,
+              },
+            }));
+            return event;
+          };
+  AllowCognitoAccountLinker:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AccountLinker
+      Principal: cognito-idp.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt UserPool.Arn
 Outputs:
   UserPoolId:
     Value: !Ref UserPool

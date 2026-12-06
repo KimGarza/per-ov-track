@@ -1,17 +1,12 @@
 import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
 import { createHash } from "node:crypto";
-import { parseResetRange } from "./reset-range.mjs";
+import { isCalendarDate as date, parseResetRange } from "./reset-range.mjs";
 const json = (statusCode, body) => ({
   statusCode,
   headers: { "content-type": "application/json", "cache-control": "no-store" },
   body: JSON.stringify(body),
 });
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const date = (v) =>
-  typeof v === "string" &&
-  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
-  !Number.isNaN(Date.parse(v)) &&
-  new Date(v + "T12:00:00Z").toISOString().slice(0, 10) === v;
 const canonical = (v) =>
   v === null || typeof v !== "object"
     ? v
@@ -312,6 +307,7 @@ async function initialize(c, uid) {
     await append(c, uid, "avatar", { id: account.avatar }, 0);
 }
 export async function handleUnifiedSync(db, sub, method, input) {
+  if (!object(input)) return json(400, { error: "Invalid sync request" });
   const c = await db.connect();
   try {
     await c.query("BEGIN");
@@ -361,13 +357,17 @@ export async function handleUnifiedSync(db, sub, method, input) {
       }
 
       const cursor = Number(input.cursor ?? 0),
-        boundary = Number(input.boundary ?? state.revision);
+        boundary = Number(input.boundary ?? state.revision),
+        sinceGeneration = Number(input.generation ?? 0);
       if (
         !Number.isSafeInteger(cursor) ||
         cursor < 0 ||
         !Number.isSafeInteger(boundary) ||
         boundary < cursor ||
-        boundary > Number(state.revision)
+        boundary > Number(state.revision) ||
+        !Number.isSafeInteger(sinceGeneration) ||
+        sinceGeneration < 0 ||
+        sinceGeneration > generation
       ) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid cursor" });
@@ -386,7 +386,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
       const resets = (
         await c.query(
           'SELECT generation,revision,from_date AS "from",through_date AS "through" FROM sync_resets WHERE user_id=$1 AND generation>$2 ORDER BY generation',
-          [uid, Number(input.generation ?? 0)],
+          [uid, sinceGeneration],
         )
       ).rows;
       await c.query("COMMIT");
@@ -429,7 +429,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
         !Array.isArray(input.operations) ||
         !input.operations.length ||
         input.operations.length > 400 ||
-        input.operations.some((x) => x.action || x.id === id)
+        input.operations.some((x) => !object(x) || x.action || x.id === id)
       ) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid batch" });

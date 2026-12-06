@@ -23,7 +23,7 @@ export function validateCards(value) {
 export function createGuidanceServer({ apiKey = process.env.OPENAI_API_KEY, model = process.env.OPENAI_GUIDANCE_MODEL || 'gpt-4o-mini', origins = (process.env.GUIDANCE_ALLOWED_ORIGINS || 'http://localhost:8081').split(','), fetchImpl = fetch } = {}) {
   const limits = new Map();
   let hourStart = Date.now(), hourRequests = 0;
-  return createServer(async (request, response) => {
+  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     const origin = request.headers.origin;
     if (origin && !origins.includes(origin)) { response.writeHead(403); response.end(); return; }
     if (origin) response.setHeader('Access-Control-Allow-Origin', origin);
@@ -35,13 +35,9 @@ export function createGuidanceServer({ apiKey = process.env.OPENAI_API_KEY, mode
     if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
     if (request.method !== 'POST' || request.url !== '/guidance') { send(404, { error: 'Not found' }); return; }
     if (!apiKey) { send(503, { error: 'Personal guidance is not available yet.' }); return; }
-    const now = Date.now(), ip = request.socket.remoteAddress || 'unknown';
-    for (const [key, value] of limits) if (now - value.start > 600000) limits.delete(key);
-    const limit = limits.get(ip) ?? { start: now, count: 0 };
-    if (now - hourStart > 3600000) { hourStart = now; hourRequests = 0; }
-    if (limit.count >= 10 || hourRequests >= 100) { send(429, { error: 'Please try again later.' }); return; }
     let body = '';
     try {
+      request.setEncoding('utf8');
       for await (const chunk of request) {
         body += chunk;
         if (Buffer.byteLength(body) > 12000) { send(413, { error: 'Question is too long.' }); return; }
@@ -49,6 +45,11 @@ export function createGuidanceServer({ apiKey = process.env.OPENAI_API_KEY, mode
       let input;
       try { input = JSON.parse(body); } catch { send(400, { error: 'Enter a valid question.' }); return; }
       if (!input || typeof input.question !== 'string' || !input.question.trim() || input.question.length > 2000) { send(400, { error: 'Enter a question of 2000 characters or fewer.' }); return; }
+      const now = Date.now(), ip = request.socket.remoteAddress || 'unknown';
+      for (const [key, value] of limits) if (now - value.start > 600000) limits.delete(key);
+      const limit = limits.get(ip) ?? { start: now, count: 0 };
+      if (now - hourStart > 3600000) { hourStart = now; hourRequests = 0; }
+      if (limit.count >= 10 || hourRequests >= 100) { send(429, { error: 'Please try again later.' }); return; }
       limit.count++; limits.set(ip, limit); hourRequests++;
       const result = await fetchImpl('https://api.openai.com/v1/responses', {
         method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },

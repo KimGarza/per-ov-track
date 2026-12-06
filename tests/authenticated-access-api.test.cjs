@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 test('actual API enforces choose-later deadline, ignores client access flags, and rejects signed-out token families', async () => {
+  const deletion = await import('../server/api/account-deletion.mjs');
   const accounts = await import('../server/api/accounts.mjs');
   const offline = await import('../server/api/offline-access.mjs');
   const access = await import('../server/api/subscription-access.mjs');
@@ -40,6 +41,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       .replace('export async function handler', 'async function handler');
     const context = {
       ...accounts,
+      ...deletion,
       ...access,
       ...offline,
       SecretsManagerClient: Secrets,
@@ -85,6 +87,32 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const signup = await invoke('POST', '/users/me/sync', {}, { termsAccepted: true, termsVersion: '2026-12-02' });
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);
+    assert.equal((await invoke('POST', '/db-test')).statusCode, 404);
+    // A bulk reset gives many tombstones the same revision.
+    const { handleCycleSync } = await import('../server/api/cycle-sync.mjs');
+    await db.query(`INSERT INTO cycle_sync_accounts(user_id,revision)
+      SELECT id,1 FROM users WHERE cognito_sub='api-user'`);
+    await db.query(`INSERT INTO cycle_day_entries(id,user_id,entry_date,sync_revision,deleted_at)
+      SELECT gen_random_uuid(),id,DATE '2025-01-01'+n,1,NOW()
+      FROM users CROSS JOIN generate_series(0,250) n WHERE cognito_sub='api-user'`);
+    const firstPage = JSON.parse((await handleCycleSync(adapter, 'api-user', 'GET', {since: 0})).body);
+    assert.equal(firstPage.entries.length, 250);
+    const lastPage = JSON.parse((await handleCycleSync(adapter, 'api-user', 'GET', {
+      since: firstPage.nextCursor.revision, after: firstPage.nextCursor.date,
+    })).body);
+    assert.equal(lastPage.entries.length, 1);
+    assert.equal(lastPage.entries[0].date, '2025-09-08');
+    const { handleUnifiedSync } = await import('../server/api/unified-sync.mjs');
+    assert.equal((await handleUnifiedSync(adapter, 'api-user', 'POST', null)).statusCode, 400);
+    assert.equal((await handleUnifiedSync(adapter, 'api-user', 'GET', {generation: 'invalid'})).statusCode, 400);
+    assert.equal((await handleUnifiedSync(adapter, 'api-user', 'POST', {
+      id: 'invalid-child-batch', version: 1, action: 'batch', operations: [null],
+    })).statusCode, 400);
+    assert.equal((await handleCycleSync(adapter, 'api-user', 'POST', {
+      mutationId: '4f161303-2719-4810-8842-b6d14a6f016e', generation: 0, baseRevision: 1,
+      entry: {date: '2025-02-30'},
+    })).statusCode, 400);
+
     const status = await invoke('GET', '/billing/status');
     assert.equal(status.statusCode, 200);
     assert.equal(JSON.parse(status.body).accessKind, 'free');
@@ -128,6 +156,12 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
         .statusCode,
       200,
     );
+    await deletion.requestDeletion(adapter, 'api-user');
+    await deletion.finishDeletion(adapter, 'api-user', async () => {});
+    const otherSession = {origin_jti: 'previously-issued-session'};
+    assert.equal((await invoke('POST', '/users/me/sync', otherSession)).statusCode, 403);
+    assert.equal((await invoke('GET', '/billing/status', otherSession)).statusCode, 403);
+    assert.equal((await db.query("SELECT id FROM users WHERE cognito_sub='api-user'")).rows.length, 0);
   } finally {
     await db.close();
   }

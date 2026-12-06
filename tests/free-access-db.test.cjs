@@ -73,3 +73,32 @@ test('identity records preserve first login names and refuse provider ownership 
   assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count,1);
  }finally{await db.close();}
 });
+
+test('linked provider claims preserve the native user and billing identity', async () => {
+ const {provisionAccount}=await import('../server/api/accounts.mjs');
+ const db=new PGlite();
+ try {
+  const dir=path.join(__dirname,'../server/api/migrations');
+  for(const name of fs.readdirSync(dir).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
+  const claims={sub:'existing-native-sub',email:'user@gmail.com',email_verified:true};
+  const client={query:db.query.bind(db)};
+  await db.query('BEGIN');
+  const baseline=await provisionAccount(client,claims);
+  await db.query("INSERT INTO cycle_day_entries(id,user_id,entry_date,diary) VALUES(gen_random_uuid(),$1,'2026-11-01','existing note')",[baseline.user.id]);
+  await db.query('COMMIT');
+
+  // Cognito keeps the destination subject after linking a new provider.
+  await db.query('BEGIN');
+  const linked=await provisionAccount(client,{...claims,identities:[
+   {providerName:'Google',userId:'google-subject'},
+   {providerName:'SignInWithApple',userId:'apple-subject'},
+  ]});
+  await db.query('COMMIT');
+  assert.equal(linked.created,false);
+  assert.equal(linked.user.id,baseline.user.id);
+  assert.equal(linked.user.billing_id,baseline.user.billing_id);
+  assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count,1);
+  assert.equal((await db.query("SELECT count(*) AS count FROM user_identities WHERE user_id=$1",[baseline.user.id])).rows[0].count,3);
+  assert.equal((await db.query('SELECT diary FROM cycle_day_entries WHERE user_id=$1',[baseline.user.id])).rows[0].diary,'existing note');
+ }finally{await db.close();}
+});

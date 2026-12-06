@@ -325,6 +325,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [account, canSync, loaded, pendingCount, installation, retry]);
   const write = useCallback(
     async (updates: Updates) => {
+      if (!canEnter) throw new Error("Tracking requires active access.");
       if (!account) throw new Error("Account unavailable");
       const attempt = generation.current;
       try {
@@ -343,10 +344,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         throw e;
       }
     },
-    [account, retry],
+    [account, retry, canEnter],
   );
   const resolve = useCallback(
     async (key: string, choice: "local" | "remote") => {
+      if (!canEnter) throw new Error("Tracking requires active access.");
       if (!account) return;
       const attempt = generation.current;
       await resolveConflict(account, key, choice);
@@ -355,7 +357,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setStore(s);
       void retry();
     },
-    [account, retry],
+    [account, retry, canEnter],
   );
   const reset = useCallback(
     async (range: unknown) => {

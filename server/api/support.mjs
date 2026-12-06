@@ -25,7 +25,7 @@ export async function receiveSupport(db, sub, input) {
   const id = randomUUID();
   const r = await db.query(
     `INSERT INTO support_messages(id,cognito_sub,category,message,reply_email,status,operation_id)
- SELECT $1,cognito_sub,$3,$4,email,'pending',$5 FROM users WHERE cognito_sub=$2
+ SELECT $1,cognito_sub,$3,$4,email,'pending',$5 FROM (SELECT cognito_sub,email FROM users WHERE cognito_sub=$2 AND account_status='active' FOR UPDATE) account
  ON CONFLICT(cognito_sub,operation_id) DO NOTHING RETURNING id`,
     [id, sub, input.category, input.message.trim(), input.operationId],
   );
@@ -70,5 +70,8 @@ export async function deliverSupport(db, send) {
     "DELETE FROM support_messages WHERE created_at<NOW()-INTERVAL '90 days'",
   );
   await db.query('DELETE FROM auth_session_revocations WHERE expires_at<NOW()');
+  await db.query(
+    "DELETE FROM account_deletions WHERE completed_at<NOW()-INTERVAL '31 days'",
+  );
   return { processed: messages.rows.length };
 }

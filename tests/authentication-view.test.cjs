@@ -101,6 +101,8 @@ test("signup shows email/password confirmation and both social choices, without 
     "Create account",
   ])
     assert.ok(html.includes(name));
+  assert.match(html, /role="checkbox"/);
+  assert.match(html, /Terms and Conditions/);
   assert.doesNotMatch(html, /aria-label="(?:Address|Phone)|type="tel"/);
 });
 test("signin, verification and password recovery expose the appropriate dedicated controls", () => {
@@ -113,5 +115,6 @@ test("signin, verification and password recovery expose the appropriate dedicate
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
     assert.ok(html.includes(action), mode);
+    if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }
 });

@@ -1,3 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CalendarAgenda } from "@/components/CalendarAgenda";
+import { useAuth } from "@/src/providers/AuthProvider";
 import { SymbolView } from "expo-symbols";
 import {
   CalendarGrid,
@@ -34,6 +37,7 @@ import { IllustrationPlaceholder } from "@/components/IllustrationPlaceholder";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -45,6 +49,9 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+const calendarViews = ["month", "cycle", "agenda"] as const;
+const calendarViewLabels = { month: "Month", cycle: "Cycle", agenda: "Day-by-day" };
+type CalendarView = (typeof calendarViews)[number];
 type Editor = { type: "day"; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
   const { theme, styles: g } = useAppTheme();
@@ -72,6 +79,34 @@ export default function HomeScreen() {
     const date = parseDate(today);
     return new Date(date.getFullYear(), date.getMonth(), 1);
   });
+  const { profile } = useAuth();
+  const preferenceKey = profile?.sub ? `crimson:calendar-view:${profile.sub}` : undefined;
+  const [view, setView] = useState<CalendarView>("month");
+  const [defaultView, setDefaultView] = useState<CalendarView>("month");
+  const [expanded, setExpanded] = useState(false);
+  const [preferenceError, setPreferenceError] = useState(false);
+  const [focus, setFocus] = useState(() => parseDate(today));
+  useEffect(() => {
+    if (!preferenceKey) return;
+    let active = true;
+    void AsyncStorage.getItem(preferenceKey).then((saved) => {
+      if (active && calendarViews.some((option) => option === saved)) {
+        setDefaultView(saved as CalendarView);
+        setView((current) => current === "month" ? saved as CalendarView : current);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [preferenceKey]);
+  const saveDefaultView = async () => {
+    if (!preferenceKey) return;
+    setPreferenceError(false);
+    try {
+      await AsyncStorage.setItem(preferenceKey, view);
+      setDefaultView(view);
+    } catch {
+      setPreferenceError(true);
+    }
+  };
   const [selected, setSelected] = useState<string>();
   const [journalOpen, setJournalOpen] = useState(false);
   const [verseOpen, setVerseOpen] = useState(false);
@@ -81,6 +116,9 @@ export default function HomeScreen() {
   );
   const predictions = timeline.predicted;
   const [editor, setEditor] = useState<Editor>(null);
+  const editorTimeline = editor && !editor.day.startsWith(dateKey(month).slice(0, 7))
+    ? cycleTimeline(data, onboarding, today, parseDate(editor.day))
+    : timeline;
   const [jumpOpen, setJumpOpen] = useState(false);
   const rows = Math.ceil(
     (month.getDay() +
@@ -103,6 +141,7 @@ export default function HomeScreen() {
     setEditor({ type: "day", day, field });
   };
   const changeMonth = (value: Date) => {
+    setFocus(value);
     setMonth(new Date(value.getFullYear(), value.getMonth(), 1));
     setSelected(undefined);
   };
@@ -127,6 +166,8 @@ export default function HomeScreen() {
             <MenuButton />
 
             <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Image accessible={false} source={require("../../../assets/images/cross_xparent.png")} resizeMode="contain" style={{ width: 25, height: 34 }} />
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
@@ -135,6 +176,7 @@ export default function HomeScreen() {
               >
                 Crimson Rhythm
               </Text>
+              </View>
               <DailyVerseReference
                 day={today}
                 onRead={() => setVerseOpen(true)}
@@ -164,42 +206,27 @@ export default function HomeScreen() {
             </View>
           ) : (
             <>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  marginBottom: 8,
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <FreeAccessNotice />
+              <FreeAccessNotice />
+              {(expanded || view !== "month") && (
+                <View style={[g.card, g.stack]}>
+                  <View style={g.tagRow}>
+                    {calendarViews.map((option) => (
+                      <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: view === option }} onPress={() => { setView(option); setExpanded(true); }} style={[g.tag, view === option && g.tagSelected]}>
+                        <Text style={g.tagText}>{calendarViewLabels[option]}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <View style={g.tagRow}>
+                    <Pressable accessibilityRole="button" onPress={() => setJumpOpen(true)} style={g.tag}><Text style={g.tagText}>Jump to date</Text></Pressable>
+                    <Pressable accessibilityRole="button" accessibilityState={{ disabled: defaultView === view }} disabled={defaultView === view} onPress={() => void saveDefaultView()} style={g.tag}>
+                      <Text style={g.tagText}>{defaultView === view ? "♡ Default view" : "♡ Set as default"}</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => { setExpanded(false); setView("month"); }} style={g.tag}><Text style={g.tagText}>Collapse</Text></Pressable>
+                  </View>
+                  {preferenceError && <Text accessibilityRole="alert" style={g.errorText}>Could not save your default view.</Text>}
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cycle data settings"
-                  onPress={() => openPanel("settings")}
-                  style={[
-                    g.outlineButton,
-                    { flexDirection: "row", gap: 6, paddingHorizontal: 12 },
-                  ]}
-                >
-                  <SymbolView
-                    name={{
-                      ios: "gearshape",
-                      android: "settings",
-                      web: "settings",
-                    }}
-                    size={17}
-                    tintColor={theme.colors.rose}
-                  />
-                  <Text numberOfLines={1} style={g.label}>
-                    Cycle Data
-                  </Text>
-                </Pressable>
-              </View>
-              <CalendarSwipeArea
+              )}
+              {view === "month" ? <CalendarSwipeArea
                 onPrevious={() =>
                   changeMonth(
                     new Date(month.getFullYear(), month.getMonth() - 1, 1),
@@ -213,12 +240,22 @@ export default function HomeScreen() {
               >
                 <View style={[g.card, s.calendar]}>
                   <DecorativeFrame variant="calendar" />
+                  {!expanded && <Pressable accessibilityRole="button" accessibilityLabel="Expand calendar" onPress={() => setExpanded(true)} style={StyleSheet.absoluteFill} />}
                   <View
+                    pointerEvents="box-none"
                     style={{
                       padding: theme.spacing.sm,
                       backgroundColor: "transparent",
                     }}
                   >
+                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Calendar views" onPress={() => setExpanded(!expanded)} style={s.calendarIcon}>
+                        <SymbolView name={{ ios: "rectangle.grid.2x2", android: "view_module", web: "view_module" }} size={20} tintColor={theme.colors.rose} />
+                      </Pressable>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Cycle settings" onPress={() => openPanel("settings")} style={s.calendarIcon}>
+                        <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={18} tintColor={theme.colors.rose} />
+                      </Pressable>
+                    </View>
                     <MonthNavigation
                       compact
                       month={month}
@@ -245,14 +282,24 @@ export default function HomeScreen() {
                       lutealProgress={timeline.lutealProgress}
                       observations={data.observations}
                       selected={selected}
-                      rowHeight={rowHeight}
+                      rowHeight={expanded ? Math.max(rowHeight, theme.calendar.maxRowHeight) : rowHeight}
+                      historicalBefore={timeline.anchor}
+                      onBlankPress={() => setExpanded(true)}
                       onSelect={(day) => openDay(day)}
                     />
                     <OrnamentalDivider />
                     <CalendarLegend compact />
                   </View>
                 </View>
-              </CalendarSwipeArea>
+              </CalendarSwipeArea> : (
+                <View style={[g.card, g.stack]}>
+                  <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
+                  <Pressable accessibilityRole="button" onPress={() => changeMonth(parseDate(today))}>
+                    <Text style={g.linkText}>↺ Today</Text>
+                  </Pressable>
+                  <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Read today’s verse"
@@ -305,8 +352,8 @@ export default function HomeScreen() {
         <DayEditor
           key={editor.day}
           day={editor.day}
-          predictedKind={predictions[editor.day]}
-          predictionWindow={timeline.windows[editor.day]}
+          predictedKind={editorTimeline.predicted[editor.day]}
+          predictionWindow={editorTimeline.windows[editor.day]}
           initialField={editor.field}
           onClose={() => setEditor(null)}
         />
@@ -331,14 +378,17 @@ const createStyles = (theme: Theme, width: number) => {
     },
     brand: {
       fontFamily: theme.fonts.heading,
-      fontSize: width < 360 ? 18 : width < 400 ? 22 : 26,
+      fontSize: width < 360 ? 22 : width < 400 ? 26 : 33,
       color: c.onBackground,
       minWidth: 0,
+      flexShrink: 1,
     },
+    calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
     calendar: {
       backgroundColor: c.calendarSurface,
-      paddingHorizontal: 28,
+      paddingHorizontal: theme.decoration === "botanical" ? 28 : theme.spacing.sm,
       paddingVertical: theme.spacing.lg,
+      minHeight: theme.decoration === "botanical" ? 212 : undefined,
     },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });

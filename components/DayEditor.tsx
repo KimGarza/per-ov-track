@@ -1,3 +1,4 @@
+import { DropMarker, FlowerMarker } from "./CycleMarkers";
 import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { daysBetween } from "@/utils/cycle";
@@ -190,7 +191,11 @@ function DayEditorForm({
         })}
         onClose={onClose}
       >
-        <Text style={g.body}>You cannot add a check-in for a future day.</Text>
+        <View style={[g.card, g.stack, { alignItems: "center" }]}>
+          {predictedKind === "menstrual" ? <DropMarker color={theme.colors.calendarPeriod} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
+          <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
+          <Text style={g.caption}>You can log this day when it arrives.</Text>
+        </View>
       </EditSheet>
     );
   const disabled = busy || !draft.ready || !editing || future;
@@ -337,7 +342,7 @@ function DayEditorForm({
                   future && g.disabled,
                 ]}
               >
-                <SymbolView
+                {option.value === "ovulation" ? <FlowerMarker color={kind === option.value ? theme.colors.onPrimary : theme.colors.calendarFertile} size={32} /> : <SymbolView
                   name={option.symbol}
                   size={32}
                   tintColor={
@@ -345,15 +350,15 @@ function DayEditorForm({
                       ? theme.colors.onPrimary
                       : theme.colors.text
                   }
-                />
-                <Text
+                />}
+                {option.value !== "ovulation" && <Text
                   style={[
                     g.choiceTileLabel,
                     kind === option.value && { color: theme.colors.onPrimary },
                   ]}
                 >
                   {option.label}
-                </Text>
+                </Text>}
               </Pressable>
             ))}
           </View>

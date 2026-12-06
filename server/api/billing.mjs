@@ -19,5 +19,5 @@ export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, no
   const expiration = Date.parse(expiry ?? '');
   const graceExpiration = Date.parse(grace ?? '');
   const active = Number.isFinite(expiration) && expiration > now || Number.isFinite(graceExpiration) && graceExpiration > now;
-  return { active, expiresAt: active && graceExpiration > expiration ? grace : expiry ?? null, sandbox: subscription.is_sandbox === true, productId: entitlement.product_identifier };
+  return { active, expiresAt: active && graceExpiration > now && (!Number.isFinite(expiration) || graceExpiration > expiration) ? grace : expiry ?? null, sandbox: subscription.is_sandbox === true, productId: entitlement.product_identifier };
 }

@@ -69,6 +69,25 @@ test('server-verified purchase persists access; failed verification never grants
   assert.equal((await db.query('SELECT * FROM cycle_day_entries')).rows.length,1); // Expiry/refund locks, never erases saved records.
   await assert.rejects(verifyAndSaveAccess({db:adapter,userId:'failed-user',environment:'dev',apiKey:'key',fetchImpl:async()=>({ok:false})}));
   assert.equal((await db.query("SELECT * FROM users WHERE cognito_sub='failed-user'")).rows.length,0);
+  let usedConnections = 0;
+  const trackedAdapter = { connect: async () => {
+    usedConnections++;
+    return {query: db.query.bind(db), release() { usedConnections--; }};
+  }};
+  const options = {db: trackedAdapter, userId: 'purchase-user', environment: 'dev', apiKey: 'key'};
+  let providerStarted, finishOlder;
+  const started = new Promise(resolve => { providerStarted = resolve; });
+  const olderResult = new Promise(resolve => { finishOlder = resolve; });
+  const older = verifyAndSaveAccess({...options, billingVerifier: () => {
+    providerStarted(usedConnections);
+    return olderResult;
+  }});
+  const olderRejected = assert.rejects(older, /superseded/);
+  assert.equal(await started, 0);
+  await verifyAndSaveAccess({...options, billingVerifier: async () => ({active: false, expiresAt: null})});
+  finishOlder({active: true, expiresAt: new Date(Date.now() + 60000).toISOString()});
+  await olderRejected;
+  assert.equal((await db.query('SELECT active FROM subscription_access')).rows[0].active,false);
   for(const route of ['/dev/cycle/sync','/cycle/profile','/cycle/days','/cycle/reset'])assert.equal(isPaidRoute(route),true);
   for(const route of ['/billing/status','/users/me','/support/messages','/health'])assert.equal(isPaidRoute(route),false);
  }finally{await db.close();}

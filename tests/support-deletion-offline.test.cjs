@@ -60,9 +60,11 @@ test('support retries retain one request and deletion saga resumes after externa
       (await db.query('SELECT status FROM support_messages')).rows[0].status,
       'sent',
     );
-    const { requestDeletion, finishDeletion } =
+    const { requestDeletion, finishDeletion, claimPendingDeletion } =
       await import('../server/api/account-deletion.mjs');
     await requestDeletion(adapter, 'one');
+    assert.equal(await claimPendingDeletion(adapter), 'one');
+    assert.equal(await claimPendingDeletion(adapter), undefined);
     await assert.rejects(
       finishDeletion(adapter, 'one', async () => {
         throw Error('unavailable');
@@ -77,6 +79,9 @@ test('support retries retain one request and deletion saga resumes after externa
       (await db.query('SELECT * FROM account_deletions')).rows.length,
       1,
     );
+    await requestDeletion(adapter, 'later-account');
+    assert.equal(await claimPendingDeletion(adapter), 'later-account');
+    await finishDeletion(adapter, 'later-account', async () => {});
     await finishDeletion(adapter, 'one', async () => {});
     assert.equal((await db.query('SELECT * FROM users')).rows.length, 0);
     assert.equal(

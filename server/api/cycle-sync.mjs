@@ -1,7 +1,9 @@
+import { isCalendarDate } from './reset-range.mjs';
 import { randomUUID } from 'node:crypto';
 const response = (statusCode, body) => ({ statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) });
 const row = r => ({ date: r.entry_date, kind: r.kind, confirmed: r.confirmed, flow: r.flow, mucus: r.cervical_mucus, mood: r.mood, symptoms: r.symptoms, notes: r.notes, diary: r.diary, diaryStyle: r.diary_style, reflection: r.reflection, deleted: !!r.deleted_at, revision: Number(r.sync_revision) });
 export async function handleCycleSync(db, userSub, method, body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return response(400, { error: 'Invalid sync request' });
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -13,16 +15,16 @@ export async function handleCycleSync(db, userSub, method, body) {
     const state = stateResult.rows[0];
     if (method === 'GET') {
       const since = Number(body.since ?? 0);
-      const after = typeof body.after === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.after) ? body.after : '0001-01-01';
+      const after = isCalendarDate(body.after) ? body.after : null;
       if (!Number.isSafeInteger(since) || since < 0) { await client.query('ROLLBACK'); return response(400, { error: 'Invalid cursor' }); }
       const result = await client.query(`SELECT to_char(entry_date,'YYYY-MM-DD') AS entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,diary_style,reflection,deleted_at,sync_revision
-        FROM cycle_day_entries WHERE user_id=$1 AND sync_revision>$2 ORDER BY sync_revision,entry_date LIMIT 251`, [userId, since]);
+        FROM cycle_day_entries WHERE user_id=$1 AND (sync_revision>$2 OR (sync_revision=$2 AND entry_date>$3::date)) ORDER BY sync_revision,entry_date LIMIT 251`, [userId, since, after === '0001-01-01' ? null : after]);
       await client.query('COMMIT');
       return response(200, { generation: Number(state.generation), resetFrom: state.reset_from, resetTo: state.reset_to, revision: Number(state.revision), entries: result.rows.slice(0,250).map(row), nextCursor: result.rows.length > 250 ? { revision: Number(result.rows[249].sync_revision), date: result.rows[249].entry_date } : null });
     }
     if (method !== 'POST') { await client.query('ROLLBACK'); return response(405, { error: 'Method not allowed' }); }
     const { mutationId, generation, baseRevision, entry } = body;
-    if (typeof mutationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mutationId) || !Number.isSafeInteger(generation) || !Number.isSafeInteger(baseRevision) || !entry || typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date) || Number.isNaN(Date.parse(entry.date))) {
+    if (typeof mutationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mutationId) || !Number.isSafeInteger(generation) || !Number.isSafeInteger(baseRevision) || !isCalendarDate(entry?.date)) {
       await client.query('ROLLBACK'); return response(400, { error: 'Invalid mutation' });
     }
     if (generation !== Number(state.generation)) { await client.query('ROLLBACK'); return response(409, { error: 'RESET_GENERATION_CHANGED', generation: Number(state.generation) }); }

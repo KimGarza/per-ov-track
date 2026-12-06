@@ -1,44 +1,39 @@
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Text } from '@/components/Themed';
-import { useAppTheme } from '@/components/ThemeProvider';
-import { useCycleData } from '@/components/CycleDataProvider';
-import { useToday } from '@/components/useToday';
-import { DayEditor } from '@/components/DayEditor';
-import { BibleGuidance } from '@/components/BibleGuidance';
-import { DailyReflection } from '@/components/DailyReflection';
-import { daysBetween, parseDate } from '@/utils/cycle';
+import { View } from "react-native";
+import { Text } from "./Themed";
+import { useAppTheme } from "./ThemeProvider";
+import { useCycleData } from "./CycleDataProvider";
+import { useToday } from "./useToday";
+import { BibleGuidance } from "./BibleGuidance";
+import { analyzeCycles } from "@/utils/cycleInsights";
+import { cycleTimeline } from "@/utils/cycleModel";
+import { daysBetween, parseDate } from "@/utils/cycle";
 
 export function InsightsContent() {
-  const { theme, styles: g } = useAppTheme();
-  const { data, ready } = useCycleData();
+  const { styles: g } = useAppTheme();
+  const { data, ready, onboarding } = useCycleData();
   const today = useToday();
-  const [editingDay, setEditingDay] = useState<string | null>(null);
-  const recent = Object.entries(data.journal).filter(([day]) => day <= today && daysBetween(day, today) < 30).sort(([a], [b]) => b.localeCompare(a));
-  const counts = new Map<string, number>();
-  for (const [, entry] of recent) {
-    const mood = entry.mood.trim().toLowerCase();
-    if (mood) counts.set(mood, (counts.get(mood) ?? 0) + 1);
-  }
-  const common = [...counts].sort((a, b) => b[1] - a[1])[0];
-  return <View style={{ gap: theme.spacing.md }}>
-      <Text style={[g.body, { color: theme.colors.muted }]}>A place to notice your heart, seek wisdom, and take a small step with Jesus.</Text>
-      {!ready ? <Text style={[g.body, { color: theme.colors.text }]}>Loading your reflections…</Text> : <>
-        <View style={[g.card, { gap: theme.spacing.sm }]}>
-          <Text style={[g.heading, { fontSize: 30 }]}>How are you feeling today?</Text>
-          <Text style={g.body}>{data.journal[today]?.mood ? `You logged: ${data.journal[today].mood}` : 'There is room to be honest here.'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setEditingDay(today)} style={g.button}><Text style={g.buttonText}>{data.journal[today] ? 'Edit today’s feelings' : 'Log today’s feelings'}</Text></Pressable>
-        </View>
-        <View style={[g.card, { gap: theme.spacing.sm }]}>
-          <Text style={[g.heading, { fontSize: 30 }]}>Patterns to notice</Text>
-          <Text style={g.body}>{recent.length >= 3 && common ? `You wrote “${common[0]}” on ${common[1]} of your ${recent.length} check-in days in the last 30 days. What tended to happen before that feeling?` : 'A few check-ins can help you notice repeated feelings and what brings them up. Start by naming how you feel today.'}</Text>
-          {recent.slice(0, 5).map(([day, entry]) => <Pressable key={day} accessibilityRole="button" accessibilityLabel={`Edit check-in for ${day}`} onPress={() => setEditingDay(day)} style={[g.outlineButton, { flexDirection: 'row', justifyContent: 'space-between', gap: theme.spacing.sm }]}>
-            <Text style={{ color: theme.colors.text }}>{parseDate(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text><Text numberOfLines={1} style={{ color: theme.colors.muted, flex: 1, textAlign: 'right' }}>{entry.mood || 'Check-in saved'}</Text>
-          </Pressable>)}
-        </View>
-        <BibleGuidance />
-        <DailyReflection key={today} day={today} />
-      </>}
-    {editingDay && <DayEditor key={editingDay} day={editingDay} onClose={() => setEditingDay(null)} />}
+  const stats = analyzeCycles(data, today, onboarding);
+  const next = cycleTimeline(data, onboarding, today, parseDate(today)).nextPeriodStart;
+  if (!ready) return <Text style={g.body}>Loading cycle insights…</Text>;
+  return <View style={g.stack}>
+    <View style={[g.card, g.stack]}>
+      <Text style={g.heading}>Your cycles</Text>
+      {next && <Text style={g.body}>Estimated next period in {daysBetween(today, next)} days · {next}</Text>}
+      {stats.intervals.length > 0
+        ? stats.intervals.slice(-6).reverse().map(({ start, nextStart, days }) => <Text key={start} style={g.body}>{start} – {nextStart} · {days} days between logged starts</Text>)
+        : <Text style={g.caption}>Log period starts to see the time between them.</Text>}
+      {stats.observedPeriodLength !== null && <Text style={g.body}>Typical logged period: {stats.observedPeriodLength} days</Text>}
+      {stats.variabilityDays !== null && <Text style={g.body}>Recent cycle lengths vary by {stats.variabilityDays} days.</Text>}
+      <Text style={g.caption}>Gaps in logging can affect these totals. Estimates do not confirm ovulation.</Text>
+    </View>
+    <View style={[g.card, g.stack]}>
+      <Text style={g.sectionHeading}>Cycle phases</Text>
+      <Text style={g.body}>Menstruation · Bleeding at the start of a cycle.</Text>
+      <Text style={g.body}>Follicular · The part of the cycle leading up to ovulation.</Text>
+      <Text style={g.body}>Ovulation · An ovary releases an egg.</Text>
+      <Text style={g.body}>Luteal · The part of the cycle after ovulation.</Text>
+      <Text style={g.caption}>Tip: Record period starts and ends as they happen to build a clearer picture of your own pattern.</Text>
+    </View>
+    <BibleGuidance />
   </View>;
 }

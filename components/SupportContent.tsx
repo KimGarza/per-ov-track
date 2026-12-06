@@ -6,9 +6,10 @@ import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { refreshSession } from "@/src/services/auth";
 import { discardDraft } from "@/src/services/sync/engine";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { Text } from "./Themed";
 import { ActionButton } from "./ActionButton";
+import { Dropdown } from "./Dropdown";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useAppTheme } from "./ThemeProvider";
 export function SupportContent({ onClose }: { onClose: () => void }) {
@@ -26,7 +27,6 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
     draft.setValue((p) => ({ ...p, category, operationId: randomUUID() }));
   const setSupportMessage = (message: string) =>
     draft.setValue((p) => ({ ...p, message, operationId: randomUUID() }));
-  const [topicsOpen, setTopicsOpen] = useState(false);
   const [supportSent, setSupportSent] = useState(false);
   const [resetError, setResetError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -90,62 +90,13 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       <Text style={g.caption}>
         Choose a topic and tell us what&apos;s on your mind.
       </Text>
-      <View
-        style={{
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: 12,
-          backgroundColor: theme.colors.surface,
-          overflow: "hidden",
-        }}
-      >
-        <Pressable
-          disabled={busy}
-          accessibilityRole="combobox"
-          accessibilityLabel="Support topic"
-          accessibilityValue={{ text: supportCategory }}
-          accessibilityState={{ expanded: topicsOpen }}
-          onPress={() => setTopicsOpen((value) => !value)}
-          style={{
-            minHeight: 48,
-            padding: 14,
-            flexDirection: "row",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <Text style={g.body}>{supportCategory}</Text>
-          <Text style={g.body}>{topicsOpen ? "▴" : "▾"}</Text>
-        </Pressable>
-        {topicsOpen && (
-          <View
-            accessibilityRole="list"
-            style={{ borderTopWidth: 1, borderColor: theme.colors.border }}
-          >
-            {categories.map((category) => (
-              <Pressable
-                key={category}
-                accessibilityRole="button"
-                accessibilityState={{ selected: supportCategory === category }}
-                onPress={() => {
-                  setSupportCategory(category);
-                  setTopicsOpen(false);
-                }}
-                style={{
-                  minHeight: 44,
-                  padding: 12,
-                  backgroundColor:
-                    supportCategory === category
-                      ? theme.colors.roseWash
-                      : theme.colors.surface,
-                }}
-              >
-                <Text style={g.body}>{category}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
+      <Dropdown
+        label="Support topic"
+        value={supportCategory}
+        options={categories.map((category) => ({ value: category, label: category }))}
+        onChange={setSupportCategory}
+        disabled={busy || !draft.ready}
+      />
       <TextInput
         multiline
         editable={!busy && draft.ready}
@@ -154,7 +105,6 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         placeholderTextColor={theme.colors.placeholder}
         maxLength={4000}
         value={supportMessage}
-        onFocus={() => setTopicsOpen(false)}
         onChangeText={(value) => {
           setSupportMessage(value);
         }}
@@ -187,7 +137,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       {!!resetError && (
         <Text
           accessibilityRole="alert"
-          style={{ color: theme.colors.todayPeriod }}
+          style={g.errorText}
         >
           {resetError}
         </Text>

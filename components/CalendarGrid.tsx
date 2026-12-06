@@ -12,79 +12,10 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
+import { DropMarker, FlowerMarker } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-export function DropMarker({ color, size }: { color: string; size?: number }) {
-  return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      testID="menstrual-drop"
-      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
-    >
-      <View
-        style={{
-          position: "absolute",
-          width: "70%",
-          height: "70%",
-          left: "15%",
-          top: "17%",
-          backgroundColor: color,
-          borderTopLeftRadius: 2,
-          borderTopRightRadius: 100,
-          borderBottomLeftRadius: 100,
-          borderBottomRightRadius: 100,
-          transform: [{ rotate: "45deg" }],
-        }}
-      />
-    </View>
-  );
-}
-export function FlowerMarker({
-  color,
-  size,
-}: {
-  color: string;
-  size?: number;
-}) {
-  return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
-    >
-      {Array.from({ length: 5 }, (_, index) => {
-        const angle = ((index * 72 - 90) * Math.PI) / 180;
-        return (
-          <View
-            key={index}
-            style={{
-              position: "absolute",
-              width: "52%",
-              height: "52%",
-              borderRadius: 100,
-              left: `${24 + 24 * Math.cos(angle)}%`,
-              top: `${24 + 24 * Math.sin(angle)}%`,
-              backgroundColor: color,
-            }}
-          />
-        );
-      })}
-      <View
-        style={{
-          position: "absolute",
-          left: "20%",
-          top: "20%",
-          width: "60%",
-          height: "60%",
-          borderRadius: 100,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
-}
 export function MonthNavigation({
   month,
   onChange,
@@ -182,7 +113,11 @@ export function CalendarGrid({
   onSelect,
   maxSelectableDate,
   rowHeight: requestedRowHeight,
+  historicalBefore,
+  onBlankPress,
 }: {
+  historicalBefore?: string;
+  onBlankPress?: () => void;
   observations?: Record<string, CycleObservation>;
   lutealProgress?: Record<string, number>;
   maxSelectableDate?: string;
@@ -237,7 +172,7 @@ export function CalendarGrid({
             new Date(month.getFullYear(), month.getMonth(), 1).getDay() +
             1;
           if (day < 1 || day > totalDays)
-            return <View key={index} style={[s.cell, { height: rowHeight }]} />;
+            return onBlankPress ? <Pressable key={index} accessible={false} tabIndex={-1} onPress={onBlankPress} style={[s.cell, { height: rowHeight }]} /> : <View key={index} style={[s.cell, { height: rowHeight }]} />;
           const key = dateKey(
             new Date(month.getFullYear(), month.getMonth(), day),
           );
@@ -259,6 +194,7 @@ export function CalendarGrid({
             : fill;
           const phase = !kind && !inRange ? phases[key] : undefined;
           const isToday = key === today;
+          const historical = !!historicalBefore && key < historicalBefore;
           const observation = observations[key];
           const bleeding =
             observation?.kind === "menstrual"
@@ -323,7 +259,7 @@ export function CalendarGrid({
                   estimated={!!estimated}
                   fill={
                     kind
-                      ? displayFill
+                      ? historical ? mixColor(displayFill, "#B39470", 0.7) : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
                         : phase === "follicular"
@@ -345,7 +281,7 @@ export function CalendarGrid({
                       fontSize: 10,
                     }}
                   >
-                    ✝
+                    {holidays[key].icon ?? "✝"}
                   </Text>
                 )}
                 <Text
@@ -408,7 +344,10 @@ export function DayVisual({
     kind === "menstrual" ? (
       <DropMarker color={color} />
     ) : kind === "ovulation" ? (
-      <FlowerMarker color={color} />
+      <View style={StyleSheet.absoluteFill}>
+        <FlowerMarker color={color} />
+        {estimated && <View style={{ position: "absolute", inset: "18%", transform: [{ rotate: "36deg" }] }}><FlowerMarker color={mixColor(color, border, 0.35)} /></View>}
+      </View>
     ) : (
       <View
         style={[
@@ -516,7 +455,7 @@ export function CalendarLegend({ compact = false }: { compact?: boolean }) {
       >
         <View style={s.legendItem}>
           <DropMarker color={theme.colors.calendarPeriod} size={15} />
-          <Text style={s.legendText}>Tracked period</Text>
+          <Text style={s.legendText}>Logged period</Text>
         </View>
         <View style={s.legendItem}>
           <DropMarker
@@ -527,7 +466,7 @@ export function CalendarLegend({ compact = false }: { compact?: boolean }) {
             )}
             size={15}
           />
-          <Text style={s.legendText}>Predicted</Text>
+          <Text style={s.legendText}>Estimated period</Text>
         </View>
         <View style={s.legendItem}>
           <FlowerMarker

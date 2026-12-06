@@ -6,6 +6,7 @@ export type CycleInsights = {
   intervals: CycleInterval[];
   cycleLength: number;
   periodLength: number;
+  observedPeriodLength: number | null;
   completedCycles: number;
   median: number | null;
   average: number | null;
@@ -99,6 +100,7 @@ export function analyzeCycles(
     intervals,
     cycleLength,
     periodLength,
+    observedPeriodLength: median(lengths),
     completedCycles: recent.length,
     median: center,
     average,

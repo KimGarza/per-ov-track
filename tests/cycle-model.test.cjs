@@ -124,9 +124,11 @@ test("suspected ovulation suggests a future period without inventing a historica
   const result = cycleTimeline(d, config, today, month);
   assert.equal(result.anchor, undefined);
   assert.equal(result.predicted["2026-10-15"], "menstrual");
+  assert.equal(result.nextPeriodStart, "2026-10-15");
   const old = start(data(), "2026-01-01");
   const stale = cycleTimeline(old, config, today, month);
   assert.equal(stale.stale, true);
+  assert.equal(stale.nextPeriodStart, undefined);
   assert.equal(Object.keys(stale.predicted).length, 0);
 });
 test("reported starts across missed months preserve the observed gap instead of dividing it into invented cycles; explicit end dates alone teach duration", () => {
