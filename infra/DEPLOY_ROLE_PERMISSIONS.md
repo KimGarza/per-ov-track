@@ -29,3 +29,7 @@ Target IAM role: `github-crimson-rhythm-deploy-role` in AWS account `73158430499
 ## Unified sync/support deployment additions
 
 The existing Lambda stack now also creates `crimrhyth-<env>-external-relay` and its named execution role. Compare existing grants for creating/updating/passing `crimrhyth-<env>-external-relay-role`, Lambda resource policy management, and EventBridge `PutRule`, `DescribeRule`, `PutTargets`, `RemoveTargets`, `DeleteRule`, `ListTargetsByRule` on the maintenance schedule. The existing endpoint stack adds a Lambda interface endpoint. Keep the current deployment trust relationship and EAS pause unchanged. These are additions to review, not instructions to replace an IAM policy.
+
+## Cognito account-linking deployment
+
+The Cognito base stack attaches a pre-sign-up Lambda named `crimrhyth-<env>-account-linker` and creates `crimrhyth-<env>-account-linker-role`. The deployment role needs permission to manage that function and its Cognito invocation permission, manage the named execution role and policy attachments, and pass that role to Lambda. The function's Cognito policy scopes account lookup and linking to the environment's user pool.
