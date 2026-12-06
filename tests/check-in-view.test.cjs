@@ -80,6 +80,7 @@ function render(day) {
                 disabled: editable === false,
               }),
           };
+        if (name === "./CycleMarkers") return { FlowerMarker: () => null, DropMarker: () => null };
         if (name === "expo-symbols") return { SymbolView: () => null };
         if (name.endsWith("/Themed")) return { Text: text };
         if (name.endsWith("/cycle")) return cycle;
@@ -182,9 +183,10 @@ test("today opens directly in the shared check-in form with encouragement and Sa
   assert.match(html, /<textarea/);
 });
 
-test("future days show only the restriction, without disabled editing controls", () => {
+test("future days show a forecast state without editing controls", () => {
   const html = render("2099-01-01");
-  assert.match(html, /cannot add a check-in for a future day/);
+  assert.match(html, /You can log this day when it arrives/);
+  assert.match(html, /No cycle forecast for this day/);
   assert.doesNotMatch(
     html,
     /textarea|Your cycle on this day|Menstrual|Ovulation|Save check-in|✎ Edit/,

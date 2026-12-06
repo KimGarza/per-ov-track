@@ -167,7 +167,7 @@ function RootLayoutNav() {
             name="reset-password"
             options={{ headerShown: false }}
           />
-          <Stack.Screen name="welcome" options={{ headerShown: false }} />
+          <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
         </Stack.Protected>
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
         <Stack.Protected guard={!!session && termsAccepted && canEnter}>

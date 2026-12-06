@@ -22,10 +22,13 @@ export function JumpToDateModal({ visible, initial, onClose, onJump }: {
   };
   const input = (label: string, value: string, onChangeText: (value: string) => void, maxLength: number) =>
     <View style={{ flex: 1, gap: 4 }}><Text style={g.label}>{label}</Text><TextInput accessibilityLabel={label} keyboardType="number-pad" value={value} onChangeText={onChangeText} maxLength={maxLength} style={g.input} /></View>;
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+  return <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
     <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: theme.colors.overlay }}>
       <View style={[g.card, { gap: 14, maxWidth: 450, width: '100%', alignSelf: 'center' }]}>
-        <Text style={g.heading}>Jump to date</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text style={g.heading}>Jump to date</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close jump to date" onPress={onClose} style={{ padding: 12 }}><Text style={g.label}>×</Text></Pressable>
+        </View>
         <Text style={g.caption}>Choose a month or type the day, month and year.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {months.map((name, i) => <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: Number(month) === i + 1 }} onPress={() => setMonth(String(i + 1))} style={[g.outlineButton, { paddingHorizontal: 12, backgroundColor: Number(month) === i + 1 ? theme.colors.roseWash : theme.colors.surface }]}><Text style={g.label}>{name}</Text></Pressable>)}
@@ -37,8 +40,6 @@ export function JumpToDateModal({ visible, initial, onClose, onJump }: {
         </View>
         {!!error && <Text accessibilityRole="alert" style={{ color: theme.colors.todayPeriod }}>{error}</Text>}
         <Pressable accessibilityRole="button" onPress={jump} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => { onJump(new Date()); onClose(); }} style={g.outlineButton}><Text style={g.label}>Back to today</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={onClose} style={g.outlineButton}><Text style={g.label}>Cancel</Text></Pressable>
       </View>
     </View>
   </Modal>;

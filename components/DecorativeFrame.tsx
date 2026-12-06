@@ -43,7 +43,7 @@ export function DecorativeFrame({
                 [edge]: 0,
                 top: 10,
                 bottom: 10,
-                width: 52,
+                width: 64,
                 justifyContent: "center",
               }}
             >
@@ -52,8 +52,7 @@ export function DecorativeFrame({
                 resizeMode="contain"
                 style={{
                   width: "100%",
-                  aspectRatio: 1 / 3,
-                  maxHeight: "100%",
+                  height: "100%",
                   transform: [{ scaleX: edge === "right" ? -1 : 1 }],
                 }}
               />

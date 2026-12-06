@@ -50,7 +50,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close navigation and content" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
-          <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border }}>
+          <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border, borderTopRightRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card, overflow: "hidden" }}>
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {!compact && <Text style={[g.heading, { flex: 1, fontSize: 25 }]}>✝ Crimson Rhythm</Text>}

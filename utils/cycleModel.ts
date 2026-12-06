@@ -99,6 +99,7 @@ export function cycleTimeline(
     uncertaintyDays,
     cycleDay: anchor ? daysBetween(anchor, today) + 1 : null,
     stale: false,
+    nextPeriodStart: undefined as string | undefined,
   };
   if (
     config.predictionsEnabled === false ||
@@ -128,6 +129,7 @@ export function cycleTimeline(
   if (futureBase && !result.stale)
     for (let i = 0; i < 3; i++) {
       const d = addDays(futureBase, i * cycleLength);
+      if (d > today && !result.nextPeriodStart) result.nextPeriodStart = d;
       if (!anchors.includes(d)) anchors.push(d);
     }
   anchors.sort();

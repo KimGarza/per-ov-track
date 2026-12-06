@@ -185,7 +185,7 @@ export function AccountContent({
       }}
     >
       {section === "account" && (
-        <View style={[g.card, { width: "100%", gap: 16 }]}>
+        <View style={[g.card, { width: "100%", gap: 16, borderWidth: 0 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Pressable
               accessibilityRole="button"

@@ -1,3 +1,6 @@
+import { CalendarGrid } from "@/components/CalendarGrid";
+import { useToday } from "@/components/useToday";
+import { parseDate } from "@/utils/cycle";
 import { useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
@@ -9,17 +12,27 @@ import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
-  const { styles: g } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const { signOut } = useAuth();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
+  const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.accessKind === 'free';
+  const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
   return (
     <SafeAreaView style={g.screen}>
-      <ScrollView contentContainerStyle={[g.content, { maxWidth: 520 }]}>
+      {blocked && (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", inset: 0, padding: 18 }}>
+          <View style={g.card}>
+            <Text style={g.heading}>{parseDate(today).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
+            <CalendarGrid month={parseDate(today)} today={today} days={{}} onSelect={() => {}} />
+          </View>
+        </View>
+      )}
+      <ScrollView style={blocked ? { backgroundColor: theme.colors.overlay } : undefined} contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
         <View style={[g.card, g.stack]}>
           <Text accessibilityRole="header" style={g.heading}>
             Choose your plan
@@ -82,9 +95,9 @@ export default function SubscribeScreen() {
               )}
             </>
           )}
-          <ActionButton onPress={() => router.push('/account')}>
+          {!blocked && <ActionButton onPress={() => router.push('/account')}>
             My Account &amp; Privacy
-          </ActionButton>
+          </ActionButton>}
           <ActionButton onPress={() => router.push('/support')}>
             Help &amp; Support
           </ActionButton>

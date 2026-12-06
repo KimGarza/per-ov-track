@@ -1,5 +1,5 @@
 import { userError } from "@/src/services/diagnostics";
-import { LegalLinks } from "./LegalContent";
+import { LegalContent } from "./LegalContent";
 import { useAuth } from "@/src/providers/AuthProvider";
 import {
   AuthenticationError,
@@ -21,6 +21,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -142,6 +143,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   if (session) return <Redirect href="/" />;
   const emailError =
     submitted && !validEmail(normalizeEmail(email))
@@ -194,7 +196,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       else
         setError(
           e instanceof AuthenticationError
-            ? e.message
+            ? mode === "signin" && ["NotAuthorizedException", "UserNotFoundException"].includes(e.code)
+              ? "Email or password is incorrect."
+              : e.message
             : userError(e, "Could not complete sign-in. Please try again."),
         );
     } finally {
@@ -230,7 +234,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(
             () => null,
           )) === "yes";
-        await signInWithEmail(address, password, agreed || pendingSignup);
+        await signInWithEmail(address, password, pendingSignup);
         if (pendingSignup)
           await AsyncStorage.removeItem(
             `crimson:terms-pending:${address}`,
@@ -270,6 +274,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const social = mode === "signin" || mode === "signup";
   return (
     <SafeAreaView style={g.screen}>
+      {legal && <Modal visible animationType="none" onRequestClose={() => setLegal(null)}>
+        <SafeAreaView style={g.screen}>
+          <View style={{ alignItems: "flex-end", paddingHorizontal: 16 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close legal document" onPress={() => setLegal(null)} style={{ padding: 14 }}><Text style={g.heading}>×</Text></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={g.content}><LegalContent terms={legal === "terms"} /></ScrollView>
+        </SafeAreaView>
+      </Modal>}
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -309,6 +322,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         ? "Enter your emailed code and choose a new password."
                         : "Choose how you want to sign-in."}
               </Text>
+              {!!error && (
+                <Text accessibilityRole="alert" style={g.errorText}>
+                  {error}
+                </Text>
+              )}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
                   {params.notice}
@@ -364,7 +382,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <Text style={g.caption}>{passwordRequirements}</Text>
                 </>
               )}
-              {(mode === "signup" || mode === "signin") && (
+              {mode === "signup" && (
                 <View
                   style={[
                     g.choiceRow,
@@ -389,18 +407,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     </Text>
                   </Pressable>
                   <Text style={[g.caption, { flex: 1 }]}>
-                    I agree to the Terms and Conditions and Privacy Policy.
+                    I agree to the{" "}
+                    <Text accessibilityRole="link" onPress={() => setLegal("terms")} style={g.linkText}>Terms and Conditions</Text>
+                    {" and "}
+                    <Text accessibilityRole="link" onPress={() => setLegal("privacy")} style={g.linkText}>Privacy Policy</Text>.
+
                   </Text>
                 </View>
               )}
               {mode === "signup" && !agreed && (
                 <Text accessibilityRole="alert" style={g.caption}>
                   Agree above before creating an account.
-                </Text>
-              )}
-              {!!error && (
-                <Text accessibilityRole="alert" style={g.errorText}>
-                  {error}
                 </Text>
               )}
               {!!message && (
@@ -424,7 +441,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 }
                 onPress={submit}
               />
-              {social && <LegalLinks />}
+
               {busy && (
                 <ActivityIndicator
                   color={theme.colors.rose}

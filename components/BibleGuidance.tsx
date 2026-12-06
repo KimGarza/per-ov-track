@@ -62,7 +62,6 @@ function GuidanceReader({ reading, onClose }: { reading: { title: string; cards:
           <Text accessibilityRole="header" style={[g.heading, { fontSize: 30 }]}>{card.verse.reference}</Text>
           <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 25, lineHeight: 32 }}>{card.verse.text}</Text>
           <Text style={g.body}>{card.explanation}</Text>
-          <View style={[g.card, { padding: theme.spacing.md, backgroundColor: theme.colors.roseWash }]}><Text style={{ color: theme.colors.text, fontWeight: '600', marginBottom: theme.spacing.xs }}>A small step</Text><Text style={g.body}>{card.goal}</Text></View>
         </View>)}
       </ScrollView>
     </View>

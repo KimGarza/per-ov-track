@@ -131,6 +131,52 @@ export function ClearCycleData() {
     }
   };
 
+  const reviewSelection = valid && count && (
+        <View style={[g.formSection, { paddingTop: 4 }]}>
+          <Text style={g.body}>
+            {scope === "all"
+              ? "All saved dates"
+              : `${displayDate(from ?? today)} – ${displayDate(through ?? today)} · ${count.calendarDays} calendar days`}
+          </Text>
+          <Text style={g.caption}>
+            {count.recordedDays} saved days. Includes cycle markings, check-ins,
+            journal pages and reflections.
+            {scope === "all"
+              ? " Clearing all also resets cycle setup."
+              : " Records outside this selection stay unchanged."}
+          </Text>
+          {!count.recordedDays ? (
+            <Text style={g.caption}>No saved records in this selection.</Text>
+          ) : confirming ? (
+            <>
+              <Text accessibilityRole="alert" style={g.body}>
+                Permanently clear these records? This cannot be undone.
+              </Text>
+              <View style={g.tagRow}>
+                <ActionButton
+                  variant="danger"
+                  disabled={busy}
+                  onPress={() => {
+                    void clear();
+                  }}
+                >
+                  {busy ? "Clearing…" : scope === "all" ? "Clear all cycle data" : scope === "month" ? "Clear selected month data" : "Clear current cycle"}
+                </ActionButton>
+                <ActionButton disabled={busy} onPress={() => setReview(null)}>
+                  Keep data
+                </ActionButton>
+              </View>
+            </>
+          ) : (
+            <ActionButton
+              disabled={busy}
+              onPress={() => setReview(fingerprint)}
+            >
+              {scope === "all" ? "Review all cycle data" : scope === "month" ? "Review selected month data" : "Review current cycle"}
+            </ActionButton>
+          )}
+        </View>
+      );
   return (
     <View style={g.stack}>
       <View style={g.sectionRule}>
@@ -174,9 +220,10 @@ export function ClearCycleData() {
               : "Nothing logged yet"}
         </Text>
       </Pressable>
+      {scope === "current" && reviewSelection}
       <View style={[g.card, { padding: 14, gap: 12 }]}>
         <View>
-          <Text style={g.body}>Choose months</Text>
+          <Text style={g.body}>Clear by month</Text>
           <Text style={g.caption}>Browse months with saved cycle marks.</Text>
         </View>
         {scope === "month" && month && (
@@ -349,6 +396,7 @@ export function ClearCycleData() {
             })}
           </ScrollView>
         )}
+        {scope === "month" && reviewSelection}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -366,7 +414,7 @@ export function ClearCycleData() {
         style={[g.choiceRow, scope === "all" && g.tagSelected]}
       >
         <View style={{ flex: 1 }}>
-          <Text style={g.body}>All cycle data</Text>
+          <Text style={g.body}>Clear all cycle data</Text>
           <Text style={g.caption}>
             {dates.length
               ? `${dates.length} saved days · includes the full saved history`
@@ -375,52 +423,7 @@ export function ClearCycleData() {
         </View>
         <Text style={g.caption}>{scope === "all" ? "✓" : "›"}</Text>
       </Pressable>
-      {valid && count && (
-        <View style={[g.formSection, { paddingTop: 4 }]}>
-          <Text style={g.body}>
-            {scope === "all"
-              ? "All saved dates"
-              : `${displayDate(from ?? today)} – ${displayDate(through ?? today)} · ${count.calendarDays} calendar days`}
-          </Text>
-          <Text style={g.caption}>
-            {count.recordedDays} saved days. Includes cycle markings, check-ins,
-            journal pages and reflections.
-            {scope === "all"
-              ? " Clearing all also resets cycle setup."
-              : " Records outside this selection stay unchanged."}
-          </Text>
-          {!count.recordedDays ? (
-            <Text style={g.caption}>No saved records in this selection.</Text>
-          ) : confirming ? (
-            <>
-              <Text accessibilityRole="alert" style={g.body}>
-                Permanently clear these records? This cannot be undone.
-              </Text>
-              <View style={g.tagRow}>
-                <ActionButton
-                  variant="danger"
-                  disabled={busy}
-                  onPress={() => {
-                    void clear();
-                  }}
-                >
-                  {busy ? "Clearing…" : "🗑  Clear selected data"}
-                </ActionButton>
-                <ActionButton disabled={busy} onPress={() => setReview(null)}>
-                  Keep data
-                </ActionButton>
-              </View>
-            </>
-          ) : (
-            <ActionButton
-              disabled={busy}
-              onPress={() => setReview(fingerprint)}
-            >
-              🗑 Clear selected data
-            </ActionButton>
-          )}
-        </View>
-      )}
+      {scope === "all" && reviewSelection}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>
           {message}
