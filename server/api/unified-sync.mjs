@@ -35,6 +35,7 @@ export function validateDocument(key, v) {
           "confirmed",
           "flow",
           "bleedingType",
+          "otherObservation",
           "periodPosition",
           "periodStart",
           "unexpected",
@@ -49,6 +50,7 @@ export function validateDocument(key, v) {
         ].includes(k),
       ) &&
       (v.date == null || v.date === d) &&
+      (v.otherObservation == null || (v.kind == null && ["spotting", "unknown bleeding", "discharge", "unsure", "sticky discharge", "creamy discharge", "watery discharge", "stretchy discharge"].includes(v.otherObservation))) &&
       (v.flow == null || v.kind === "menstrual") &&
       (v.mucus == null || v.kind === "ovulation") &&
       (["bleedingType", "periodPosition", "periodStart", "unexpected"].every(

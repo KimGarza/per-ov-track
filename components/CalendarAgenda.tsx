@@ -14,7 +14,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   onSelect: (day: string) => void;
   onNavigate: (day: Date) => void;
 }) {
-  const { styles: g } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const monthStart = dateKey(new Date(focus.getFullYear(), focus.getMonth(), 1));
   const monthEnd = dateKey(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
   const { starts } = cycleContext(data, settings, today);
@@ -40,7 +40,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
 
   const timelines = new Map<string, ReturnType<typeof cycleTimeline>>();
   const days = Array.from({ length: daysBetween(from, through) + 1 }, (_, i) => addDays(from, i));
-  return <View style={g.stack}>
+  return <View>
     {cycleNavigation}
     {mode === "cycle" && <Text style={g.caption}>{from} – {through}{expected ? " · estimated end" : ""}</Text>}
     {days.map((day) => {
@@ -57,6 +57,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       const lines = [
         marking && `${data.pendingDays?.[day] ? "Planned" : "Logged"} · ${marking === "menstrual" ? "bleeding" : "ovulation"}`,
         predicted && `Estimated · ${predicted === "menstrual" ? "period" : "ovulation"}`,
+        observation?.kind === "other" && `Observed · ${observation.detail}`,
         observation?.kind === "menstrual" && observation.flow && `Flow · ${observation.flow}`,
         observation?.kind === "ovulation" && observation.mucus && `Cervical mucus · ${observation.mucus}`,
         entry?.mood && `Mood · ${entry.mood}`,
@@ -64,9 +65,30 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
         entry?.notes && `Notes · ${entry.notes}`,
         data.diary?.[day] && `Journal · ${data.diary[day]}`,
       ].filter(Boolean);
-      return <Pressable key={day} accessibilityRole="button" onPress={() => onSelect(day)} style={[g.card, { gap: 4 }]}>
-        <Text style={g.label}>{parseDate(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}{day === today ? " · Today" : ""}</Text>
-        {lines.length ? lines.map((line, i) => <Text key={i} style={g.body}>{line}</Text>) : <Text style={g.caption}>No entries</Text>}
+      const date = parseDate(day);
+      const isToday = day === today;
+      return <Pressable
+        key={day}
+        accessibilityRole="button"
+        accessibilityLabel={date.toDateString() + (isToday ? " · Today" : "") + " · " + (lines.join(", ") || "No entries")}
+        onPress={() => onSelect(day)}
+        style={({ pressed }) => ({
+          flexDirection: "row",
+          alignItems: "center",
+          paddingVertical: theme.spacing.md,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.colors.border,
+          backgroundColor: isToday || pressed ? theme.colors.roseWash : "transparent",
+        })}
+      >
+        <View style={{ width: 66, alignItems: "center", borderRightWidth: 1, borderRightColor: theme.colors.border }}>
+          <Text style={g.eyebrow}>{date.toLocaleDateString(undefined, { weekday: "short" })}</Text>
+          <Text style={[g.heading, { fontSize: 32, lineHeight: 36 }]}>{date.getDate()}</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, paddingHorizontal: theme.spacing.md }}>
+          {isToday && <Text style={g.label}>Today</Text>}
+          {lines.length ? lines.map((line, i) => <Text key={i} style={g.body}>{line}</Text>) : <Text style={g.caption}>No entries</Text>}
+        </View>
       </Pressable>;
     })}
   </View>;

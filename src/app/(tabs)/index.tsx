@@ -208,20 +208,20 @@ export default function HomeScreen() {
             <>
               <FreeAccessNotice />
               {(expanded || view !== "month") && (
-                <View style={[g.card, g.stack]}>
-                  <View style={g.tagRow}>
-                    {calendarViews.map((option) => (
-                      <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: view === option }} onPress={() => { setView(option); setExpanded(true); }} style={[g.tag, view === option && g.tagSelected]}>
+                <View style={[g.card, g.stack, view !== "month" && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0, boxShadow: undefined }]}>
+                  <View style={{ flexDirection: "row", borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, overflow: "hidden" }}>
+                    {calendarViews.map((option, i) => (
+                      <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: view === option }} onPress={() => { setView(option); setExpanded(true); }} style={[s.viewTab, i > 0 && { borderLeftWidth: 1, borderLeftColor: theme.colors.border }, view === option && { backgroundColor: theme.colors.roseWash }]}>
                         <Text style={g.tagText}>{calendarViewLabels[option]}</Text>
                       </Pressable>
                     ))}
                   </View>
-                  <View style={g.tagRow}>
-                    <Pressable accessibilityRole="button" onPress={() => setJumpOpen(true)} style={g.tag}><Text style={g.tagText}>Jump to date</Text></Pressable>
-                    <Pressable accessibilityRole="button" accessibilityState={{ disabled: defaultView === view }} disabled={defaultView === view} onPress={() => void saveDefaultView()} style={g.tag}>
+                  <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+                    <Pressable accessibilityRole="button" onPress={() => setJumpOpen(true)} style={s.viewTab}><Text style={g.tagText}>Jump to date</Text></Pressable>
+                    <Pressable accessibilityRole="button" accessibilityState={{ disabled: defaultView === view }} disabled={defaultView === view} onPress={() => void saveDefaultView()} style={s.viewTab}>
                       <Text style={g.tagText}>{defaultView === view ? "♡ Default view" : "♡ Set as default"}</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => { setExpanded(false); setView("month"); }} style={g.tag}><Text style={g.tagText}>Collapse</Text></Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => { setExpanded(false); setView("month"); }} style={s.viewTab}><Text style={g.tagText}>Collapse</Text></Pressable>
                   </View>
                   {preferenceError && <Text accessibilityRole="alert" style={g.errorText}>Could not save your default view.</Text>}
                 </View>
@@ -292,7 +292,7 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </CalendarSwipeArea> : (
-                <View style={[g.card, g.stack]}>
+                <View style={[g.card, g.stack, { borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0, boxShadow: undefined }]}>
                   <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
                   <Pressable accessibilityRole="button" onPress={() => changeMonth(parseDate(today))}>
                     <Text style={g.linkText}>↺ Today</Text>
@@ -383,6 +383,7 @@ const createStyles = (theme: Theme, width: number) => {
       minWidth: 0,
       flexShrink: 1,
     },
+    viewTab: { flex: 1, minHeight: theme.layout.touchTarget, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
     calendar: {
       backgroundColor: c.calendarSurface,

@@ -10,6 +10,7 @@ export type SyncMutation = {
 };
 export type SyncEntry = {
   date: string;
+  otherObservation?: import("@/utils/cycle").OtherObservation;
   kind?: string | null;
   confirmed?: boolean;
   flow?: string;
@@ -94,6 +95,7 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
     date,
     kind: data.days[date] ?? null,
     confirmed: !data.pendingDays?.[date],
+    otherObservation: observation?.kind === "other" ? observation.detail : undefined,
     flow: observation?.kind === "menstrual" ? observation.flow : undefined,
     ...(observation?.kind === "menstrual"
       ? {
@@ -113,6 +115,7 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
   };
   if (
     !data.days[date] &&
+    !entry.otherObservation &&
     !journal &&
     !data.diary?.[date] &&
     !data.reflections?.[date]
@@ -171,6 +174,8 @@ export function applyRemote(
         kind: "ovulation",
         mucus: entry.mucus as "dry",
       };
+    if (!entry.kind && entry.otherObservation)
+      next.observations[date] = { kind: "other", detail: entry.otherObservation };
     if (entry.mood != null || entry.symptoms != null || entry.notes != null)
       next.journal[date] = {
         mood: entry.mood ?? "",

@@ -73,6 +73,7 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
       "flow",
       "mucus",
       "bleedingType",
+      "otherObservation",
       "periodPosition",
       "periodStart",
       "unexpected",
