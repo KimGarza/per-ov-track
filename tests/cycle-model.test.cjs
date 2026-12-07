@@ -236,3 +236,15 @@ test("recent cycle dates edit directly but old-cycle dates retain historical han
     false,
   );
 });
+
+test("six-month estimates follow the cycle length and move after a newly confirmed start", () => {
+  const records = start(data(), "2026-10-01");
+  const april = new Date(2027, 3, 1);
+  const original = cycleTimeline(records, config, today, april);
+  assert.equal(original.nextPeriodStart, "2026-10-29");
+  assert.equal(original.predicted["2027-04-15"], "menstrual");
+  assert.equal(original.predicted["2027-04-29"], "ovulation");
+  const updated = cycleTimeline(start(records, "2026-10-30"), config, "2026-10-31", april);
+  assert.equal(updated.predicted["2027-04-15"], undefined);
+  assert.equal(updated.predicted["2027-04-16"], "menstrual");
+});

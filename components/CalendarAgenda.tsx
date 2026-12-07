@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { addDays, dateKey, daysBetween, parseDate, type CycleData } from "@/utils/cycle";
+import { addDays, dateKey, daysBetween, otherSymptoms, parseDate, type CycleData } from "@/utils/cycle";
 import { cycleContext, cycleTimeline } from "@/utils/cycleModel";
 import type { CycleOnboarding } from "@/utils/onboarding";
 import { Text } from "./Themed";
@@ -18,14 +18,15 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   const monthStart = dateKey(new Date(focus.getFullYear(), focus.getMonth(), 1));
   const monthEnd = dateKey(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
   const { starts } = cycleContext(data, settings, today);
+  const { projectedStarts } = cycleTimeline(data, settings, today, focus);
   const key = dateKey(focus);
-  const start = starts.filter((day) => day <= key).at(-1);
-  const previous = start && starts.filter((day) => day < start).at(-1);
-  const next = start && starts.find((day) => day > start);
-  const expected = start && !next && cycleTimeline(data, settings, today, parseDate(start)).nextPeriodStart;
-  const end = next ?? expected;
+  const boundaries = [...new Set([...starts, ...projectedStarts.filter((date) => date > today)])].sort();
+  const start = boundaries.filter((day) => day <= key).at(-1);
+  const previous = start && boundaries.filter((day) => day < start).at(-1);
+  const next = start && boundaries.find((day) => day > start);
+  const expected = !!next && !starts.includes(next);
   const from = mode === "cycle" ? start : monthStart;
-  const through = mode === "cycle" ? end && addDays(end, -1) : monthEnd;
+  const through = mode === "cycle" ? next && addDays(next, -1) : monthEnd;
   const cycleNavigation = mode === "cycle" && (
     <View style={g.tagRow}>
       {previous && <Pressable accessibilityRole="button" style={g.tag} onPress={() => onNavigate(parseDate(previous))}><Text style={g.tagText}>‹ Previous cycle</Text></Pressable>}
@@ -52,12 +53,15 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       }
       const entry = data.journal[day];
       const observation = data.observations?.[day];
+      const { bleeding, discharge } = otherSymptoms(observation);
       const marking = data.days[day];
       const predicted = timeline.predicted[day];
       const lines = [
         marking && `${data.pendingDays?.[day] ? "Planned" : "Logged"} · ${marking === "menstrual" ? "bleeding" : "ovulation"}`,
         predicted && `Estimated · ${predicted === "menstrual" ? "period" : "ovulation"}`,
-        observation?.kind === "other" && `Observed · ${observation.detail}`,
+        bleeding && "Observed · bleeding",
+        discharge && `Observed · ${discharge}`,
+        observation?.kind === "other" && observation.detail === "unsure" && "Observed · unsure",
         observation?.kind === "menstrual" && observation.flow && `Flow · ${observation.flow}`,
         observation?.kind === "ovulation" && observation.mucus && `Cervical mucus · ${observation.mucus}`,
         entry?.mood && `Mood · ${entry.mood}`,

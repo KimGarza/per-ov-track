@@ -1,182 +1,133 @@
 import { userError } from "@/src/services/diagnostics";
-import { useEffect, useState } from "react";
+import { SymbolView } from "expo-symbols";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
+import { usePanelNavigationGuard } from "./PanelNavigationGuard";
 import { cycleContext } from "@/utils/cycleModel";
-import { addDays, dateKey } from "@/utils/cycle";
-import { clearRangeSummary } from "@/utils/clearCycleData";
+import { addDays, dateKey, parseDate } from "@/utils/cycle";
 import { recordedDates } from "@/utils/cycleSettings";
 import { ActionButton } from "./ActionButton";
+
 const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
+const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 } as const;
+const questions = {
+  current: "Are you sure you want to clear your current cycle?",
+  month: "Are you sure you want to clear cycle data for the selected months?",
+  all: "Are you sure you want to clear all cycle data?",
+};
+type Scope = keyof typeof questions;
+
 export function ClearCycleData() {
   const { data, onboarding, resetCycleData, syncNow, ready } = useCycleData();
   const { styles: g, theme } = useAppTheme();
   const today = useToday();
-  const context = cycleContext(data, onboarding, today),
-    dates = recordedDates(data);
-  const recent = dates.filter(
-    (d) => d <= today && d >= addDays(today, -onboarding.cycleLength * 2),
-  );
-  const current = context.start ?? recent[0];
+  const dates = recordedDates(data);
+  const current = cycleContext(data, onboarding, today).start ??
+    dates.find((day) => day <= today && day >= addDays(today, -onboarding.cycleLength * 2));
+  const hasCurrent = !!current && dates.some((day) => day >= current && day <= today);
   const tracked = new Set(dates);
-  const monthKeys = Array.from(
-    new Set(dates.map((day) => day.slice(0, 7))),
-  ).sort();
-  const [scope, setScope] = useState<"current" | "month" | "all" | null>(null),
-    [month, setMonth] = useState(""),
-    [rangeMode, setRangeMode] = useState<"only" | "earlier" | "through" | null>(
-      null,
-    );
-  const [review, setReview] = useState<string | null>(null),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [checking, setChecking] = useState(true);
+  const monthKeys = [...new Set(dates.map((day) => day.slice(0, 7)))];
+  const [months, setMonths] = useState<string[]>([]);
+  const selectedMonths = months.filter((month) => monthKeys.includes(month));
+  const [pending, setPending] = useState<{ scope: Scope; fingerprint: typeof data; range: Parameters<typeof resetCycleData>[0] }>();
+  const [blocked, setBlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const clearing = useRef(false);
+  const [message, setMessage] = useState("");
+  const [checking, setChecking] = useState(true);
+  const navigationGuard = usePanelNavigationGuard();
+  useEffect(() => {
+    if (!pending) return;
+    return navigationGuard(() => setBlocked(true));
+  }, [pending, navigationGuard]);
+
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(async () => {
-      try {
-        const result = await syncNow();
-        if (result.outcome === "failed")
-          throw new Error("Cloud check unavailable");
-      } catch {
-        if (active)
-          setMessage(
-            "Could not retrieve your latest records. Please try again before clearing data.",
-          );
-      } finally {
-        if (active) setChecking(false);
-      }
+    void syncNow().then((result) => {
+      if (result.outcome === "failed") throw new Error("Cloud check unavailable");
+    }).catch(() => {
+      if (active) setMessage("Could not retrieve your latest records. Please try again before clearing data.");
+    }).finally(() => {
+      if (active) setChecking(false);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [syncNow]);
-  const monthStart = month ? `${month}-01` : null;
-  const monthEnd = month
-    ? dateKey(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0))
-    : null;
-  const from =
-    scope === "all"
-      ? null
-      : scope === "current"
-        ? current
-        : scope === "month" && rangeMode === "earlier"
-          ? dates[0]
-          : scope === "month"
-            ? monthStart
-            : null;
-  const through =
-    scope === "all"
-      ? today
-      : scope === "current" || (scope === "month" && rangeMode === "through")
-        ? today
-        : monthEnd;
-  const valid =
-    !!scope &&
-    (scope === "all" || !!from) &&
-    (scope !== "month" || !!rangeMode);
-  const count = valid
-    ? clearRangeSummary(data, from ?? null, through ?? today)
-    : null;
-  const fingerprint = JSON.stringify({ scope, from, through, data });
-  const confirming = review === fingerprint;
-  const selectedMonthName = month
-    ? new Date(`${month}-01T12:00:00`).toLocaleDateString("en-US", {
-        month: "long",
-        year: "numeric",
-      })
-    : "";
-  const displayDate = (value: string) =>
-    new Date(`${value}T12:00:00`).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  const chooseCurrent = () => {
-    setScope("current");
-    setRangeMode(null);
-    setReview(null);
-    setMessage("");
+
+  const unavailable = checking || !ready || busy;
+  const canChoose = () => {
+    if (pending) {
+      setBlocked(true);
+      return false;
+    }
+    return !unavailable;
   };
-  const chooseMonth = (value: string) => {
-    setMonth(value);
-    setScope("month");
-    setRangeMode(null);
-    setReview(null);
+  const request = (scope: Scope, range: Parameters<typeof resetCycleData>[0]) => {
+    if (!canChoose()) return;
     setMessage("");
+    setBlocked(false);
+    if (scope !== "month") setMonths([]);
+    setPending({ scope, fingerprint: data, range });
+  };
+  const chooseMonth = (month: string) => {
+    if (!canChoose()) return;
+    setMessage("");
+    setMonths((previous) => previous.includes(month)
+      ? previous.filter((value) => value !== month)
+      : [...previous, month].sort());
+  };
+  const dismiss = () => {
+    setPending(undefined);
+    setBlocked(false);
   };
   const clear = async () => {
-    if (!valid || !count?.recordedDays || busy) return;
+    if (!pending || clearing.current) return;
+    const rangeChanged = pending.range.scope === "from" &&
+      (pending.range.from !== current || pending.range.through !== today);
+    if (rangeChanged || JSON.stringify(pending.fingerprint) !== JSON.stringify(data)) {
+      dismiss();
+      setMessage("Your saved records changed. Check your selection and tap Clear again.");
+      return;
+    }
+    clearing.current = true;
     setBusy(true);
     setMessage("");
     try {
-      await resetCycleData(from ?? null, through ?? today);
-      setScope(null);
-      setMonth("");
-      setRangeMode(null);
-      setReview(null);
+      await resetCycleData(pending.range);
+      setMonths([]);
+      dismiss();
       setMessage("Selected cycle data cleared.");
     } catch (error) {
-      setMessage(
-        userError(
-          error,
-          "Could not clear the selected data. Please try again.",
-        ),
-      );
+      dismiss();
+      setMessage(userError(error, "Could not clear the selected data. Please try again."));
     } finally {
+      clearing.current = false;
       setBusy(false);
     }
   };
+  const action = (label: string, onPress: () => void, enabled: boolean) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={unavailable || (!enabled && !pending)}
+      onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 5, opacity: enabled ? 1 : 0.5 }}>
+      <Text style={g.linkText}>Clear</Text>
+      <SymbolView name={{ ios: "trash", android: "delete", web: "delete" }} size={16} tintColor={theme.colors.rose} />
+    </Pressable>
+  );
+  const confirmation = (scope: Scope) => pending?.scope === scope && (
+    <View style={g.stack}>
+      <Text accessibilityRole="alert" style={blocked ? g.errorText : g.body}>{questions[scope]}</Text>
+      <View style={g.tagRow}>
+        <ActionButton variant="danger" disabled={busy} onPress={() => void clear()}>{busy ? "Clearing…" : "Yes"}</ActionButton>
+        <ActionButton disabled={busy} onPress={dismiss}>Cancel</ActionButton>
+      </View>
+    </View>
+  );
+  const dateLabel = (day: string) => parseDate(day).toLocaleDateString(undefined, {
+    month: "short", day: "numeric", ...(current?.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }),
+  });
 
-  const reviewSelection = valid && count && (
-        <View style={[g.formSection, { paddingTop: 4 }]}>
-          <Text style={g.body}>
-            {scope === "all"
-              ? "All saved dates"
-              : `${displayDate(from ?? today)} – ${displayDate(through ?? today)} · ${count.calendarDays} calendar days`}
-          </Text>
-          <Text style={g.caption}>
-            {count.recordedDays} saved days. Includes cycle markings, check-ins,
-            journal pages and reflections.
-            {scope === "all"
-              ? " Clearing all also resets cycle setup."
-              : " Records outside this selection stay unchanged."}
-          </Text>
-          {!count.recordedDays ? (
-            <Text style={g.caption}>No saved records in this selection.</Text>
-          ) : confirming ? (
-            <>
-              <Text accessibilityRole="alert" style={g.body}>
-                Permanently clear these records? This cannot be undone.
-              </Text>
-              <View style={g.tagRow}>
-                <ActionButton
-                  variant="danger"
-                  disabled={busy}
-                  onPress={() => {
-                    void clear();
-                  }}
-                >
-                  {busy ? "Clearing…" : scope === "all" ? "Clear all cycle data" : scope === "month" ? "Clear selected month data" : "Clear current cycle"}
-                </ActionButton>
-                <ActionButton disabled={busy} onPress={() => setReview(null)}>
-                  Keep data
-                </ActionButton>
-              </View>
-            </>
-          ) : (
-            <ActionButton
-              disabled={busy}
-              onPress={() => setReview(fingerprint)}
-            >
-              {scope === "all" ? "Review all cycle data" : scope === "month" ? "Review selected month data" : "Review current cycle"}
-            </ActionButton>
-          )}
-        </View>
-      );
   return (
     <View style={g.stack}>
       <View style={g.sectionRule}>
@@ -184,92 +135,33 @@ export function ClearCycleData() {
         <Text style={g.heading}>Clear cycle data</Text>
         <View style={g.rule} />
       </View>
-      <Text style={[g.caption, { textAlign: "center" }]}>
-        Choose the saved cycle records to remove. Nothing is deleted until you
-        confirm.
-      </Text>
       {checking && <Text style={g.caption}>Checking saved cycle data…</Text>}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{
-          selected: scope === "current",
-          disabled: !current || checking || !ready,
-        }}
-        disabled={!current || checking || !ready || busy}
-        onPress={chooseCurrent}
-        style={[g.choiceRow, scope === "current" && g.tagSelected]}
-      >
+      <View style={row}>
         <View style={{ flex: 1 }}>
-          <Text style={g.body}>Current cycle</Text>
-          <Text style={g.caption}>
-            {current
-              ? `Clear ${displayDate(current)} through today`
-              : dates.length
-                ? "No records in the current cycle."
-                : "Nothing logged yet."}
-          </Text>
+          <Text style={g.body}>Clear current cycle</Text>
+          <Text style={g.caption}>{hasCurrent && current ? `${dateLabel(current)} – ${dateLabel(today)}` : "No current cycle data."}</Text>
         </View>
-        <Text style={g.caption}>
-          {current
-            ? new Date(`${today}T12:00:00`).toLocaleDateString("en-US", {
-                month: "long",
-                year: "numeric",
-              })
-            : dates.length
-              ? "No current records"
-              : "Nothing logged yet"}
-        </Text>
-      </Pressable>
-      {scope === "current" && reviewSelection}
-      <View style={[g.card, { padding: 14, gap: 12 }]}>
-        <View>
+        {action("Clear current cycle", () => {
+          if (current) request("current", { scope: "from", from: current, through: today });
+          else canChoose();
+        }, hasCurrent)}
+      </View>
+      {confirmation("current")}
+      <View style={{ height: 1, backgroundColor: theme.colors.border }} />
+      <View style={row}>
+        <View style={{ flex: 1 }}>
           <Text style={g.body}>Clear by month</Text>
-          <Text style={g.caption}>Browse months with saved cycle marks.</Text>
+          <Text style={g.caption}>Browse months with saved cycles</Text>
         </View>
-        {scope === "month" && month && (
-          <View style={[g.tagRow, { justifyContent: "center" }]}>
-            {(
-              [
-                { id: "only", label: `${selectedMonthName} only` },
-                { id: "earlier", label: `${selectedMonthName} & earlier` },
-                { id: "through", label: `${selectedMonthName} → today` },
-              ] as const
-            ).map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: rangeMode === item.id }}
-                disabled={busy || checking || !ready}
-                onPress={() => {
-                  setRangeMode(item.id);
-                  setReview(null);
-                }}
-                style={[g.tag, rangeMode === item.id && g.tagSelected]}
-              >
-                <Text style={g.tagText}>
-                  {rangeMode === item.id ? "✓ " : ""}
-                  {item.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
+        {!!selectedMonths.length && action("Clear selected months", () => request("month", { scope: "months", months: selectedMonths }), true)}
+      </View>
+      <View style={[g.card, { padding: 14, height: 234 }]}>
         {!monthKeys.length ? (
           <Text style={g.caption}>No tracked months to show.</Text>
         ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator
-            contentContainerStyle={{ gap: 10, paddingVertical: 2 }}
-          >
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
             {monthKeys.map((key) => {
-              const included =
-                scope === "all" ||
-                (valid &&
-                  !!from &&
-                  key >= from.slice(0, 7) &&
-                  key <= (through ?? today).slice(0, 7)) ||
-                (scope === "month" && month === key);
+              const included = selectedMonths.includes(key);
               const first = new Date(
                   Number(key.slice(0, 4)),
                   Number(key.slice(5, 7)) - 1,
@@ -346,13 +238,7 @@ export function ClearCycleData() {
                       const keyDate = dateKey(
                         new Date(first.getFullYear(), first.getMonth(), day),
                       );
-                      const saved = tracked.has(keyDate),
-                        selected =
-                          valid &&
-                          (scope === "all" ||
-                            (!!from &&
-                              keyDate >= from &&
-                              keyDate <= (through ?? today)));
+                      const saved = tracked.has(keyDate);
                       return (
                         <View
                           key={keyDate}
@@ -361,7 +247,7 @@ export function ClearCycleData() {
                             height: 19,
                             alignItems: "center",
                             justifyContent: "center",
-                            backgroundColor: selected
+                            backgroundColor: included
                               ? theme.colors.roseSoft
                               : "transparent",
                             borderRadius: 3,
@@ -396,39 +282,15 @@ export function ClearCycleData() {
             })}
           </ScrollView>
         )}
-        {scope === "month" && reviewSelection}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{
-          selected: scope === "all",
-          disabled: !dates.length || checking || !ready,
-        }}
-        disabled={!dates.length || checking || !ready || busy}
-        onPress={() => {
-          setScope("all");
-          setRangeMode(null);
-          setReview(null);
-          setMonth("");
-        }}
-        style={[g.choiceRow, scope === "all" && g.tagSelected]}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={g.body}>Clear all cycle data</Text>
-          <Text style={g.caption}>
-            {dates.length
-              ? `${dates.length} saved days · includes the full saved history`
-              : "No saved cycle data to clear."}
-          </Text>
-        </View>
-        <Text style={g.caption}>{scope === "all" ? "✓" : "›"}</Text>
-      </Pressable>
-      {scope === "all" && reviewSelection}
-      {!!message && (
-        <Text accessibilityLiveRegion="polite" style={g.body}>
-          {message}
-        </Text>
-      )}
+      {confirmation("month")}
+      <View style={{ height: 1, backgroundColor: theme.colors.border }} />
+      <View style={row}>
+        <Text style={[g.body, { flex: 1 }]}>Clear all cycle data</Text>
+        {action("Clear all cycle data", () => request("all", { scope: "all" }), !!dates.length)}
+      </View>
+      {confirmation("all")}
+      {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
     </View>
   );
 }

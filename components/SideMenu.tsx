@@ -1,7 +1,8 @@
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
 import { ThemeChoices } from './ThemeChoices';
-import { createContext, useCallback, useContext, useReducer, useState, type ReactNode } from 'react';
+import { PanelNavigationGuard } from './PanelNavigationGuard';
+import { createContext, useCallback, useContext, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,15 @@ export function MenuButton() {
   return <Pressable accessibilityRole="button" accessibilityLabel="Open navigation menu" onPress={open} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><View style={{ gap: 5, alignItems: 'center' }}>{[25, 19, 25].map((width, i) => <View key={i} style={{ width, height: 2.5, borderRadius: 3, backgroundColor: theme.colors.onBackground }} />)}</View></Pressable>;
 }
 export function SideMenuProvider({ children }: { children: ReactNode }) {
+  const guard = useRef<(() => void) | undefined>(undefined);
+  const registerGuard = useCallback((onBlocked: () => void) => {
+    guard.current = onBlocked;
+    return () => { if (guard.current === onBlocked) guard.current = undefined; };
+  }, []);
+  const navigate = (action: () => void) => {
+    if (guard.current) guard.current();
+    else action();
+  };
   const [themesOpen, setThemesOpen] = useState(false);
   const [externalOverlay, setExternalOverlay] = useState(false);
   const [menu, dispatch] = useReducer(menuReducer, initialMenuState);
@@ -35,6 +45,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const avatarId = store ? visible(store, 'avatar')?.id : 'flower';
   const avatar = ({ flower: '✿', dove: '🕊', heart: '♡', cross: '✝', sun: '☼', leaf: '❧' } as Record<string,string>)[String(avatarId)] ?? '✿';
   const openPanel = useCallback((value: PrimaryPanel) => {
+    if (guard.current) { guard.current(); return; }
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
@@ -42,11 +53,11 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const inactive = open || externalOverlay;
   const softenCalendar = (open && !!panel) || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
-  return <MenuContext.Provider value={{ openMenu: () => dispatch({ type: 'open' }), openPanel, setExternalOverlay }}>
+  return <PanelNavigationGuard.Provider value={registerGuard}><MenuContext.Provider value={{ openMenu: () => dispatch({ type: 'open' }), openPanel, setExternalOverlay }}>
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, filter: softenCalendar ? (Platform.OS === 'web' ? 'blur(6px)' : nativeBlur ? [{ blur: 6 }] : undefined) : undefined, opacity: softenCalendar && Platform.OS !== 'web' && !nativeBlur ? 0.45 : 1 }} accessibilityElementsHidden={inactive} importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}>{children}</View>
     </View>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); }}>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
@@ -54,7 +65,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {!compact && <Text style={[g.heading, { flex: 1, fontSize: 25 }]}>✝ Crimson Rhythm</Text>}
-                <Pressable accessibilityRole="button" accessibilityLabel="Close menu and content" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close menu and content" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
               </View>
               {!compact && <Text style={[g.body, { fontStyle: 'italic' }]}>Grace for every cycle</Text>}
               {items.map(item => <View key={item.id}>
@@ -66,15 +77,15 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               </Pressable>
               {item.id === 'themes' && themesOpen && <ThemeChoices />}
               </View>)}
-              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); }} style={{ marginTop: 20, padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ marginTop: 20, padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
             </ScrollView>
           </View>
-          {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ flex: 1 }} />}
-          {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => dispatch({ type: 'back' })}>
+          {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ flex: 1 }} />}
+          {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => navigate(() => dispatch({ type: 'back' }))}>
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => dispatch({ type: 'back' })} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}><Text style={g.body}>‹ Back</Text></Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => dispatch({ type: 'close' })} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 24 }}>×</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigate(() => dispatch({ type: 'back' }))} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}><Text style={g.body}>‹ Back</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => navigate(() => dispatch({ type: 'close' }))} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 24 }}>×</Text></Pressable>
               </View>
               <Text accessibilityRole="header" style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</Text>
             </View>
@@ -85,5 +96,5 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
-  </MenuContext.Provider>;
+  </MenuContext.Provider></PanelNavigationGuard.Provider>;
 }

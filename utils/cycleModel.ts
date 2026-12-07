@@ -99,6 +99,7 @@ export function cycleTimeline(
     uncertaintyDays,
     cycleDay: anchor ? daysBetween(anchor, today) + 1 : null,
     stale: false,
+    projectedStarts: [] as string[],
     nextPeriodStart: undefined as string | undefined,
   };
   if (
@@ -126,12 +127,20 @@ export function cycleTimeline(
         ? addDays(anchor, cycleLength)
         : undefined;
   const anchors = [...starts];
-  if (futureBase && !result.stale)
-    for (let i = 0; i < 3; i++) {
-      const d = addDays(futureBase, i * cycleLength);
-      if (d > today && !result.nextPeriodStart) result.nextPeriodStart = d;
-      if (!anchors.includes(d)) anchors.push(d);
+  if (futureBase && !result.stale) {
+    const nextIndex = Math.max(0, Math.floor(daysBetween(futureBase, today) / cycleLength) + 1);
+    result.nextPeriodStart = addDays(futureBase, nextIndex * cycleLength);
+    if (!anchors.includes(futureBase)) anchors.push(futureBase);
+    // Include the cycle already in progress at the start of the visible month
+    // and the first boundary after it for Cycle view navigation.
+    const firstIndex = Math.max(0, Math.floor(daysBetween(futureBase, first) / cycleLength) - 1);
+    const lastIndex = Math.max(0, Math.floor(daysBetween(futureBase, last) / cycleLength) + 1);
+    for (let i = firstIndex; i <= lastIndex; i++) {
+      const start = addDays(futureBase, i * cycleLength);
+      result.projectedStarts.push(start);
+      if (!anchors.includes(start)) anchors.push(start);
     }
+  }
   anchors.sort();
   // A reported ovulation can provide phase context without inventing an earlier start.
   if (!anchor && latestOvulation)
@@ -146,7 +155,7 @@ export function cycleTimeline(
     const start = anchors[n],
       end = anchors[n + 1] ?? addDays(start, cycleLength),
       span = daysBetween(start, end);
-    if (span < 1 || span > 120) continue;
+    if (start > last || end <= first || span < 1 || span > 120) continue;
     const reported = ovulations.filter((d) => d >= start && d < end).at(-1);
     const defaultOvulation = Math.min(
       cycleLength,

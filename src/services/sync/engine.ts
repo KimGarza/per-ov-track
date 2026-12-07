@@ -126,6 +126,12 @@ export function visible(s: Store, key: string): Value {
   const pending = s.pending.filter((p) => p.key === key).at(-1);
   return pending ? pending.value : (s.documents[key]?.value ?? null);
 }
+function editGeneration(s: Store) {
+  if (!s.reset) return s.generation;
+  const range = s.reset.range as { scope?: string; months?: string[] };
+  return s.generation + (range.scope === "months" ? new Set(range.months).size : 1);
+}
+
 function enqueue(s: Store, key: string, value: Value, batchId?: string) {
   const existing = s.pending.filter((p) => p.key === key).at(-1);
   const base = existing
@@ -146,7 +152,7 @@ function enqueue(s: Store, key: string, value: Value, batchId?: string) {
     baseRevision: base.revision,
     generation:
       s.reset && (key.startsWith("day:") || key === "settings")
-        ? s.generation + 1
+        ? editGeneration(s)
         : s.generation,
     ...(s.reset && (key.startsWith("day:") || key === "settings")
       ? { afterReset: true }
@@ -325,7 +331,7 @@ export function saveDraft(
       [key]: {
         value,
         base,
-        generation: s.reset ? s.generation + 1 : s.generation,
+        generation: editGeneration(s),
       },
     };
     await save(account, s);
@@ -344,7 +350,7 @@ export function migrateDraft(
     s.drafts[key] ??= {
       value,
       base,
-      generation: s.reset ? s.generation + 1 : s.generation,
+      generation: editGeneration(s),
     };
     s.migratedDrafts = { ...s.migratedDrafts, [key]: true };
     await save(account, s);
@@ -474,12 +480,12 @@ export function synchronize(
                   ...p,
                   id: randomUUID(),
                   sent: false,
-                  generation: s.generation,
+                  generation: p.afterReset ? Math.max(p.generation, s.generation) : s.generation,
                   ...(p.batchId ? { batchId: batchIds.get(p.batchId) } : {}),
                 };
               });
               for (const draft of Object.values(s.drafts ?? {}))
-                draft.generation = s.generation;
+                draft.generation = Math.max(draft.generation ?? 0, s.generation);
             }
           for (const change of b.changes)
             if ((s.documents[change.key]?.revision ?? 0) <= change.revision)
@@ -673,7 +679,7 @@ export async function resetOnline(
 ) {
   const before = await load(account);
   const fingerprint = (s: Store) => {
-    const r = range as { scope?: string; from?: string; through?: string };
+    const r = range as { scope?: string; from?: string; through?: string; months?: string[] };
     const keys = new Set([
       ...Object.keys(s.documents),
       ...s.pending.map((p) => p.key),
@@ -684,6 +690,7 @@ export async function resetOnline(
         .filter((key) =>
           key.startsWith("day:")
             ? r.scope === "all" ||
+              (r.scope === "months" && r.months?.includes(key.slice(4, 11))) ||
               (!!r.from &&
                 key.slice(4) >= r.from &&
                 key.slice(4) <= (r.through ?? "9999-12-31"))
@@ -707,6 +714,8 @@ export async function resetOnline(
     );
   await serial(account, async () => {
     const s = await read(account);
+    if (fingerprint(before) !== fingerprint(s))
+      throw new Error("Your saved records changed. Check the selected dates and confirm again.");
 
     if (!s.reset)
       s.reset = {

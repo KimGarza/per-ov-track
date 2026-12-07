@@ -40,3 +40,23 @@ test('unsure observations survive sync without marking a period or ovulation', a
   assert.equal(validateDocument('day:' + date, entry), true);
   assert.equal(validateDocument('day:' + date, { ...entry, kind: 'menstrual' }), false);
 });
+
+test('a Neither check-in saves bleeding and discharge together with no cycle marking', async () => {
+  const cycleSource = fs.readFileSync(path.join(__dirname, '../utils/cycle.ts'), 'utf8');
+  const cycle = {};
+  vm.runInNewContext(ts.transpileModule(cycleSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { exports: cycle, Date });
+  const { validateDocument } = await import('../server/api/unified-sync.mjs');
+  const date = '2026-11-02';
+  const empty = { version: 1, days: {}, journal: {} };
+  const symptoms = { kind: 'other', bleeding: 3, discharge: 'watery discharge' };
+  const saved = cycle.applyLoggedRange(empty, null, date, date, date, symptoms);
+  assert.equal(saved.days[date], undefined);
+  assert.equal(cycle.readCycleData(JSON.stringify(saved)).observations[date].bleeding, 3);
+  const entry = entryForDay(saved, date);
+  assert.equal(entry.deleted, undefined);
+  assert.equal(validateDocument('day:' + date, entry), true);
+  assert.equal(validateDocument('day:' + date, { ...entry, kind: 'menstrual' }), false);
+  assert.deepEqual({ ...applyRemote(empty, entry).observations[date] }, symptoms);
+});

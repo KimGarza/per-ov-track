@@ -1,6 +1,6 @@
 import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
 import { createHash } from "node:crypto";
-import { isCalendarDate as date, parseResetRange } from "./reset-range.mjs";
+import { isCalendarDate as date, parseMonthReset, parseResetRange } from "./reset-range.mjs";
 const json = (statusCode, body) => ({
   statusCode,
   headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -36,6 +36,8 @@ export function validateDocument(key, v) {
           "flow",
           "bleedingType",
           "otherObservation",
+          "otherBleeding",
+          "otherDischarge",
           "periodPosition",
           "periodStart",
           "unexpected",
@@ -51,6 +53,8 @@ export function validateDocument(key, v) {
       ) &&
       (v.date == null || v.date === d) &&
       (v.otherObservation == null || (v.kind == null && ["spotting", "unknown bleeding", "discharge", "unsure", "sticky discharge", "creamy discharge", "watery discharge", "stretchy discharge"].includes(v.otherObservation))) &&
+      (v.otherBleeding == null || (v.kind == null && [1, 2, 3, 4].includes(v.otherBleeding))) &&
+      (v.otherDischarge == null || (v.kind == null && ["discharge", "sticky discharge", "creamy discharge", "watery discharge", "stretchy discharge"].includes(v.otherDischarge))) &&
       (v.flow == null || v.kind === "menstrual") &&
       (v.mucus == null || v.kind === "ovulation") &&
       (["bleedingType", "periodPosition", "periodStart", "unexpected"].every(
@@ -457,7 +461,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
       result = { batch: true, results };
     } else if (input.action === "reset") {
       const range = parseResetRange(input.range);
-      if (!range) {
+      const ranges = input.range?.scope === "months" ? parseMonthReset(input.range) : range && [range];
+      if (!ranges) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid range" });
       }
@@ -468,21 +473,19 @@ export async function handleUnifiedSync(db, sub, method, input) {
         await c.query("ROLLBACK");
         return json(409, { error: "RESET_REVIEW_REQUIRED" });
       }
-      const nextGeneration = generation + 1;
+      const all = range?.scope === "all";
+      const includesDate = (day) => typeof day === "string" &&
+        ranges.some(({ from, through }) => day >= from && day <= through);
+      const nextGeneration = generation + ranges.length;
       await c.query("UPDATE sync_accounts SET generation=$2 WHERE user_id=$1", [
         uid,
         nextGeneration,
       ]);
-      await c.query(
-        "INSERT INTO sync_resets(user_id,generation,from_date,through_date,revision) VALUES($1,$2,$3,$4,$5)",
-        [
-          uid,
-          nextGeneration,
-          range.from,
-          range.through,
-          Number(state.revision) + 1,
-        ],
-      );
+      for (const [index, { from, through }] of ranges.entries())
+        await c.query(
+          "INSERT INTO sync_resets(user_id,generation,from_date,through_date,revision) VALUES($1,$2,$3,$4,$5)",
+          [uid, generation + index + 1, from, through, Number(state.revision) + 1],
+        );
       const docs = (
         await c.query(
           "SELECT key FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
@@ -491,10 +494,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
       ).rows;
       for (const { key } of docs)
         if (
-          range.scope === "all" ||
-          (key.startsWith("day:") &&
-            key.slice(4) >= range.from &&
-            key.slice(4) <= range.through)
+          all || (key.startsWith("day:") && includesDate(key.slice(4)))
         ) {
           await c.query(
             "UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=$2",
@@ -507,15 +507,24 @@ export async function handleUnifiedSync(db, sub, method, input) {
           await append(c, uid, key, null, nextGeneration);
         }
       // Retire legacy caches too. Old clients cannot write after unified initialization.
-      await c.query(
-        range.scope === "all"
-          ? "DELETE FROM cycle_day_entries WHERE user_id=$1"
-          : "DELETE FROM cycle_day_entries WHERE user_id=$1 AND entry_date BETWEEN $2::date AND $3::date",
-        range.scope === "all" ? [uid] : [uid, range.from, range.through],
-      );
-      if (range.scope === "all")
+      if (all) {
+        await c.query("DELETE FROM cycle_day_entries WHERE user_id=$1", [uid]);
         await c.query("DELETE FROM cycle_profiles WHERE user_id=$1", [uid]);
-      else {
+        await c.query(
+          "DELETE FROM sync_recovery WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
+          [uid],
+        );
+      } else {
+        for (const { from, through } of ranges) {
+          await c.query(
+            "DELETE FROM cycle_day_entries WHERE user_id=$1 AND entry_date BETWEEN $2::date AND $3::date",
+            [uid, from, through],
+          );
+          await c.query(
+            "DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND substring(key from 5) BETWEEN $2 AND $3",
+            [uid, from, through],
+          );
+        }
         const saved = (
           await c.query(
             "SELECT value FROM sync_documents WHERE user_id=$1 AND key='settings'",
@@ -524,23 +533,12 @@ export async function handleUnifiedSync(db, sub, method, input) {
         ).rows[0]?.value;
         if (saved) {
           const next = { ...saved };
-          for (const key of [
-            "lastPeriodStart",
-            "lastOvulation",
-            "predictionStart",
-          ])
-            if (next[key] >= range.from && next[key] <= range.through)
-              delete next[key];
+          for (const key of ["lastPeriodStart", "lastOvulation", "predictionStart"])
+            if (includesDate(next[key])) delete next[key];
           if (!equal(saved, next))
             await append(c, uid, "settings", next, nextGeneration);
         }
       }
-      await c.query(
-        range.scope === "all"
-          ? "DELETE FROM sync_recovery WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')"
-          : "DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND substring(key from 5) BETWEEN $2 AND $3",
-        range.scope === "all" ? [uid] : [uid, range.from, range.through],
-      );
       result = { reset: true, generation: nextGeneration };
     } else {
       const { key, base, baseRevision } = input;
