@@ -386,8 +386,8 @@ const createStyles = (theme: Theme, width: number) => {
       gap: theme.spacing.sm,
       paddingBottom: theme.spacing.xs,
     },
-    brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "stretch", gap: 4 },
-    brandCross: { width: 31, alignSelf: "stretch" },
+    brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
+    brandCross: { width: 31, height: 46 },
     brand: {
       fontFamily: theme.fonts.heading,
       fontSize: width < 360 ? 22 : width < 400 ? 26 : 33,
