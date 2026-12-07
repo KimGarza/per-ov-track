@@ -374,6 +374,8 @@ export default function HomeScreen() {
 const createStyles = (theme: Theme, width: number) => {
   const c = theme.colors;
   const g = createGlobalStyles(theme);
+  const brandFontSize = width < 360 ? 22 : width < 400 ? 26 : 33;
+  const crossHeight = brandFontSize + 15;
   return StyleSheet.create({
     content: {
       paddingHorizontal: theme.spacing.sm,
@@ -387,10 +389,10 @@ const createStyles = (theme: Theme, width: number) => {
       paddingBottom: theme.spacing.xs,
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "stretch", gap: 4 },
-    brandCross: { width: 31, alignSelf: "stretch" },
+    brandCross: { width: crossHeight * 2 / 3, height: crossHeight, alignSelf: "center" },
     brand: {
       fontFamily: theme.fonts.heading,
-      fontSize: width < 360 ? 22 : width < 400 ? 26 : 33,
+      fontSize: brandFontSize,
       color: c.onBackground,
       minWidth: 0,
       flexShrink: 1,
