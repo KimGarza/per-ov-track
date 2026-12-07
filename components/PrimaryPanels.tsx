@@ -31,7 +31,7 @@ export const panelTitles: Record<PrimaryPanel, string> = {
   password: "Change password",
   "delete-account": "Delete account",
   themes: "Themes",
-  settings: "Settings",
+  settings: "Cycle Settings",
   billing: "Billing",
   subscription: "Subscription",
   insights: "Insights",

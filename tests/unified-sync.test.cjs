@@ -261,3 +261,33 @@ test("cycle profiles and explicit bleeding positions round-trip; old clients can
     await f.db.close();
   }
 });
+
+test("one reset clears nonconsecutive months and leaves records between them", async () => {
+  const f = await fixture();
+  try {
+    const dates = ["2024-02-29", "2024-03-15", "2024-04-30"];
+    let revision;
+    for (const day of dates) {
+      const result = await f.invoke("POST", f.put(`day:${day}`, { notes: "saved", otherBleeding: 1, otherDischarge: "creamy discharge" }));
+      assert.equal(result.status, 200);
+      revision = result.revision;
+    }
+    const operation = {
+      id: randomUUID(), version: 1, action: "reset", generation: 0,
+      baseRevision: revision, range: { scope: "months", months: ["2024-04", "2024-02"] },
+    };
+    const reset = await f.invoke("POST", operation);
+    assert.equal(reset.status, 200);
+    assert.equal(reset.generation, 2);
+    assert.equal((await f.invoke("POST", operation)).generation, 2);
+    const changes = await f.invoke("GET", { cursor: revision, generation: 0 });
+    assert.deepEqual(changes.resets.map(({ from, through }) => [from, through]),
+      [["2024-02-01", "2024-02-29"], ["2024-04-01", "2024-04-30"]]);
+    assert.deepEqual(changes.changes.map(({ key, value }) => [key, value]),
+      [["day:2024-02-29", null], ["day:2024-04-30", null]]);
+    const { rows } = await f.db.query("SELECT value FROM sync_documents WHERE key='day:2024-03-15'");
+    assert.equal(rows[0].value.otherDischarge, "creamy discharge");
+  } finally {
+    await f.db.close();
+  }
+});

@@ -386,7 +386,14 @@ test("diagnostics retain useful classifications without logging private payloads
   assert.equal(exports.diagnosticEvents().length, 1);
 });
 
-test("a new explicit edit made while an acknowledged clearing request is in flight survives it", async () => {
+for (const [range, resets] of [
+  [{ scope: "all" }, [{ generation: 1, revision: 2, from: null, through: null }]],
+  [{ scope: "months", months: ["2026-10", "2026-12"] }, [
+    { generation: 1, revision: 2, from: "2026-10-01", through: "2026-10-31" },
+    { generation: 2, revision: 2, from: "2026-12-01", through: "2026-12-31" },
+  ]],
+]) {
+test(`a new explicit edit and draft survive an in-flight ${range.scope} reset`, async () => {
   const f = engine(),
     e = f.e;
   await e.edit("one", { "day:2026-12-01": { notes: "old" } });
@@ -399,7 +406,7 @@ test("a new explicit edit made while an acknowledged clearing request is in flig
     id: randomUUID(),
     version: 1,
     action: "reset",
-    range: { scope: "all" },
+    range,
     generation: 0,
     baseRevision: 1,
   };
@@ -422,10 +429,8 @@ test("a new explicit edit made while an acknowledged clearing request is in flig
               },
             ]
           : [],
-        resets: resetDone
-          ? [{ generation: 1, revision: 2, from: null, through: null }]
-          : [],
-        generation: resetDone ? 1 : 0,
+        resets: resetDone ? resets : [],
+        generation: resetDone ? resets.length : 0,
         cursor: resetDone ? serverRevision : 1,
         boundary: resetDone ? serverRevision : 1,
         more: false,
@@ -435,9 +440,9 @@ test("a new explicit edit made while an acknowledged clearing request is in flig
       started();
       await held;
       resetDone = true;
-      return response({ reset: true, generation: 1 });
+      return response({ reset: true, generation: resets.length });
     }
-    assert.equal(body.generation, 1);
+    assert.equal(body.generation, resets.length);
     assert.equal(body.base, null);
     assert.equal(body.baseRevision, 2);
     serverValue = body.value;
@@ -447,12 +452,15 @@ test("a new explicit edit made while an acknowledged clearing request is in flig
   const worker = e.synchronize("one", "https://test", "token");
   await posted;
   await e.edit("one", { "day:2026-12-01": { notes: "new after clearing" } });
+  await e.saveDraft("one", "check-in:2026-12-01", { notes: "new draft" }, {});
   release();
   await worker;
   s = await e.load("one");
   assert.equal(e.visible(s, "day:2026-12-01").notes, "new after clearing");
   assert.equal(s.pending.length, 0);
+  assert.equal(s.drafts["check-in:2026-12-01"].value.notes, "new draft");
 });
+}
 
 test("a changed clinical marking stays coherent without overwriting an independent remote note", async () => {
   const { mergeDocument } = await import("../server/api/sync-rules.mjs");

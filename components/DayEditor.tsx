@@ -1,4 +1,4 @@
-import { DropMarker, FlowerMarker } from "./CycleMarkers";
+import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
 import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
@@ -13,6 +13,8 @@ import { holidayFor } from "@/utils/faith";
 import {
   daysBetween,
   dischargeObservations,
+  bleedingAmounts,
+  otherSymptoms,
   parseDate,
   type PeriodFlow,
   type CervicalMucus,
@@ -78,8 +80,16 @@ function DayEditorForm({
     )[0];
   const draft = useRecordDraft("check-in:" + day, record, ready);
   const { entry, kind, confirmed, observation } = draft.value;
-  const otherDetail = observation?.kind === "other" ? observation.detail : undefined;
-  const discharge = otherDetail?.endsWith("discharge");
+  const { bleeding, discharge } = otherSymptoms(observation);
+  const updateOther = (patch: Partial<ReturnType<typeof otherSymptoms>>) =>
+    draft.setValue((previous) => {
+      const next = { ...otherSymptoms(previous.observation), ...patch };
+      return {
+        ...previous,
+        observation: next.bleeding || next.discharge ? { kind: "other", ...next } : undefined,
+        replacesStart: undefined,
+      };
+    });
   const flow = observation?.kind === "menstrual" ? observation.flow : undefined;
   const mucus =
     observation?.kind === "ovulation" ? observation.mucus : undefined;
@@ -258,7 +268,7 @@ function DayEditorForm({
               ? "Recorded bleeding"
               : record.kind === "ovulation"
                 ? "Reported ovulation"
-                : record.observation?.kind === "other" ? `Observed · ${record.observation.detail}` : "No cycle marking"}{" "}
+                : record.observation?.kind === "other" ? "Other observations recorded" : "No cycle marking"}{" "}
             · {record.entry.mood} · {record.entry.symptoms}
           </Text>
           <Text style={g.body}>{record.entry.notes || "No saved notes"}</Text>
@@ -369,19 +379,29 @@ function DayEditorForm({
           {!kind && (
             <View style={g.stack}>
               <View style={g.tagRow}>
-                {(["spotting", "unknown bleeding", "discharge", "unsure"] as const).map((detail) => {
-                  const selected = detail === "discharge" ? !!discharge : otherDetail === detail;
-                  return (
-                    <Pressable key={detail} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected }} style={[g.tag, selected && g.tagSelected]} onPress={() => draft.setValue((p) => ({ ...p, observation: selected ? undefined : { kind: "other", detail }, replacesStart: undefined }))}>
-                      <Text style={g.tagText}>{detail[0].toUpperCase() + detail.slice(1)}</Text>
-                    </Pressable>
-                  );
-                })}
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!bleeding }} disabled={disabled} style={[g.tag, !!bleeding && g.tagSelected]} onPress={() => updateOther({ bleeding: bleeding ? undefined : 1 })}>
+                  <Text style={g.tagText}>Bleeding</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.tag, !!discharge && g.tagSelected]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
+                  <Text style={g.tagText}>Discharge</Text>
+                </Pressable>
               </View>
+              {bleeding && (
+                <View style={g.stack}>
+                  <Text style={g.label}>Bleeding amount</Text>
+                  <View style={g.tagRow}>
+                    {bleedingAmounts.map((amount) => (
+                      <Pressable key={amount} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Bleeding amount ${amount} of ${bleedingAmounts.length}`} accessibilityState={{ selected: bleeding === amount }} style={[g.tag, bleeding === amount && g.tagSelected]} onPress={() => updateOther({ bleeding: amount })}>
+                        <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
               {discharge && (
                 <View style={g.tagRow}>
                   {dischargeObservations.map((detail) => (
-                    <Pressable key={detail} disabled={disabled} accessibilityRole="button" accessibilityLabel={detail} accessibilityState={{ selected: otherDetail === detail }} style={[g.tag, otherDetail === detail && g.tagSelected]} onPress={() => draft.setValue((p) => ({ ...p, observation: { kind: "other", detail: otherDetail === detail ? "discharge" : detail } }))}>
+                    <Pressable key={detail} disabled={disabled} accessibilityRole="button" accessibilityLabel={detail} accessibilityState={{ selected: discharge === detail }} style={[g.tag, discharge === detail && g.tagSelected]} onPress={() => updateOther({ discharge: discharge === detail ? "discharge" : detail })}>
                       <Text style={g.tagText}>{detail.split(" ")[0]}</Text>
                     </Pressable>
                   ))}

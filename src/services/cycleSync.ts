@@ -1,7 +1,7 @@
 import { developmentBrowserHeaders } from "@/src/services/developmentAccess";
 import { clearDataRange } from "@/utils/clearCycleData";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { CycleData } from "@/utils/cycle";
+import type { BleedingAmount, CycleData, DischargeObservation } from "@/utils/cycle";
 export type SyncMutation = {
   mutationId: string;
   generation: number;
@@ -11,6 +11,8 @@ export type SyncMutation = {
 export type SyncEntry = {
   date: string;
   otherObservation?: import("@/utils/cycle").OtherObservation;
+  otherBleeding?: BleedingAmount;
+  otherDischarge?: DischargeObservation;
   kind?: string | null;
   confirmed?: boolean;
   flow?: string;
@@ -96,6 +98,8 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
     kind: data.days[date] ?? null,
     confirmed: !data.pendingDays?.[date],
     otherObservation: observation?.kind === "other" ? observation.detail : undefined,
+    otherBleeding: observation?.kind === "other" ? observation.bleeding : undefined,
+    otherDischarge: observation?.kind === "other" ? observation.discharge : undefined,
     flow: observation?.kind === "menstrual" ? observation.flow : undefined,
     ...(observation?.kind === "menstrual"
       ? {
@@ -116,6 +120,8 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
   if (
     !data.days[date] &&
     !entry.otherObservation &&
+    !entry.otherBleeding &&
+    !entry.otherDischarge &&
     !journal &&
     !data.diary?.[date] &&
     !data.reflections?.[date]
@@ -174,8 +180,13 @@ export function applyRemote(
         kind: "ovulation",
         mucus: entry.mucus as "dry",
       };
-    if (!entry.kind && entry.otherObservation)
-      next.observations[date] = { kind: "other", detail: entry.otherObservation };
+    if (!entry.kind && (entry.otherObservation || entry.otherBleeding || entry.otherDischarge))
+      next.observations[date] = {
+        kind: "other",
+        ...(entry.otherObservation ? { detail: entry.otherObservation } : {}),
+        ...(entry.otherBleeding ? { bleeding: entry.otherBleeding } : {}),
+        ...(entry.otherDischarge ? { discharge: entry.otherDischarge } : {}),
+      };
     if (entry.mood != null || entry.symptoms != null || entry.notes != null)
       next.journal[date] = {
         mood: entry.mood ?? "",

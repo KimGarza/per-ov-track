@@ -4,6 +4,7 @@ import { Text } from "@/components/Themed";
 import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import {
   mixColor,
+  otherSymptoms,
   dateKey,
   type CycleObservation,
   type EstimatedPhase,
@@ -12,7 +13,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { DropMarker, FlowerMarker } from "./CycleMarkers";
+import { DropMarker, FlowerMarker, OtherObservationMarkers } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -54,7 +55,7 @@ export function MonthNavigation({
           style={[
             s.month,
             { flex: 1, minWidth: 0 },
-            compact && { fontSize: 22 },
+            compact && { fontSize: theme.calendar.compactMonthFontSize },
           ]}
         >
           {month.toLocaleDateString("en-US", {
@@ -196,6 +197,8 @@ export function CalendarGrid({
           const isToday = key === today;
           const historical = !!historicalBefore && key < historicalBefore;
           const observation = observations[key];
+          const other = otherSymptoms(observation);
+          const hasOther = !!(other.bleeding || other.discharge);
           const bleeding =
             observation?.kind === "menstrual"
               ? (observation.bleedingType ??
@@ -217,6 +220,8 @@ export function CalendarGrid({
               (estimated
                 ? "Estimated ovulation"
                 : "User-reported suspected ovulation"),
+            other.bleeding && "Other bleeding recorded",
+            other.discharge && "Discharge recorded",
             inRange && "In selected range",
             holidays[key]?.name,
           ]
@@ -298,6 +303,7 @@ export function CalendarGrid({
                 >
                   {day}
                 </Text>
+                {hasOther && <OtherObservationMarkers bleeding={other.bleeding} discharge={!!other.discharge} red={c.todayPeriod} outline={c.rose} />}
               </Pressable>
               {isToday && (
                 <View

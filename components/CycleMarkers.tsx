@@ -1,6 +1,16 @@
+import { mixColor, type BleedingAmount } from "@/utils/cycle";
 import { StyleSheet, View } from "react-native";
 
-export function DropMarker({ color, size }: { color: string; size?: number }) {
+export function bleedingColor(amount: BleedingAmount, red: string) {
+  return mixColor(red, "#FFF4EF", [0.72, 0.5, 0.23, 0][amount - 1]);
+}
+
+export function DropMarker({ color, size, outline, mirrored }: {
+  color: string;
+  size?: number;
+  outline?: string;
+  mirrored?: boolean;
+}) {
   return (
     <View
       pointerEvents="none"
@@ -20,7 +30,9 @@ export function DropMarker({ color, size }: { color: string; size?: number }) {
           borderTopRightRadius: 100,
           borderBottomLeftRadius: 100,
           borderBottomRightRadius: 100,
-          transform: [{ rotate: "45deg" }],
+          borderWidth: outline ? 0.7 : 0,
+          borderColor: outline,
+          transform: [{ rotate: mirrored ? "75deg" : "45deg" }],
         }}
       />
     </View>
@@ -67,6 +79,29 @@ export function FlowerMarker({
           backgroundColor: color,
         }}
       />
+    </View>
+  );
+}
+
+
+export function OtherObservationMarkers({ bleeding, discharge, red, outline }: {
+  bleeding?: BleedingAmount;
+  discharge?: boolean;
+  red: string;
+  outline: string;
+}) {
+  return (
+    <View pointerEvents="none" accessible={false} style={{ flexDirection: "row", gap: 2, alignItems: "center" }}>
+      {bleeding && (
+        <View style={{ width: 15, height: 10 }}>
+          {[[0, 0, 7], [6, 2, 7], [4, 5, 5]].map(([left, top, size]) => (
+            <View key={left} style={{ position: "absolute", left, top }}>
+              <DropMarker size={size} color={bleedingColor(bleeding, red)} outline={outline} />
+            </View>
+          ))}
+        </View>
+      )}
+      {discharge && <DropMarker size={10} color="#FFFFFF" outline={outline} mirrored />}
     </View>
   );
 }

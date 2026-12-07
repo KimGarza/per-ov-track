@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Switch, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { useCycleData } from "./CycleDataProvider";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
@@ -9,7 +9,7 @@ import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { userError } from "@/src/services/diagnostics";
 export function CycleSettings() {
   const { ready, onboarding, patchCycleSettings } = useCycleData();
-  const { styles: g } = useAppTheme();
+  const { styles: g, theme } = useAppTheme();
   const saved = {
       cycleLength: onboarding.cycleLength,
       periodLength: onboarding.periodLength,
@@ -64,15 +64,34 @@ export function CycleSettings() {
       setBusy(false);
     }
   };
+  const predictions = draft.value.predictionsEnabled ?? saved.predictionsEnabled;
+  const toggleDisabled = busy || !draft.ready;
+  const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 } as const;
   return (
     <View style={g.stack}>
-      <View style={[g.card, g.stack]}>
-        <Text style={g.sectionHeading}>Cycle settings</Text>
+      <View style={g.stack}>
+        <Text style={g.sectionHeading}>Preferences</Text>
         {!!message && <Text accessibilityRole={message === "Cycle settings saved." ? undefined : "alert"} accessibilityLiveRegion="polite" style={message === "Cycle settings saved." ? g.body : g.errorText}>{message}</Text>}
         <Text style={g.caption}>Cycle length counts from one period start to the next. Menstrual duration counts days of bleeding.</Text>
-        <View style={g.choiceRow}>
+        <View style={row}>
           <Text style={g.label}>Show predicted dates</Text>
-          <Switch accessibilityLabel="Show predicted dates" disabled={busy || !draft.ready} value={draft.value.predictionsEnabled ?? saved.predictionsEnabled} onValueChange={(predictionsEnabled) => { draft.setValue((value) => ({ ...value, predictionsEnabled })); setMessage(""); }} />
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Show predicted dates"
+            accessibilityState={{ checked: predictions, disabled: toggleDisabled }}
+            disabled={toggleDisabled}
+            onPress={() => {
+              draft.setValue((value) => ({ ...value, predictionsEnabled: !predictions }));
+              setMessage("");
+            }}
+            style={{ minHeight: 44, justifyContent: "center", opacity: toggleDisabled ? 0.5 : 1 }}
+          >
+            <View style={{ width: 46, height: 26, padding: 3, borderRadius: 13, justifyContent: "center",
+              alignItems: predictions ? "flex-end" : "flex-start",
+              backgroundColor: predictions ? theme.colors.primary : theme.colors.muted }}>
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: theme.colors.surface }} />
+            </View>
+          </Pressable>
         </View>
         {(
           [
@@ -81,23 +100,24 @@ export function CycleSettings() {
             ["ovulationDay", "Ovulation · cycle day"],
           ] as const
         ).map(([key, label]) => (
-          <View key={key}>
-            <Text style={g.label}>{label}</Text>
+          <View key={key} style={row}>
+            <Text style={[g.label, { flex: 1 }]}>{label}</Text>
             <TextInput
               accessibilityLabel={label}
               keyboardType="number-pad"
+              maxLength={2}
               value={
                 Number.isNaN(draft.value[key]) ? "" : String(draft.value[key])
               }
               onChangeText={(text) => {
                 draft.setValue((p) => ({
                   ...p,
-                  [key]: text === "" ? NaN : Number(text),
+                  [key]: /^\d{1,2}$/.test(text) ? Number(text) : NaN,
                 }));
                 setMessage("");
               }}
               editable={!busy}
-              style={g.input}
+              style={[g.input, { width: 64, textAlign: "center" }]}
             />
           </View>
         ))}

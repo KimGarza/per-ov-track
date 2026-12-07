@@ -4,6 +4,9 @@ export type CervicalMucus = "dry" | "sticky" | "creamy" | "watery" | "stretchy";
 export type BleedingType = "period" | "spotting" | "other" | "unsure";
 export type PeriodPosition = "start" | "ongoing" | "end" | "unknown";
 export const dischargeObservations = ["sticky discharge", "creamy discharge", "watery discharge", "stretchy discharge"] as const;
+export const bleedingAmounts = [1, 2, 3, 4] as const;
+export type BleedingAmount = (typeof bleedingAmounts)[number];
+export type DischargeObservation = "discharge" | (typeof dischargeObservations)[number];
 export const otherObservationKinds = ["spotting", "unknown bleeding", "discharge", "unsure", ...dischargeObservations] as const;
 export type OtherObservation = (typeof otherObservationKinds)[number];
 export type CycleObservation =
@@ -16,7 +19,20 @@ export type CycleObservation =
       periodStart?: string;
     }
   | { kind: "ovulation"; mucus?: CervicalMucus }
-  | { kind: "other"; detail: OtherObservation };
+  | { kind: "other"; detail?: OtherObservation; bleeding?: BleedingAmount; discharge?: DischargeObservation };
+
+export function otherSymptoms(observation?: CycleObservation): {
+  bleeding?: BleedingAmount;
+  discharge?: DischargeObservation;
+} {
+  if (observation?.kind !== "other") return {};
+  const { detail, bleeding, discharge } = observation;
+  return {
+    bleeding: bleeding ?? (detail === "spotting" ? 1 : detail === "unknown bleeding" ? 2 : undefined),
+    discharge: discharge ?? (detail === "discharge" || dischargeObservations.some((type) => type === detail)
+      ? detail as DischargeObservation : undefined),
+  };
+}
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
 export type DiaryStyle = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system";
@@ -92,7 +108,7 @@ export function applyRange(
   end: string,
   observation?: CycleObservation,
 ): CycleData {
-  if (observation && observation.kind !== kind)
+  if (observation && (observation.kind === "other" ? kind !== null : observation.kind !== kind))
     throw new Error("Observation does not match marking");
   const observations = { ...data.observations };
   const days = { ...data.days };
@@ -221,7 +237,14 @@ export function readCycleData(value: string): CycleData {
             ))
         )
           throw new Error("Invalid mucus");
-      } else if (observation.kind !== "other" || !otherObservationKinds.includes(observation.detail)) throw new Error("Invalid observation");
+      } else if (
+        observation.kind !== "other" ||
+        (!observation.detail && !observation.bleeding && !observation.discharge) ||
+        (observation.detail !== undefined && !otherObservationKinds.includes(observation.detail)) ||
+        (observation.bleeding !== undefined && !bleedingAmounts.includes(observation.bleeding)) ||
+        (observation.discharge !== undefined && observation.discharge !== "discharge" &&
+          !dischargeObservations.some((type) => type === observation.discharge))
+      ) throw new Error("Invalid observation");
     }
   }
   if (data.reflections) {
