@@ -159,8 +159,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
         : passwordRequirements
       : undefined;
   const confirmError =
-    submitted && ["signup", "reset"].includes(mode) && confirm !== password
-      ? "Passwords must match."
+    submitted && ["signup", "reset"].includes(mode) && (!confirm || confirm !== password)
+      ? confirm ? "Passwords must match." : "Confirm your password."
       : undefined;
   const codeError =
     submitted &&
@@ -208,12 +208,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
   function submit() {
     setSubmitted(true);
+    setError("");
     if (
       (mode === "signup" && !agreed) ||
       !validEmail(normalizeEmail(email)) ||
       (needsPassword &&
         (mode === "signin" ? !password : !validPassword(password))) ||
-      (["signup", "reset"].includes(mode) && confirm !== password) ||
+      (["signup", "reset"].includes(mode) && (!confirm || confirm !== password)) ||
       (["verify", "reset"].includes(mode) && !/^\d{6,8}$/.test(code.trim()))
     )
       return;
@@ -271,6 +272,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       }
     });
   }
+  const missingSignupFields = mode === "signup" && submitted
+    ? [emailError && "email", passwordError && "password", confirmError && "password confirmation", !agreed && "terms agreement"].filter(Boolean)
+    : [];
   const social = mode === "signin" || mode === "signup";
   return (
     <SafeAreaView style={g.screen}>
@@ -325,6 +329,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
               {!!error && (
                 <Text accessibilityRole="alert" style={g.errorText}>
                   {error}
+                </Text>
+              )}
+              {missingSignupFields.length > 0 && (
+                <Text accessibilityRole="alert" style={g.errorText}>
+                  Check the highlighted fields: {missingSignupFields.join(", ")}.
                 </Text>
               )}
               {!!params.notice && (
@@ -386,6 +395,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <View
                   style={[
                     g.choiceRow,
+                    submitted && !agreed && g.fieldError,
                     { justifyContent: "flex-start", padding: 12 },
                   ]}
                 >
@@ -415,8 +425,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   </Text>
                 </View>
               )}
-              {mode === "signup" && !agreed && (
-                <Text accessibilityRole="alert" style={g.caption}>
+              {mode === "signup" && submitted && !agreed && (
+                <Text accessibilityRole="alert" style={g.errorText}>
                   Agree above before creating an account.
                 </Text>
               )}
@@ -515,13 +525,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       <AuthButton
                         label="Google"
                         provider="google"
-                        disabled={busy || (mode === "signup" && !agreed)}
+                        disabled={busy}
                         onPress={() => {
                           void run(() =>
                             signIn(
                               "Google",
                               mode === "signup" ? "signup" : "login",
-                              agreed,
+                              false,
                             ),
                           );
                         }}
@@ -531,13 +541,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       <AuthButton
                         label="Apple"
                         provider="apple"
-                        disabled={busy || (mode === "signup" && !agreed)}
+                        disabled={busy}
                         onPress={() => {
                           void run(() =>
                             signIn(
                               "SignInWithApple",
                               mode === "signup" ? "signup" : "login",
-                              agreed,
+                              false,
                             ),
                           );
                         }}

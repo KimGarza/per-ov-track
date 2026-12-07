@@ -48,7 +48,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     </View>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close navigation and content" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
+        <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
           <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border, borderTopRightRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card, overflow: "hidden" }}>
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
@@ -69,6 +69,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); }} style={{ marginTop: 20, padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
             </ScrollView>
           </View>
+          {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => { setThemesOpen(false); dispatch({ type: 'close' }); }} style={{ flex: 1 }} />}
           {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => dispatch({ type: 'back' })}>
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

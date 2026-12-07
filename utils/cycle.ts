@@ -3,6 +3,9 @@ export type PeriodFlow = "spotting" | "light" | "normal" | "heavy";
 export type CervicalMucus = "dry" | "sticky" | "creamy" | "watery" | "stretchy";
 export type BleedingType = "period" | "spotting" | "other" | "unsure";
 export type PeriodPosition = "start" | "ongoing" | "end" | "unknown";
+export const dischargeObservations = ["sticky discharge", "creamy discharge", "watery discharge", "stretchy discharge"] as const;
+export const otherObservationKinds = ["spotting", "unknown bleeding", "discharge", "unsure", ...dischargeObservations] as const;
+export type OtherObservation = (typeof otherObservationKinds)[number];
 export type CycleObservation =
   | {
       kind: "menstrual";
@@ -12,7 +15,8 @@ export type CycleObservation =
       unexpected?: boolean;
       periodStart?: string;
     }
-  | { kind: "ovulation"; mucus?: CervicalMucus };
+  | { kind: "ovulation"; mucus?: CervicalMucus }
+  | { kind: "other"; detail: OtherObservation };
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
 export type DiaryStyle = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system";
@@ -165,7 +169,7 @@ export function readCycleData(value: string): CycleData {
       throw new Error("Invalid observations");
     for (const [day, observation] of Object.entries(data.observations)) {
       parseDate(day);
-      if (!observation || observation.kind !== data.days[day])
+      if (!observation || (observation.kind === "other" ? !!data.days[day] : observation.kind !== data.days[day]))
         throw new Error("Invalid observation marking");
       if (observation.kind === "menstrual") {
         if (
@@ -217,7 +221,7 @@ export function readCycleData(value: string): CycleData {
             ))
         )
           throw new Error("Invalid mucus");
-      } else throw new Error("Invalid observation");
+      } else if (observation.kind !== "other" || !otherObservationKinds.includes(observation.detail)) throw new Error("Invalid observation");
     }
   }
   if (data.reflections) {

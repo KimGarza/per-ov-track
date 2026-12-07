@@ -28,3 +28,15 @@ test('empty daily record becomes a deletion mutation', () => {
   const entry = entryForDay({ version: 1, days: {}, journal: {} }, '2026-11-02');
   assert.equal(entry.deleted, true);
 });
+test('unsure observations survive sync without marking a period or ovulation', async () => {
+  const { validateDocument } = await import('../server/api/unified-sync.mjs');
+  const date = '2026-11-02';
+  const empty = { version: 1, days: {}, journal: {} };
+  const saved = applyRemote(empty, { date, otherObservation: 'sticky discharge' });
+  assert.equal(saved.days[date], undefined);
+  assert.equal(saved.observations[date].detail, 'sticky discharge');
+  const entry = entryForDay(saved, date);
+  assert.equal(entry.deleted, undefined);
+  assert.equal(validateDocument('day:' + date, entry), true);
+  assert.equal(validateDocument('day:' + date, { ...entry, kind: 'menstrual' }), false);
+});
