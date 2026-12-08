@@ -30,10 +30,10 @@ export function MonthNavigation({
   headerActions?: {
     leading: ReactNode;
     trailing: ReactNode;
-    inlineTitle: boolean;
+    compact: boolean;
     titleSize: number;
-    inset: number;
-    returnToToday: ReactNode;
+    actionInset: number;
+    titleInset: number;
   };
 }) {
   const { theme } = useAppTheme();
@@ -56,7 +56,7 @@ export function MonthNavigation({
           width: "100%",
         }}
       >
-        <TitleFlourish small />
+        <TitleFlourish small compact={headerActions?.compact} />
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -69,7 +69,7 @@ export function MonthNavigation({
         >
           {monthLabel}
         </Text>
-        <TitleFlourish small mirrored />
+        <TitleFlourish small mirrored compact={headerActions?.compact} />
       </View>
     </Pressable>
   );
@@ -80,7 +80,8 @@ export function MonthNavigation({
       onPress={() =>
         onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))
       }
-      style={s.arrow}
+      hitSlop={headerActions?.compact ? { left: 4, right: 4 } : undefined}
+      style={[s.arrow, headerActions?.compact && s.compactArrow]}
     >
       <Text style={s.arrowText}>‹</Text>
     </Pressable>
@@ -92,47 +93,29 @@ export function MonthNavigation({
       onPress={() =>
         onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))
       }
-      style={s.arrow}
+      hitSlop={headerActions?.compact ? { left: 4, right: 4 } : undefined}
+      style={[s.arrow, headerActions?.compact && s.compactArrow]}
     >
       <Text style={s.arrowText}>›</Text>
     </Pressable>
   );
-  if (!headerActions) {
-    return <View style={s.monthRow}>{previous}{title}{next}</View>;
-  }
-  if (headerActions.inlineTitle) {
-    return (
-      <>
-        <View style={[s.monthRow, { marginHorizontal: headerActions.inset }]}>
-          <View style={s.monthActionColumn}>
-            <View style={{ alignSelf: "flex-start" }}>{headerActions.leading}</View>
-            <View style={{ alignSelf: "flex-end" }}>{previous}</View>
-          </View>
-          {title}
-          <View style={s.monthActionColumn}>
-            <View style={{ alignSelf: "flex-end" }}>{headerActions.trailing}</View>
-            <View style={{ alignSelf: "flex-start" }}>{next}</View>
-          </View>
-        </View>
-        {headerActions.returnToToday}
-      </>
-    );
-  }
   return (
     <>
-      <View style={[s.monthActions, { marginHorizontal: headerActions.inset }]}>
-        {headerActions.leading}
-        {headerActions.trailing}
-      </View>
-      <View style={[s.monthRow, { marginHorizontal: Math.ceil(headerActions.inset * 0.49) }]}>{title}</View>
-      <View style={[s.monthRow, { marginHorizontal: Math.ceil(headerActions.inset * 0.69) }]}>
+      {headerActions && (
+        <View style={[s.monthActions, { marginHorizontal: headerActions.actionInset }]}>
+          {headerActions.leading}
+          {headerActions.trailing}
+        </View>
+      )}
+      <View style={[s.monthRow, headerActions && { marginHorizontal: headerActions.titleInset }]}>
         {previous}
-        {headerActions.returnToToday}
+        {title}
         {next}
       </View>
     </>
   );
 }
+
 export function CalendarGrid({
   month,
   today,
@@ -522,8 +505,7 @@ const createStyles = (theme: Theme) => {
       flexDirection: "row",
       alignItems: "center",
     },
-    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.spacing.xs, marginTop: theme.frame.inset },
-    monthActionColumn: { width: 104 },
+    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.spacing.xs, marginTop: theme.spacing.xs },
     monthTitle: {
       flex: 1,
       minHeight: theme.layout.touchTarget,
@@ -540,6 +522,7 @@ const createStyles = (theme: Theme) => {
       alignItems: "center",
       justifyContent: "center",
     },
+    compactArrow: { width: theme.layout.touchTarget - 8 },
     arrowText: { color: c.text, fontSize: 38, lineHeight: 42 },
     grid: { flexDirection: "row", flexWrap: "wrap" },
     weekday: {

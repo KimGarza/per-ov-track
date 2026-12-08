@@ -159,20 +159,23 @@ export default function HomeScreen() {
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
   const [calendarCardHeight, setCalendarCardHeight] = useState(0);
   const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
+  const compactHeader = cardWidth < 400;
   const calendarHeaderInset = view === "month"
-    ? Math.max(theme.spacing.lg, calendarRailClearance(calendarCardHeight) + theme.spacing.xs + 2)
+    ? Math.max(theme.spacing.lg, calendarRailClearance(calendarCardHeight) + theme.spacing.xs)
     : theme.spacing.sm;
-  const headerWidth = cardWidth - calendarHeaderInset * 2;
-  const inlineMonthTitle = headerWidth >= 440;
+  // The rails narrow below their top corners, where the arrows are placed.
+  const titleInset = compactHeader ? Math.ceil(calendarHeaderInset * 0.7) : calendarHeaderInset;
   const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
-  const titleRowWidth = inlineMonthTitle ? headerWidth - 208 : cardWidth - Math.ceil(calendarHeaderInset * 0.49) * 2;
-  const availableMonthWidth = titleRowWidth - (monthFlourishWidth * 2 + 10);
+  const arrowWidth = compactHeader ? theme.layout.touchTarget - 8 : theme.layout.touchTarget;
+  const flourishWidth = compactHeader ? monthFlourishWidth.compact : monthFlourishWidth.regular;
+  const availableMonthWidth = cardWidth - titleInset * 2 - arrowWidth * 2 - flourishWidth * 2 - 10;
   const monthTitleSize = Math.min(
-    inlineMonthTitle ? theme.calendar.homeMonthFontSize : theme.calendar.homeMonthMediumFontSize,
-    Math.max(18, Math.floor(availableMonthWidth / (monthLabelLength * 0.47))),
+    compactHeader ? theme.calendar.homeMonthMediumFontSize : theme.calendar.homeMonthFontSize,
+    Math.max(15, Math.floor(availableMonthWidth / (monthLabelLength * 0.52))),
   );
+  const bibleWidth = Math.min(188, Math.round(cardWidth * 0.29));
   const returnToToday = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={[s.todayControl, !inlineMonthTitle && s.compactTodayControl]}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={s.todayControl}>
       <View style={s.todayLine} />
       <Text style={g.caption}>↺ Today</Text>
       <View style={s.todayLine} />
@@ -185,10 +188,10 @@ export default function HomeScreen() {
         onChange={changeMonth}
         onTitlePress={() => setJumpOpen(true)}
         headerActions={{
-          inlineTitle: inlineMonthTitle,
+          compact: compactHeader,
           titleSize: monthTitleSize,
-          inset: calendarHeaderInset,
-          returnToToday,
+          actionInset: calendarHeaderInset,
+          titleInset,
           leading: (
             <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
               <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
@@ -202,6 +205,7 @@ export default function HomeScreen() {
           ),
         }}
       />
+      {returnToToday}
       {monthsAhead >= 3 && !!timeline.projectedStarts.length && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate the farther ahead you look.</Text>
       )}
@@ -313,8 +317,7 @@ export default function HomeScreen() {
                   )
                 }
               >
-                <View style={[g.card, g.framedCard, s.calendar]}>
-                  <CardContour />
+                <View style={[g.card, s.calendar]}>
                   <CalendarSideArtwork onHeight={setCalendarCardHeight} />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
@@ -341,8 +344,7 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </CalendarSwipeArea> : (
-                <View style={[g.card, g.framedCard, s.agenda]}>
-                  <CardContour />
+                <View style={[g.card, s.calendarSurface, s.agenda]}>
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
@@ -354,22 +356,20 @@ export default function HomeScreen() {
                 style={[g.card, g.framedCard, s.verse]}
               >
                 <CardContour />
-                <View pointerEvents="none" style={s.verseLilySlot}>
-                  <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
-                </View>
+                <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
                 <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.verseCross} />
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
                   <Text style={s.verseText}>{dailyVerse(today).text}</Text>
                   <Text style={s.savedPreview}>{dailyVerse(today).reference} · KJV</Text>
                 </View>
-                <View style={s.verseIllustration}>
-                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={s.openBible} />
+                <View style={[s.verseIllustration, { width: bibleWidth }]}>
+                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385) }} />
                   <View style={s.reflectLabel}><Text style={[g.tagText, s.reflectText]}>Tap to reflect ›</Text></View>
                 </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
-                <ChapelArtworkCard />
+                <ChapelArtworkCard width={cardWidth} />
               </View>
             </>
           )}
@@ -442,10 +442,12 @@ const createStyles = (theme: Theme, width: number) => {
     cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: theme.layout.touchTarget, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
     cycleDataLabel: { flexShrink: 1, fontSize: width < 360 ? theme.typography.caption - 1 : theme.forms.tagFontSize },
     todayControl: { alignSelf: "center", width: "64%", maxWidth: 320, minHeight: 28, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
-    compactTodayControl: { flex: 1, width: "auto" },
     todayLine: { flex: 1, height: 1, backgroundColor: c.border },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
+    calendarSurface: { borderWidth: 0, backgroundColor: c.calendarInterior },
     calendar: {
+      borderWidth: 0,
+      backgroundColor: c.calendarInterior,
       paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
       paddingBottom: theme.spacing.md,
@@ -460,14 +462,14 @@ const createStyles = (theme: Theme, width: number) => {
       gap: theme.spacing.xs,
       padding: width < 400 ? theme.spacing.sm + theme.frame.inset : theme.spacing.md + theme.frame.inset,
     },
-    verseLilySlot: {
+    verseLily: {
       position: "absolute",
       bottom: theme.frame.inset + 1,
       left: theme.frame.inset + 1,
-      width: width < 400 ? 58 : 76,
+      width: width < 400 ? 50 : 72,
+      height: width < 400 ? 54 : 78,
     },
-    verseLily: { width: "100%", aspectRatio: 1205 / 1306 },
-    verseCross: { width: width < 400 ? 26 : 45, aspectRatio: 2 / 3 },
+    verseCross: { width: width < 400 ? 26 : 45, height: width < 400 ? 39 : 68 },
     verseCopy: { flex: 1, minWidth: 0, gap: theme.spacing.xs, paddingBottom: theme.spacing.md },
     verseTitle: { ...g.heading, fontSize: width < 400 ? 24 : 32 },
     verseText: {
@@ -476,8 +478,7 @@ const createStyles = (theme: Theme, width: number) => {
       fontSize: width < 400 ? 18 : 22,
       lineHeight: width < 400 ? 22 : 27,
     },
-    verseIllustration: { width: "30%", alignSelf: "stretch", justifyContent: "space-between", gap: theme.spacing.sm },
-    openBible: { width: "100%", aspectRatio: 1385 / 1136 },
+    verseIllustration: { alignSelf: "center", gap: theme.spacing.xs },
     reflectLabel: { backgroundColor: c.roseWash, borderRadius: theme.radius.pill, paddingVertical: theme.spacing.xs, alignItems: "center" },
     reflectText: { textAlign: "center", fontSize: theme.typography.caption },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },

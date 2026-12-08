@@ -2,9 +2,10 @@ import { Image, View } from "react-native";
 import { CardContour, chapelArtwork } from "./DecorativeFrame";
 import { useAppTheme } from "./ThemeProvider";
 
-export function ChapelArtworkCard() {
+export function ChapelArtworkCard({ width }: { width: number }) {
   const { theme, styles: g } = useAppTheme();
   const artworkInset = theme.frame.inset + 2;
+  const imageWidth = width - artworkInset * 2;
   return (
     <View pointerEvents="none" accessible={false} style={[g.card, g.framedCard, { padding: artworkInset }]}>
       <CardContour />
@@ -12,7 +13,7 @@ export function ChapelArtworkCard() {
         accessible={false}
         source={chapelArtwork}
         resizeMode="contain"
-        style={{ width: "100%", aspectRatio: 3, borderRadius: theme.radius.card - artworkInset }}
+        style={{ width: imageWidth, height: Math.round(imageWidth / 3), borderRadius: theme.radius.card - artworkInset }}
       />
     </View>
   );
