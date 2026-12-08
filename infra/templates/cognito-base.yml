@@ -35,22 +35,6 @@ Resources:
             - 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${Domain}'
             - Domain: !Select [1, !Split ['@', !Ref SenderEmail]]
         - EmailSendingAccount: COGNITO_DEFAULT
-  SignupAttemptKey:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Description: HMAC key for short-lived email signup rate limits
-      GenerateSecretString:
-        SecretStringTemplate: '{}'
-        GenerateStringKey: key
-        PasswordLength: 48
-        ExcludePunctuation: true
-  SignupAttempts:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions: [{AttributeName: emailWindow, AttributeType: S}]
-      KeySchema: [{AttributeName: emailWindow, KeyType: HASH}]
-      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
   AccountLinkerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -63,14 +47,6 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
-      Policies:
-        - PolicyName: LimitEmailSignups
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: dynamodb:UpdateItem
-                Resource: !GetAtt SignupAttempts.Arn
   AccountLinkerPoolAccess:
     Type: AWS::IAM::Policy
     Properties:
@@ -90,10 +66,6 @@ Resources:
       Handler: index.handler
       Role: !GetAtt AccountLinkerRole.Arn
       Timeout: 5
-      Environment:
-        Variables:
-          SIGNUP_ATTEMPTS_TABLE: !Ref SignupAttempts
-          SIGNUP_ATTEMPTS_KEY: !Sub '{{resolve:secretsmanager:${SignupAttemptKey}:SecretString:key}}'
       Code:
         ZipFile: |
           const { CognitoIdentityProviderClient, ListUsersCommand, AdminLinkProviderForUserCommand } =
@@ -107,37 +79,7 @@ Resources:
           const attribute = (user, name) => user.Attributes?.find((item) => item.Name === name)?.Value;
           const nativeAccount = (user) => user.Enabled === true && user.UserStatus === 'CONFIRMED' &&
             user.Username && !/^(google|signinwithapple)_/i.test(user.Username);
-          async function limitNativeSignup(event) {
-            const email = event.request?.userAttributes?.email?.trim().toLowerCase();
-            if (!email) return;
-            const { createHmac } = require('node:crypto');
-            const { DynamoDBClient, UpdateItemCommand } = require('@aws-sdk/client-dynamodb');
-            const now = Math.floor(Date.now() / 1000);
-            const window = Math.floor(now / 900);
-            const key = createHmac('sha256', process.env.SIGNUP_ATTEMPTS_KEY).update(email + ':' + window).digest('hex');
-            try {
-              await new DynamoDBClient({ maxAttempts: 1 }).send(new UpdateItemCommand({
-                TableName: process.env.SIGNUP_ATTEMPTS_TABLE,
-                Key: { emailWindow: { S: key } },
-                UpdateExpression: 'SET expiresAt = :end ADD hits :one',
-                ConditionExpression: 'attribute_not_exists(hits) OR hits < :limit',
-                ExpressionAttributeValues: {
-                  ':end': { N: String((window + 1) * 900) },
-                  ':one': { N: '1' },
-                  ':limit': { N: '5' },
-                },
-              }));
-            } catch (error) {
-              if (error.name === 'ConditionalCheckFailedException')
-                throw new Error('Signup temporarily rate limited.');
-              throw new Error('Signup temporarily unavailable.');
-            }
-          }
           exports.handler = async (event) => {
-            if (event.triggerSource === 'PreSignUp_SignUp') {
-              await limitNativeSignup(event);
-              return event;
-            }
             if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
             const username = event.userName ?? '';
             const separator = username.indexOf('_');
