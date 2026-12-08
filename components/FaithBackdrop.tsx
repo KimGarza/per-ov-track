@@ -3,9 +3,12 @@ import { Botanical } from './Botanical';
 import { useAppTheme } from './ThemeProvider';
 
 export function FaithBackdrop() {
-  const { theme } = useAppTheme();
+  const { theme, name } = useAppTheme();
   if (theme.decoration === 'botanical') {
-    const gradient = `linear-gradient(to right, ${theme.colors.backgroundLight}1C, ${theme.colors.backgroundDeep}3D)`;
+    const { background, backgroundLight, backgroundDeep } = theme.colors;
+    const gradient = name === 'grace'
+      ? `linear-gradient(150deg, ${backgroundDeep} 0%, ${background} 72%, ${backgroundLight} 100%)`
+      : `linear-gradient(to right, ${backgroundLight}1C, ${backgroundDeep}3D)`;
     const gradientStyle = Platform.OS === 'web'
       ? { backgroundColor: theme.colors.background, backgroundImage: gradient }
       : { backgroundColor: theme.colors.background, experimental_backgroundImage: gradient };

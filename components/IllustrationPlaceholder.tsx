@@ -1,27 +1,26 @@
 import { Image, View } from "react-native";
 import { useAppTheme } from "./ThemeProvider";
-import { DecorativeFrame } from "./DecorativeFrame";
+import { brandCrossArtwork, DecorativeFrame } from "./DecorativeFrame";
 export function IllustrationPlaceholder({
   faint = false,
 }: {
   faint?: boolean;
 }) {
-  const { theme } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   return (
     <View
       pointerEvents="none"
       accessible={false}
-      style={{
+      style={[g.card, {
         height: 180,
-        overflow: "hidden",
-        borderRadius: theme.radius.card,
+        padding: 0,
         backgroundColor: theme.colors.calendarSurface,
         opacity: faint ? 0.24 : 1,
-      }}
+      }]}
     >
       <DecorativeFrame variant="verse" />
       <Image
-        source={require("../assets/images/cross_xparent.png")}
+        source={brandCrossArtwork}
         resizeMode="contain"
         style={{ height: "100%", width: "100%" }}
       />

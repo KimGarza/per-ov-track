@@ -11,7 +11,7 @@ export const designTokens = {
   opacity: { disabled: 0.45, predictionBlend: 0.48 },
   layout: { maxWidth: 720, gutter: 16, touchTarget: 44, tabBarHeight: 68 },
   forms: { choiceMinHeight: 104, flowerSize: 52, noteMinHeight: 100, tagFontSize: 13 },
-  calendar: { minRowHeight: 35, maxRowHeight: 80, defaultRowHeight: 60, dayMaxWidth: 56, dayFontSize: 21, compactDayFontSize: 17, monthFontSize: 34, compactMonthFontSize: 28, chromeHeight: 180, headerHeight: 52, checkinHeight: 120 },
+  calendar: { minRowHeight: 35, maxRowHeight: 80, defaultRowHeight: 60, dayMaxWidth: 56, dayFontSize: 21, compactDayFontSize: 17, monthFontSize: 34, homeMonthFontSize: 46, homeMonthMediumFontSize: 36, chromeHeight: 180, headerHeight: 52, checkinHeight: 120 },
 };
 export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
@@ -22,7 +22,7 @@ export type ThemeColors = {
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   cycleAction: string; onCycleAction: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
   onPeriod: string; onFertile: string; mutedOnFertile: string;
-  border: string; backgroundBorder: string; white: string; shadow: string;
+  border: string; backgroundBorder: string; white: string; shadow: string; cardShadow: string;
   botanicalBorder: string; botanicalCenter: string;
   frameGold: string; cardHalo: string; backgroundLight: string; backgroundDeep: string;
 };
@@ -40,8 +40,8 @@ export const themes = {
     onBackground: '#6E2635', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
     cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#842438', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
-    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#C49B65', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#F4D0C5',
+    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#B87970',
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#C49B65', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#F1BFB7',
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }),
   petal: defineTheme({
     primary: '#8B3543', primaryEnd: '#A0445A', onPrimary: '#FFF7F0',
@@ -52,7 +52,7 @@ export const themes = {
     onBackground: '#36201B', mutedOnBackground: '#574137', accentOnBackground: '#B76E86',
     cycleAction: '#F0ACC6', onCycleAction: '#542536', rose: '#B76E86', roseSoft: '#ECC0CC', roseWash: '#F7DDE5', sage: '#D9DEC2', olive: '#858C67',
     onPeriod: '#36201B', onFertile: '#36201B', mutedOnFertile: '#635442',
-    border: '#EBD3DB', backgroundBorder: '#EBD3DB', white: '#FFFDF8', shadow: '#816650',
+    border: '#EBD3DB', backgroundBorder: '#EBD3DB', white: '#FFFDF8', shadow: '#816650', cardShadow: '#AC7589',
     botanicalBorder: '#C6A68B', botanicalCenter: '#AE8B51', frameGold: '#BCA18A', cardHalo: '#EED7DF', backgroundLight: '#FFF7FA', backgroundDeep: '#F5E6EF',
   }, 'dark', 'botanical', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }),
   burgundy: defineTheme({
@@ -64,7 +64,7 @@ export const themes = {
     onBackground: '#FFF3DC', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
     cycleAction: '#E8A0AD', onCycleAction: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
-    border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D',
+    border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#732B39',
     botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018',
   }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }),
   sanctuary: defineTheme({
@@ -77,7 +77,7 @@ export const themes = {
     onBackground: '#F6F0EA', mutedOnBackground: '#C9BECD', accentOnBackground: '#ECE5D7',
     cycleAction: '#C799BC', onCycleAction: '#35172E', rose: '#66384E', roseSoft: '#C6A0B2', roseWash: '#E6D9E0', sage: '#C5CABA', olive: '#777E6E',
     onPeriod: '#291924', onFertile: '#291924', mutedOnFertile: '#57404F',
-    border: '#CFC0C8', backgroundBorder: '#463349', white: '#F6F0EA', shadow: '#080609',
+    border: '#CFC0C8', backgroundBorder: '#463349', white: '#F6F0EA', shadow: '#080609', cardShadow: '#44293F',
     botanicalBorder: '#CFC0C8', botanicalCenter: '#DBCFB5', frameGold: '#9B8798', cardHalo: '#44354A', backgroundLight: '#211A25', backgroundDeep: '#151019',
   }, 'light', 'celestial', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }),
 };
@@ -89,10 +89,11 @@ export const defaultThemeName: ThemeName = 'grace';
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
-  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 4px 14px ${theme.colors.shadow}20` },
+  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 2px 9px ${theme.colors.cardShadow}38` },
   text: { fontFamily: theme.fonts.body, color: theme.colors.text },
   label: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: theme.typography.label },
   caption: { fontFamily: theme.fonts.body, color: theme.colors.muted, fontSize: theme.typography.caption },
+  scriptureReference: { fontFamily: theme.fonts.heading, color: theme.colors.onBackground, fontSize: 12, lineHeight: 15, letterSpacing: 1.25, textTransform: 'uppercase' },
   sectionHeading: { fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: theme.typography.sectionHeading },
   row: { flexDirection: 'row', gap: theme.spacing.sm },
   stack: { gap: theme.spacing.lg },
