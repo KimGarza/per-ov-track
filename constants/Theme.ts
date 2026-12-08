@@ -7,6 +7,7 @@ export const designTokens = {
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   auth: { maxWidth: 440, buttonHeight: 50, buttonRadius: 12, buttonGap: 12 },
   radius: { xs: 4, sm: 12, md: 16, lg: 22, calendarDay: 10, card: 26, pill: 100 },
+  frame: { inset: 6, stroke: 0.75 },
   typography: { label: 14, caption: 12, sectionHeading: 25 },
   opacity: { disabled: 0.45, predictionBlend: 0.48 },
   layout: { maxWidth: 720, gutter: 16, touchTarget: 44, tabBarHeight: 68 },
@@ -90,6 +91,18 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
   card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
+  framedCard: { backgroundColor: theme.colors.calendarEdge, borderWidth: 0 },
+  cardContour: {
+    position: 'absolute',
+    top: theme.frame.inset,
+    right: theme.frame.inset,
+    bottom: theme.frame.inset,
+    left: theme.frame.inset,
+    borderRadius: theme.radius.card - theme.frame.inset,
+    borderWidth: theme.frame.stroke,
+    borderColor: `${theme.colors.frameGold}80`,
+    backgroundColor: theme.colors.calendarInterior,
+  },
   text: { fontFamily: theme.fonts.body, color: theme.colors.text },
   label: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: theme.typography.label },
   caption: { fontFamily: theme.fonts.body, color: theme.colors.muted, fontSize: theme.typography.caption },
@@ -170,7 +183,6 @@ export const defaultStyles = createGlobalStyles(defaultTheme);
 export const calendarMarkerColors = {
   historical: '#B39470',
   bleedingTint: '#FFF4EF',
-  discharge: '#FFFFFF',
 };
 
 export const entryMarkerTones = {

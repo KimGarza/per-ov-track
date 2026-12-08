@@ -4,9 +4,7 @@ import { useAppTheme } from "./ThemeProvider";
 
 // Reuse these slots and dimensions when a theme gets its own artwork.
 const artwork = {
-  side: require("../assets/images/grace-and-bloom/side.png"),
-  topCorner: require("../assets/images/grace-and-bloom/top-corner.png"),
-  bottomCorner: require("../assets/images/grace-and-bloom/bottom-corner.png"),
+  side: require("../assets/images/line.png"),
   flourish: require("../assets/images/grace-and-bloom/flourish.png"),
   smallFlourish: require("../assets/images/grace-and-bloom/small-flourish.png"),
   line: require("../assets/images/grace-and-bloom/line.png"),
@@ -14,80 +12,67 @@ const artwork = {
 };
 
 export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross-plain.png");
-export const illustratedCrossArtwork = require("../assets/images/grace-and-bloom/cross.png");
+export const verseLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
+export const openBibleArtwork = require("../assets/images/open-Bible.png");
+export const chapelArtwork = require("../assets/images/chapel.png");
 
-export const monthFlourishWidth = 22;
-const edgeFade = 18;
-const calendarEdges = [
-  { direction: "180deg", style: { top: 0, left: 0, right: 0, height: edgeFade } },
-  { direction: "0deg", style: { bottom: 0, left: 0, right: 0, height: edgeFade } },
-  { direction: "90deg", style: { top: 0, bottom: 0, left: 0, width: edgeFade } },
-  { direction: "270deg", style: { top: 0, bottom: 0, right: 0, width: edgeFade } },
-] as const;
+export const monthFlourishWidth = 38;
+const railInset = 2;
+// Painted bounds of the rail, excluding the transparent canvas.
+const railPaint = { left: 42, top: 16, right: 373, bottom: 2084 };
+const railHeight = railPaint.bottom - railPaint.top;
+export const calendarRailClearance = (height: number) =>
+  Math.ceil(railInset + (railPaint.right - railPaint.left) * Math.max(0, height - railInset * 2) / railHeight);
 
-export function CalendarEdgeGradient() {
-  const { theme } = useAppTheme();
-  const color = theme.colors.calendarEdge;
+export function CardContour() {
+  const { theme, styles: g } = useAppTheme();
+  const { calendarInterior, calendarSurface } = theme.colors;
+  const gradient = `linear-gradient(155deg, ${calendarSurface}, ${calendarInterior})`;
+  const gradientStyle = Platform.OS === "web" ? { backgroundImage: gradient } : { experimental_backgroundImage: gradient };
   return (
-    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { borderRadius: theme.radius.card, overflow: "hidden" }]}>
-      {calendarEdges.map(({ direction, style }) => {
-        const gradient = `linear-gradient(${direction}, ${color}60, ${color}00)`;
-        return <View key={direction} style={{
-          position: "absolute",
-          ...style,
-          ...(Platform.OS === "web" ? { backgroundImage: gradient } : { experimental_backgroundImage: gradient }),
-        }} />;
-      })}
-    </View>
+    <View
+      pointerEvents="none"
+      accessible={false}
+      testID="card-contour"
+      style={[g.cardContour, gradientStyle]}
+    />
   );
 }
 
-export function DecorativeFrame({ variant = "calendar" }: { variant?: "calendar" | "verse" }) {
+export function CalendarSideArtwork({ onHeight }: { onHeight: (height: number) => void }) {
   const { theme } = useAppTheme();
   const [height, setHeight] = useState(0);
-  const inset = 2;
-  // Scale the painted bounds, accounting for the transparent margin of side.png.
-  const scale = height / (2069 - 16);
-  const sideWidth = 724 * scale;
-  const sideOffset = inset - 45 * scale;
+  const scale = Math.max(0, height - railInset * 2) / railHeight;
+  const sideOffset = railInset - railPaint.left * scale;
 
   return (
     <View
       pointerEvents="none"
       accessible={false}
+      testID="calendar-artwork"
       style={[StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}
+      onLayout={({ nativeEvent }) => {
+        setHeight(nativeEvent.layout.height);
+        onHeight(nativeEvent.layout.height);
+      }}
     >
-      {variant === "calendar" ? (
-        <View
-          testID="calendar-artwork"
-          style={[StyleSheet.absoluteFill, { top: inset, bottom: inset }]}
-          onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-        >
-          {height > 0 && (["left", "right"] as const).map((edge) => (
-            <Image
-              key={edge}
-              testID={`calendar-artwork-${edge}`}
-              accessible={false}
-              source={artwork.side}
-              resizeMode="contain"
-              style={{
-                position: "absolute",
-                top: -16 * scale,
-                [edge]: sideOffset,
-                width: sideWidth,
-                height: 2172 * scale,
-                transform: [{ scaleX: edge === "right" ? -1 : 1 }],
-              }}
-            />
-          ))}
-        </View>
-      ) : (
-        <>
-          <View style={{ position: "absolute", inset: 7, borderWidth: 0.7, borderColor: theme.colors.frameGold, borderRadius: theme.radius.card - 5 }} />
-          <Image source={artwork.topCorner} resizeMode="contain" style={{ position: "absolute", top: 0, left: 0, width: 72, height: 72 }} />
-          <Image source={artwork.bottomCorner} resizeMode="contain" style={{ position: "absolute", right: 0, bottom: 0, width: 72, height: 72 }} />
-        </>
-      )}
+      {scale > 0 && (["left", "right"] as const).map((edge) => (
+        <Image
+          key={edge}
+          testID={`calendar-artwork-${edge}`}
+          accessible={false}
+          source={artwork.side}
+          resizeMode="contain"
+          style={{
+            position: "absolute",
+            top: railInset - railPaint.top * scale,
+            [edge]: sideOffset,
+            width: 724 * scale,
+            height: 2172 * scale,
+            transform: [{ scaleX: edge === "right" ? -1 : 1 }],
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -126,18 +111,17 @@ export function OrnamentalDivider({ half = false }: { half?: boolean }) {
 }
 
 export function TitleFlourish({ small = false, mirrored = false }: { small?: boolean; mirrored?: boolean }) {
-  return (
-    <Image
-      accessible={false}
-      source={small ? artwork.smallFlourish : artwork.flourish}
-      resizeMode="contain"
-      style={{
-        width: small ? monthFlourishWidth : 52,
-        height: small ? monthFlourishWidth / 2 : 18,
-        alignSelf: small ? "flex-end" : "center",
-        marginBottom: small ? 5 : 0,
-        transform: [{ rotate: small ? (mirrored ? "18deg" : "-18deg") : "0deg" }, { scaleX: mirrored ? -1 : 1 }],
-      }}
-    />
-  );
+  if (small) {
+    return (
+      <View accessible={false} style={{ width: monthFlourishWidth, height: 30, alignSelf: "flex-end", alignItems: "center", justifyContent: "center" }}>
+        <Image
+          accessible={false}
+          source={artwork.smallFlourish}
+          resizeMode="contain"
+          style={{ width: 56, height: 28, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? -1 : 1 }] }}
+        />
+      </View>
+    );
+  }
+  return <Image accessible={false} source={artwork.flourish} resizeMode="contain" style={{ width: 52, height: 18, alignSelf: "center" }} />;
 }

@@ -110,24 +110,15 @@ export function TodayOutline({ kind, color }: { kind?: CycleKind; color: string 
   );
 }
 
-export function OtherObservationMarkers({ bleeding, discharge, red, outline }: {
-  bleeding?: BleedingAmount;
-  discharge?: boolean;
-  red: string;
-  outline: string;
-}) {
+export function OtherBleedingMarker({ bleeding, red }: { bleeding: BleedingAmount; red: string }) {
   return (
-    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-      {bleeding && (
-        <View testID="other-bleeding-marker" style={{ position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}>
-          <DropMarker color={bleedingColor(bleeding, red)} />
-        </View>
-      )}
-      {discharge && (
-        <View testID="discharge-marker" style={{ position: "absolute", width: "37%", aspectRatio: 1, right: "6%", bottom: 2 }}>
-          <DropMarker color={calendarMarkerColors.discharge} outline={outline} />
-        </View>
-      )}
+    <View
+      pointerEvents="none"
+      accessible={false}
+      testID="other-bleeding-marker"
+      style={{ position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}
+    >
+      <DropMarker color={bleedingColor(bleeding, red)} />
     </View>
   );
 }

@@ -145,6 +145,21 @@ function DayEditorForm({
         ...patch,
       },
     }));
+  const togglePeriodBoundary = (value: "start" | "end") =>
+    draft.setValue((p) => {
+      if (p.observation?.kind !== "menstrual") return p;
+      const periodPosition = p.observation.periodPosition === value ? undefined : value;
+      const previousStart = p.observation.periodStart === day ? undefined : p.observation.periodStart;
+      const inferredStart = nearbyStart && nearbyStart <= day ? nearbyStart : undefined;
+      const periodStart = periodPosition === "start"
+        ? day
+        : periodPosition === "end" ? previousStart ?? inferredStart : undefined;
+      return {
+        ...p,
+        replacesStart: undefined,
+        observation: { ...p.observation, periodPosition, periodStart },
+      };
+    });
   const [moreSymptoms, setMoreSymptoms] = useState(false);
   const [customMood, setCustomMood] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -434,14 +449,12 @@ function DayEditorForm({
                 observation.bleedingType === "period" &&
                 flow !== "spotting" && (
                   <>
-                    <Text style={g.label}>Where are you in this period?</Text>
+                    <Text style={g.label}>Period timing (optional)</Text>
                     <View style={g.tagRow}>
                       {(
                         [
-                          ["start", "Started this period"],
-                          ["ongoing", "Ongoing"],
-                          ["end", "Last bleeding day"],
-                          ["unknown", "Not sure"],
+                          ["start", "First day?"],
+                          ["end", "Last day?"],
                         ] as const
                       ).map(([value, label]) => (
                         <Pressable
@@ -451,18 +464,7 @@ function DayEditorForm({
                           accessibilityState={{
                             selected: observation.periodPosition === value,
                           }}
-                          onPress={() =>
-                            setObservation({
-                              periodPosition: value,
-                              periodStart:
-                                value === "start"
-                                  ? day
-                                  : (observation.periodStart ??
-                                    (nearbyStart && nearbyStart <= day
-                                      ? nearbyStart
-                                      : undefined)),
-                            })
-                          }
+                          onPress={() => togglePeriodBoundary(value)}
                           style={[
                             g.tag,
                             observation.periodPosition === value &&
@@ -473,8 +475,7 @@ function DayEditorForm({
                         </Pressable>
                       ))}
                     </View>
-                    {(observation.periodPosition === "end" ||
-                      observation.periodPosition === "ongoing") && (
+                    {observation.periodPosition === "end" && (
                       <TextInput
                         accessibilityLabel="This period started (optional)"
                         placeholder="Period start YYYY-MM-DD, if known"
