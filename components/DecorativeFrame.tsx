@@ -24,6 +24,31 @@ const railHeight = railPaint.bottom - railPaint.top;
 export const calendarRailClearance = (height: number) =>
   Math.ceil(railInset + (railPaint.right - railPaint.left) * Math.max(0, height - railInset * 2) / railHeight);
 
+const edgeFade = 18;
+const calendarEdges = [
+  { direction: "180deg", style: { top: 0, left: 0, right: 0, height: edgeFade } },
+  { direction: "0deg", style: { bottom: 0, left: 0, right: 0, height: edgeFade } },
+  { direction: "90deg", style: { top: 0, bottom: 0, left: 0, width: edgeFade } },
+  { direction: "270deg", style: { top: 0, bottom: 0, right: 0, width: edgeFade } },
+] as const;
+
+export function CalendarEdgeGradient() {
+  const { theme } = useAppTheme();
+  const color = theme.colors.calendarEdge;
+  return (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { borderRadius: theme.radius.card, overflow: "hidden" }]}>
+      {calendarEdges.map(({ direction, style }) => {
+        const gradient = `linear-gradient(${direction}, ${color}60, ${color}00)`;
+        return <View key={direction} style={{
+          position: "absolute",
+          ...style,
+          ...(Platform.OS === "web" ? { backgroundImage: gradient } : { experimental_backgroundImage: gradient }),
+        }} />;
+      })}
+    </View>
+  );
+}
+
 export function CardContour() {
   const { theme, styles: g } = useAppTheme();
   const { calendarInterior, calendarSurface } = theme.colors;
