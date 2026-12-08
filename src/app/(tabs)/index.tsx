@@ -17,6 +17,8 @@ import {
 import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
+  CalendarEdgeGradient,
+  monthFlourishWidth,
   DecorativeFrame,
   OrnamentalDivider,
   TitleFlourish,
@@ -157,8 +159,8 @@ export default function HomeScreen() {
   const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
   const availableMonthWidth = Math.min(viewport.width, theme.layout.maxWidth)
     - theme.spacing.sm * 4
-    - (inlineMonthTitle ? 200 : theme.layout.touchTarget * 2)
-    - 46;
+    - (inlineMonthTitle ? 240 : theme.layout.touchTarget * 2)
+    - (monthFlourishWidth * 2 + 12);
   const monthTitleSize = Math.min(
     inlineMonthTitle ? theme.calendar.homeMonthFontSize : theme.calendar.homeMonthMediumFontSize,
     Math.max(16, Math.floor(availableMonthWidth / (monthLabelLength * 0.48))),
@@ -302,6 +304,7 @@ export default function HomeScreen() {
                 }
               >
                 <View style={[g.card, s.calendar]}>
+                  <CalendarEdgeGradient />
                   <DecorativeFrame variant="calendar" />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
@@ -329,6 +332,7 @@ export default function HomeScreen() {
                 </View>
               </CalendarSwipeArea> : (
                 <View style={[g.card, s.agenda]}>
+                  <CalendarEdgeGradient />
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
@@ -438,14 +442,15 @@ const createStyles = (theme: Theme, width: number) => {
     todayLine: { width: 20, height: 1, backgroundColor: c.border },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
     calendar: {
-      backgroundColor: c.calendarSurface,
+      borderWidth: 0,
+      backgroundColor: c.calendarInterior,
       paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
       paddingBottom: theme.spacing.md,
     },
     calendarContent: { paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.xs },
     gridContent: { marginHorizontal: width < 360 ? theme.spacing.xl : theme.spacing.xl + theme.spacing.sm },
-    agenda: { paddingTop: theme.spacing.xs, backgroundColor: c.calendarSurface },
+    agenda: { borderWidth: 0, paddingTop: theme.spacing.xs, backgroundColor: c.calendarInterior },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });
 };

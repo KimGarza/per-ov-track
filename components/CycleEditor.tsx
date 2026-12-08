@@ -56,8 +56,7 @@ export function CycleEditor({
   const [position, setPosition] = useState<"start" | "ongoing" | "unknown">(
     "start",
   );
-  const [irregular, setIrregular] = useState(false);
-  const [flow, setFlow] = useState<PeriodFlow | undefined>("normal");
+  const [flow, setFlow] = useState<PeriodFlow>("normal");
   const [mucus, setMucus] = useState<CervicalMucus | undefined>(undefined);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [range, setRange] = useState<DateRange>({ start: null, end: null });
@@ -104,9 +103,7 @@ export function CycleEditor({
               kind,
               flow,
               bleedingType: flow === "spotting" ? "spotting" : "period",
-              periodPosition:
-                irregular || flow === "spotting" ? "unknown" : position,
-              unexpected: irregular,
+              periodPosition: flow === "spotting" ? "unknown" : position,
             }
           : kind === "ovulation"
             ? { kind, mucus }
@@ -274,16 +271,6 @@ export function CycleEditor({
                   </Pressable>
                 ))}
               </View>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: irregular }}
-                onPress={() => setIrregular((v) => !v)}
-                style={g.choiceRow}
-              >
-                <Text style={g.body}>
-                  {irregular ? "✓ " : ""}Outside my usual pattern
-                </Text>
-              </Pressable>
             </View>
           )}
           <Text style={[g.body, { fontSize: 14 }]}>

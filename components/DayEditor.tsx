@@ -90,7 +90,7 @@ function DayEditorForm({
         replacesStart: undefined,
       };
     });
-  const flow = observation?.kind === "menstrual" ? observation.flow : undefined;
+  const flow = observation?.kind === "menstrual" ? observation.flow ?? "normal" : "normal";
   const mucus =
     observation?.kind === "ovulation" ? observation.mucus : undefined;
   const setEntry = (
@@ -109,7 +109,7 @@ function DayEditorForm({
         value === p.kind
           ? p.observation
           : value
-            ? value === "menstrual" ? { kind: "menstrual", bleedingType: "period" } : { kind: "ovulation" }
+            ? value === "menstrual" ? { kind: "menstrual", bleedingType: "period", flow: "normal" } : { kind: "ovulation" }
             : undefined,
     }));
   const setConfirmed = (value: boolean | ((v: boolean) => boolean)) =>
@@ -117,16 +117,16 @@ function DayEditorForm({
       ...p,
       confirmed: typeof value === "function" ? value(p.confirmed) : value,
     }));
-  const setFlow = (flow: PeriodFlow | undefined) =>
+  const setFlow = (flow: PeriodFlow) =>
     draft.setValue((p) => ({
       ...p,
+      replacesStart: flow === "spotting" ? undefined : p.replacesStart,
       observation: {
         ...(p.observation?.kind === "menstrual" ? p.observation : {}),
         kind: "menstrual",
         flow,
-        ...(flow === "spotting"
-          ? ({ bleedingType: "spotting", periodPosition: "unknown" } as const)
-          : {}),
+        bleedingType: flow === "spotting" ? "spotting" : "period",
+        ...(flow === "spotting" && { periodPosition: "unknown", periodStart: undefined }),
       },
     }));
   const setMucus = (mucus: CervicalMucus | undefined) =>
@@ -174,7 +174,9 @@ function DayEditorForm({
           notes: entry.notes.trim(),
         },
         confirmed,
-        observation,
+        kind === "menstrual"
+          ? { ...(observation?.kind === "menstrual" ? observation : {}), kind, flow }
+          : observation,
         draft.value.replacesStart,
       );
       await draft.clear();
@@ -379,11 +381,11 @@ function DayEditorForm({
           {!kind && (
             <View style={g.stack}>
               <View style={g.tagRow}>
-                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!bleeding }} disabled={disabled} style={[g.tag, !!bleeding && g.tagSelected]} onPress={() => updateOther({ bleeding: bleeding ? undefined : 1 })}>
-                  <Text style={g.tagText}>Bleeding</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!bleeding }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1 }, !!bleeding && g.filledSelection]} onPress={() => updateOther({ bleeding: bleeding ? undefined : 1 })}>
+                  <Text style={g.tagText}>{bleeding ? "✓  " : ""}Bleeding</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.tag, !!discharge && g.tagSelected]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
-                  <Text style={g.tagText}>Discharge</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1 }, !!discharge && g.filledSelection]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
+                  <Text style={g.tagText}>{discharge ? "✓  " : ""}Discharge</Text>
                 </Pressable>
               </View>
               {bleeding && (
@@ -391,20 +393,27 @@ function DayEditorForm({
                   <Text style={g.label}>Bleeding amount</Text>
                   <View style={g.tagRow}>
                     {bleedingAmounts.map((amount) => (
-                      <Pressable key={amount} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Bleeding amount ${amount} of ${bleedingAmounts.length}`} accessibilityState={{ selected: bleeding === amount }} style={[g.tag, bleeding === amount && g.tagSelected]} onPress={() => updateOther({ bleeding: amount })}>
-                        <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} />
+                      <Pressable key={amount} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Bleeding amount ${amount} of ${bleedingAmounts.length}`} accessibilityState={{ selected: bleeding === amount }} style={[g.borderlessChoice, { flex: 1 }]} onPress={() => updateOther({ bleeding: amount })}>
+                        <View style={[g.iconHighlight, bleeding === amount && g.filledSelection]}>
+                          <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} />
+                        </View>
                       </Pressable>
                     ))}
                   </View>
                 </View>
               )}
               {discharge && (
-                <View style={g.tagRow}>
-                  {dischargeObservations.map((detail) => (
-                    <Pressable key={detail} disabled={disabled} accessibilityRole="button" accessibilityLabel={detail} accessibilityState={{ selected: discharge === detail }} style={[g.tag, discharge === detail && g.tagSelected]} onPress={() => updateOther({ discharge: discharge === detail ? "discharge" : detail })}>
-                      <Text style={g.tagText}>{detail.split(" ")[0]}</Text>
-                    </Pressable>
-                  ))}
+                <View style={g.formSection}>
+                  <Text style={g.label}>Discharge type</Text>
+                  <View style={g.tagRow}>
+                    {dischargeObservations.map((detail) => (
+                      <Pressable key={detail} disabled={disabled} accessibilityRole="button" accessibilityLabel={detail} accessibilityState={{ selected: discharge === detail }} style={g.borderlessChoice} onPress={() => updateOther({ discharge: discharge === detail ? "discharge" : detail })}>
+                        <View style={[g.choiceHighlight, discharge === detail && g.filledSelection]}>
+                          <Text style={g.tagText}>{discharge === detail ? "✓  " : ""}{detail.split(" ")[0]}</Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
               )}
             </View>
@@ -505,31 +514,6 @@ function DayEditorForm({
                     </Text>
                   </Pressable>
                 )}
-              <Pressable
-                disabled={disabled}
-                accessibilityRole="checkbox"
-                accessibilityState={{
-                  checked: !!(
-                    observation?.kind === "menstrual" && observation.unexpected
-                  ),
-                }}
-                onPress={() =>
-                  setObservation({
-                    unexpected: !(
-                      observation?.kind === "menstrual" &&
-                      observation.unexpected
-                    ),
-                  })
-                }
-                style={g.choiceRow}
-              >
-                <Text style={g.body}>
-                  {observation?.kind === "menstrual" && observation.unexpected
-                    ? "✓ "
-                    : ""}
-                  Outside my usual pattern
-                </Text>
-              </Pressable>
               <Text style={g.caption}>
                 Missing days stay unknown. Spotting does not automatically start
                 a new cycle.
@@ -569,8 +553,8 @@ function DayEditorForm({
                   }))
                 }
                 style={[
-                  g.tag,
-                  hasSymptom(entry.symptoms, symptom) && g.tagSelected,
+                  g.symptomChip,
+                  hasSymptom(entry.symptoms, symptom) && g.symptomChipSelected,
                 ]}
               >
                 <Text style={g.tagText}>{symptom}</Text>
@@ -599,7 +583,7 @@ function DayEditorForm({
                       symptoms: toggleSymptom(previous.symptoms, value),
                     }))
                   }
-                  style={[g.tag, g.tagSelected]}
+                  style={[g.symptomChip, g.symptomChipSelected]}
                 >
                   <Text style={g.tagText}>{value} ×</Text>
                 </Pressable>
@@ -609,7 +593,7 @@ function DayEditorForm({
               accessibilityState={{ expanded: moreSymptoms }}
               disabled={disabled}
               onPress={() => setMoreSymptoms((value) => !value)}
-              style={g.tag}
+              style={[g.borderlessChoice, g.choiceHighlight]}
             >
               <Text style={g.tagText}>+ Other</Text>
             </Pressable>

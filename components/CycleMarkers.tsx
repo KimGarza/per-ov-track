@@ -1,16 +1,17 @@
 import { calendarMarkerColors } from "@/constants/Theme";
-import { mixColor, type BleedingAmount } from "@/utils/cycle";
+import { mixColor, type BleedingAmount, type CycleKind } from "@/utils/cycle";
 import { StyleSheet, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
 export function bleedingColor(amount: BleedingAmount, red: string) {
   return mixColor(red, calendarMarkerColors.bleedingTint, [0.72, 0.5, 0.23, 0][amount - 1]);
 }
 
-export function DropMarker({ color, size, outline, mirrored }: {
+export function DropMarker({ color, size, outline, outlineWidth = 0.7 }: {
   color: string;
   size?: number;
   outline?: string;
-  mirrored?: boolean;
+  outlineWidth?: number;
 }) {
   return (
     <View
@@ -31,9 +32,9 @@ export function DropMarker({ color, size, outline, mirrored }: {
           borderTopRightRadius: 100,
           borderBottomLeftRadius: 100,
           borderBottomRightRadius: 100,
-          borderWidth: outline ? 0.7 : 0,
+          borderWidth: outline ? outlineWidth : 0,
           borderColor: outline,
-          transform: [{ rotate: mirrored ? "75deg" : "45deg" }],
+          transform: [{ rotate: "45deg" }],
         }}
       />
     </View>
@@ -85,6 +86,30 @@ export function FlowerMarker({
 }
 
 
+// The perimeter follows the outer arcs of the five overlapping petal circles.
+const flowerPerimeter = "M74.1 16.8 A26 26 0 0 1 89 62.7 A26 26 0 0 1 50 91 A26 26 0 0 1 11 62.7 A26 26 0 0 1 25.9 16.8 A26 26 0 0 1 74.1 16.8 Z";
+
+export function TodayOutline({ kind, color }: { kind?: CycleKind; color: string }) {
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      testID="today-outline"
+      style={{ position: "absolute", inset: "3%" }}
+    >
+      {kind === "menstrual" ? (
+        <DropMarker color="transparent" outline={color} outlineWidth={1.3} />
+      ) : kind === "ovulation" ? (
+        <Svg width="100%" height="100%" viewBox="-2 -2 104 104">
+          <Path d={flowerPerimeter} fill="none" stroke={color} strokeWidth={3.3} />
+        </Svg>
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { borderWidth: 1.3, borderColor: color, borderRadius: 100 }]} />
+      )}
+    </View>
+  );
+}
+
 export function OtherObservationMarkers({ bleeding, discharge, red, outline }: {
   bleeding?: BleedingAmount;
   discharge?: boolean;
@@ -92,17 +117,17 @@ export function OtherObservationMarkers({ bleeding, discharge, red, outline }: {
   outline: string;
 }) {
   return (
-    <View pointerEvents="none" accessible={false} style={{ flexDirection: "row", gap: 2, alignItems: "center" }}>
+    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
       {bleeding && (
-        <View style={{ width: 15, height: 10 }}>
-          {[[0, 0, 7], [6, 2, 7], [4, 5, 5]].map(([left, top, size]) => (
-            <View key={left} style={{ position: "absolute", left, top }}>
-              <DropMarker size={size} color={bleedingColor(bleeding, red)} outline={outline} />
-            </View>
-          ))}
+        <View testID="other-bleeding-marker" style={{ position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}>
+          <DropMarker color={bleedingColor(bleeding, red)} />
         </View>
       )}
-      {discharge && <DropMarker size={10} color={calendarMarkerColors.discharge} outline={outline} mirrored />}
+      {discharge && (
+        <View testID="discharge-marker" style={{ position: "absolute", width: "37%", aspectRatio: 1, right: "6%", bottom: 2 }}>
+          <DropMarker color={calendarMarkerColors.discharge} outline={outline} />
+        </View>
+      )}
     </View>
   );
 }
