@@ -1,6 +1,6 @@
 import { Image, View } from "react-native";
 import { useAppTheme } from "./ThemeProvider";
-import { brandCrossArtwork, DecorativeFrame } from "./DecorativeFrame";
+import { illustratedCrossArtwork, DecorativeFrame } from "./DecorativeFrame";
 export function IllustrationPlaceholder({
   faint = false,
 }: {
@@ -20,7 +20,7 @@ export function IllustrationPlaceholder({
     >
       <DecorativeFrame variant="verse" />
       <Image
-        source={brandCrossArtwork}
+        source={illustratedCrossArtwork}
         resizeMode="contain"
         style={{ height: "100%", width: "100%" }}
       />

@@ -13,7 +13,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { DropMarker, FlowerMarker, OtherObservationMarkers } from "./CycleMarkers";
+import { DropMarker, FlowerMarker, OtherObservationMarkers, TodayOutline } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const todayDotSize = 6 * 1.05;
@@ -99,12 +99,12 @@ export function MonthNavigation({
     return (
       <View style={s.monthRow}>
         <View style={[s.monthActionColumn, { alignItems: "flex-start" }]}>
-          {headerActions.leading}
+          <View style={s.leadingCalendarAction}>{headerActions.leading}</View>
           {previous}
         </View>
         {title}
         <View style={[s.monthActionColumn, { alignItems: "flex-end" }]}>
-          {headerActions.trailing}
+          <View style={s.trailingCalendarAction}>{headerActions.trailing}</View>
           {next}
         </View>
       </View>
@@ -287,7 +287,7 @@ export function CalendarGrid({
                 <DayVisual
                   kind={kind ?? undefined}
                   phase={phase}
-                  selected={key === selected || inRange}
+                  selected={!isToday && (key === selected || inRange)}
                   estimated={!!estimated}
                   fill={
                     kind
@@ -302,6 +302,7 @@ export function CalendarGrid({
                   border={c.calendarText}
                   progress={lutealProgress[key]}
                 />
+                {isToday && <TodayOutline kind={kind ?? undefined} color={markerColor} />}
                 {holidays[key] && (
                   <Text
                     accessible={false}
@@ -516,8 +517,10 @@ const createStyles = (theme: Theme) => {
       alignItems: "center",
       marginBottom: theme.spacing.xs,
     },
-    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: theme.spacing.sm },
-    monthActionColumn: { width: 100 },
+    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: theme.spacing.lg },
+    monthActionColumn: { width: 120 },
+    leadingCalendarAction: { marginLeft: theme.spacing.md },
+    trailingCalendarAction: { marginRight: theme.spacing.md },
     monthTitle: {
       flex: 1,
       minHeight: theme.layout.touchTarget,

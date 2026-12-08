@@ -16,7 +16,7 @@ export const designTokens = {
 export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
   danger: string; dangerEnd: string; onDanger: string;
-  background: string; surface: string; calendarSurface: string; text: string; muted: string; placeholder: string;
+  background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
   calendarPeriod: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
@@ -34,7 +34,7 @@ export const themes = {
   grace: defineTheme({
     primary: '#842438', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
-    background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
+    background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', calendarEdge: '#ECD1C1', calendarInterior: '#FDF5EC', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(240, 108, 115)', calendarFertile: '#B2C39D', calendarText: '#6E2635', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#6E2635', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
@@ -46,7 +46,7 @@ export const themes = {
   petal: defineTheme({
     primary: '#8B3543', primaryEnd: '#A0445A', onPrimary: '#FFF7F0',
     danger: '#8D2D46', dangerEnd: '#A13D54', onDanger: '#FFF8FA',
-    background: '#FAEDF1', surface: '#FFF8FA', calendarSurface: '#FFF5F8', text: '#341610', muted: '#5b3128', placeholder: '#997F79',
+    background: '#FAEDF1', surface: '#FFF8FA', calendarSurface: '#FFF5F8', calendarEdge: '#EBCDD8', calendarInterior: '#FCF1F5', text: '#341610', muted: '#5b3128', placeholder: '#997F79',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E7D6CC',
     calendarPeriod: '#eab7b7', calendarFertile: '#D9DEC2', calendarText: '#36201B', today: '#946723', todayPeriod: '#8B3543', todayFertile: '#43562D', overlay: '#36201B66',
     onBackground: '#36201B', mutedOnBackground: '#574137', accentOnBackground: '#B76E86',
@@ -58,7 +58,7 @@ export const themes = {
   burgundy: defineTheme({
     primary: '#842438', primaryEnd: '#9F2838', onPrimary: '#FFF7F0',
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
-    background: '#3D1018', surface: '#F8EBD5', calendarSurface: '#FFF0DA', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
+    background: '#3D1018', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#E7C498', calendarInterior: '#FCEDD5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
     calendarPeriod: '#DCA0A6', calendarFertile: '#C3CCAC', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
     onBackground: '#FFF3DC', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
@@ -70,7 +70,7 @@ export const themes = {
   sanctuary: defineTheme({
     primary: '#66384E', primaryEnd: '#82506B', onPrimary: '#FFF7F0',
     danger: '#79293E', dangerEnd: '#8E3950', onDanger: '#FFF7F0',
-    background: '#151019', surface: '#EAE2DC', calendarSurface: '#F5EFEB', text: '#291924', muted: '#57404F', placeholder: '#95828D',
+    background: '#151019', surface: '#EAE2DC', calendarSurface: '#F5EFEB', calendarEdge: '#D6C2CF', calendarInterior: '#F1E9E9', text: '#291924', muted: '#57404F', placeholder: '#95828D',
     calendarFollicular: '#ECE5E0', calendarLuteal: '#D7C9C0',
     calendarPeriod: '#CAA0B0', calendarFertile: '#C5CABA', calendarText: '#291924',
     today: '#7C6237', todayPeriod: '#713246', todayFertile: '#46523B', overlay: '#0B080DD9',
@@ -89,7 +89,7 @@ export const defaultThemeName: ThemeName = 'grace';
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
-  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 2px 9px ${theme.colors.cardShadow}38` },
+  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
   text: { fontFamily: theme.fonts.body, color: theme.colors.text },
   label: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: theme.typography.label },
   caption: { fontFamily: theme.fonts.body, color: theme.colors.muted, fontSize: theme.typography.caption },
@@ -113,6 +113,13 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   eyebrow: { color: theme.colors.olive, fontFamily: theme.fonts.body, fontSize: 11, letterSpacing: 2, textTransform: 'uppercase' },
   dateHeading: { fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 24, textAlign: 'center', flex: 1 },
   choiceTile: { flex: 1, minWidth: 80, minHeight: theme.forms.choiceMinHeight, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, padding: theme.spacing.sm, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm },
+  borderlessChoice: { minHeight: theme.layout.touchTarget, justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent' },
+  choiceHighlight: { paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, borderRadius: theme.radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs },
+  iconHighlight: { width: 38, height: 38, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center' },
+  filledSelection: { backgroundColor: theme.colors.roseWash },
+  fertileSelection: { backgroundColor: theme.colors.calendarFertile },
+  symptomChip: { minWidth: 72, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.calendarFollicular },
+  symptomChipSelected: { backgroundColor: theme.colors.roseSoft },
   choiceTileSelected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
   choiceTileLabel: { fontFamily: theme.fonts.heading, fontSize: 22, color: theme.colors.text, textAlign: 'center' },
   tagRow: { flexDirection: 'row', justifyContent: 'space-evenly', flexWrap: 'wrap', gap: theme.spacing.sm },
