@@ -17,9 +17,6 @@ import {
 import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
-  CalendarEdgeGradient,
-  calendarRailClearance,
-  CalendarSideArtwork,
   CardContour,
   monthFlourishWidth,
   OrnamentalDivider,
@@ -158,13 +155,9 @@ export default function HomeScreen() {
   };
   const todayDate = parseDate(today);
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
-  const [calendarCardHeight, setCalendarCardHeight] = useState(0);
   const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
   const compactHeader = cardWidth < 400;
-  const calendarHeaderInset = view === "month"
-    ? Math.max(theme.spacing.lg, calendarRailClearance(calendarCardHeight) + theme.spacing.xs)
-    : theme.spacing.sm;
-  // The rails narrow below their top corners, where the arrows are placed.
+  const calendarHeaderInset = view === "month" ? theme.spacing.lg : theme.spacing.sm;
   const titleInset = compactHeader ? Math.ceil(calendarHeaderInset * 0.7) : calendarHeaderInset;
   const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
   const arrowWidth = compactHeader ? theme.layout.touchTarget - 8 : theme.layout.touchTarget;
@@ -318,9 +311,8 @@ export default function HomeScreen() {
                   )
                 }
               >
-                <View style={[g.card, s.calendar]}>
-                  <CalendarEdgeGradient />
-                  <CalendarSideArtwork onHeight={setCalendarCardHeight} />
+                <View style={[g.card, g.framedCard, s.calendar]}>
+                  <CardContour />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
                     {calendarHeader}
@@ -346,8 +338,8 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </CalendarSwipeArea> : (
-                <View style={[g.card, s.calendarSurface, s.agenda]}>
-                  <CalendarEdgeGradient />
+                <View style={[g.card, g.framedCard, s.agenda]}>
+                  <CardContour />
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
@@ -447,16 +439,13 @@ const createStyles = (theme: Theme, width: number) => {
     todayControl: { alignSelf: "center", width: "64%", maxWidth: 320, minHeight: 28, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
     todayLine: { flex: 1, height: 1, backgroundColor: c.border },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
-    calendarSurface: { borderWidth: 0, backgroundColor: c.calendarInterior },
     calendar: {
-      borderWidth: 0,
-      backgroundColor: c.calendarInterior,
       paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
       paddingBottom: theme.spacing.md,
     },
     calendarContent: { paddingBottom: theme.spacing.xs },
-    gridContent: { marginHorizontal: width < 360 ? theme.spacing.xl + theme.spacing.sm : theme.spacing.xl + theme.spacing.md },
+    gridContent: { marginHorizontal: theme.spacing.md },
     agenda: { paddingTop: theme.spacing.xs, paddingHorizontal: theme.spacing.md },
     verse: {
       flexDirection: "row",
