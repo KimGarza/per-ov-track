@@ -17,6 +17,7 @@ import {
 import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
+  CalendarEdgeGradient,
   calendarRailClearance,
   CalendarSideArtwork,
   CardContour,
@@ -318,6 +319,7 @@ export default function HomeScreen() {
                 }
               >
                 <View style={[g.card, s.calendar]}>
+                  <CalendarEdgeGradient />
                   <CalendarSideArtwork onHeight={setCalendarCardHeight} />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
@@ -345,6 +347,7 @@ export default function HomeScreen() {
                 </View>
               </CalendarSwipeArea> : (
                 <View style={[g.card, s.calendarSurface, s.agenda]}>
+                  <CalendarEdgeGradient />
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
