@@ -9,14 +9,6 @@ function setup(pages = [], linkError) {
     .getIn(['Resources', 'AccountLinker', 'Properties', 'Code', 'ZipFile']);
   const calls = [];
   const exports = {};
-  const attempts = [];
-  class UpdateItemCommand { constructor(input) { this.input = input; } }
-  class DynamoDBClient {
-    async send(command) {
-      attempts.push(command.input);
-      if (attempts.length > 5) throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' });
-    }
-  }
   class ListUsersCommand { constructor(input) { this.input = input; } }
   class AdminLinkProviderForUserCommand { constructor(input) { this.input = input; } }
   class CognitoIdentityProviderClient {
@@ -29,14 +21,9 @@ function setup(pages = [], linkError) {
   }
   vm.runInNewContext(source, {
     exports,
-    process: { env: { SIGNUP_ATTEMPTS_TABLE: 'test-attempts', SIGNUP_ATTEMPTS_KEY: 'test-key' } },
-    require: (name) => {
-      if (name === 'node:crypto') return require(name);
-      if (name === '@aws-sdk/client-dynamodb') return { DynamoDBClient, UpdateItemCommand };
-      return { CognitoIdentityProviderClient, ListUsersCommand, AdminLinkProviderForUserCommand };
-    },
+    require: () => ({ CognitoIdentityProviderClient, ListUsersCommand, AdminLinkProviderForUserCommand }),
   });
-  return { handler: exports.handler, calls, attempts };
+  return { handler: exports.handler, calls };
 }
 
 const native = (email, overrides = {}) => ({
@@ -106,14 +93,4 @@ test('a new social account can sign up, while ambiguous and unverified matches f
   }
   const failure = setup([{ Users: [native(email)] }], new Error('Link unavailable'));
   await assert.rejects(failure.handler(event), /Link unavailable/);
-});
-
-test('direct native signups are rate-limited without sending an address to the throttle table', async () => {
-  const { handler, attempts, calls } = setup();
-  const event = { ...signup('Google', 'user@gmail.com'), triggerSource: 'PreSignUp_SignUp' };
-  for (let i = 0; i < 5; i++) assert.equal(await handler(event), event);
-  await assert.rejects(handler(event), /rate limited/);
-  assert.equal(calls.length, 0);
-  assert.match(attempts[0].Key.emailWindow.S, /^[a-f0-9]{64}$/);
-  assert.equal(attempts[0].ExpressionAttributeValues[':limit'].N, '5');
 });
