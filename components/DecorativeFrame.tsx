@@ -4,22 +4,22 @@ import { useAppTheme } from "./ThemeProvider";
 
 // Reuse these slots and dimensions when a theme gets its own artwork.
 const artwork = {
-  side: require("../assets/images/line.png"),
+  side: require("../assets/images/grace-and-bloom/side.png"),
   flourish: require("../assets/images/grace-and-bloom/flourish.png"),
   smallFlourish: require("../assets/images/grace-and-bloom/small-flourish.png"),
   line: require("../assets/images/grace-and-bloom/line.png"),
-  halfLine: require("../assets/images/half-line.png"),
+  halfLine: require("../assets/images/grace-and-bloom/half-line.png"),
 };
 
 export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross-plain.png");
 export const verseLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
 export const openBibleArtwork = require("../assets/images/open-Bible.png");
-export const chapelArtwork = require("../assets/images/chapel.png");
+export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
-export const monthFlourishWidth = 38;
+export const monthFlourishWidth = { compact: 23, regular: 38 };
 const railInset = 2;
 // Painted bounds of the rail, excluding the transparent canvas.
-const railPaint = { left: 42, top: 16, right: 373, bottom: 2084 };
+const railPaint = { left: 45, top: 16, right: 259, bottom: 2069 };
 const railHeight = railPaint.bottom - railPaint.top;
 export const calendarRailClearance = (height: number) =>
   Math.ceil(railInset + (railPaint.right - railPaint.left) * Math.max(0, height - railInset * 2) / railHeight);
@@ -110,15 +110,15 @@ export function OrnamentalDivider({ half = false }: { half?: boolean }) {
   );
 }
 
-export function TitleFlourish({ small = false, mirrored = false }: { small?: boolean; mirrored?: boolean }) {
+export function TitleFlourish({ small = false, mirrored = false, compact = false }: { small?: boolean; mirrored?: boolean; compact?: boolean }) {
   if (small) {
     return (
-      <View accessible={false} style={{ width: monthFlourishWidth, height: 30, alignSelf: "flex-end", alignItems: "center", justifyContent: "center" }}>
+      <View accessible={false} style={{ width: compact ? monthFlourishWidth.compact : monthFlourishWidth.regular, height: compact ? 20 : 30, alignSelf: "flex-end", alignItems: "center", justifyContent: "center" }}>
         <Image
           accessible={false}
           source={artwork.smallFlourish}
           resizeMode="contain"
-          style={{ width: 56, height: 28, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? -1 : 1 }] }}
+          style={{ width: compact ? 33 : 56, height: compact ? 17 : 28, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? -1 : 1 }] }}
         />
       </View>
     );
