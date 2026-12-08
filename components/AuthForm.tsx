@@ -4,17 +4,17 @@ import { useAuth } from "@/src/providers/AuthProvider";
 import {
   AuthenticationError,
   confirmEmailAccount,
-  confirmPasswordReset,
   createEmailAccount,
-  requestPasswordReset,
   resendEmailCode,
 } from "@/src/services/cognito";
 import {
   normalizeEmail,
-  passwordRequirements,
+  missingPasswordRules,
   validEmail,
   validPassword,
 } from "@/utils/authValidation";
+import { ApiError } from "@/src/services/api";
+import { completePasswordRecovery, requestRecoveryCode, verifyRecoveryCode } from "@/src/services/passwordRecovery";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -34,6 +34,9 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
 type Mode = "signin" | "signup" | "verify" | "forgot" | "reset";
+// Cognito signup sessions are short-lived and stay in memory across auth screens.
+const pendingConfirmations = new Map<string, { session: string; expiresAt: number }>();
+const resetDeliveryMessage = "If an account exists for this email, we’ll send a code.";
 const titles = {
   signin: "Hello lovely <3",
   signup: "Create your account",
@@ -50,6 +53,7 @@ export function AuthField({
   code = false,
   disabled = false,
   onSubmit,
+  showErrorText = true,
 }: {
   label: string;
   value: string;
@@ -59,6 +63,7 @@ export function AuthField({
   code?: boolean;
   disabled?: boolean;
   onSubmit?: () => void;
+  showErrorText?: boolean;
 }) {
   const { styles: g, theme } = useAppTheme();
   const [visible, setVisible] = useState(false);
@@ -119,7 +124,7 @@ export function AuthField({
           </Pressable>
         )}
       </View>
-      {!!error && (
+      {!!error && showErrorText && (
         <Text accessibilityRole="alert" style={g.errorText}>
           {error}
         </Text>
@@ -127,10 +132,30 @@ export function AuthField({
     </View>
   );
 }
-export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, signIn, signInWithEmail } = useAuth();
+function AuthErrorNotice({ children }: { children: string }) {
   const { styles: g, theme } = useAppTheme();
-  const params = useLocalSearchParams<{ email?: string; notice?: string }>();
+  const color = theme.colors.danger;
+  return (
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{
+      borderColor: color, borderWidth: 1, borderRadius: theme.radius.sm,
+      paddingHorizontal: 10, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 9,
+    }}>
+      <View accessible={false} style={{
+        borderWidth: 1, borderColor: color, borderRadius: 8, width: 16, height: 16,
+        alignItems: "center", justifyContent: "center",
+      }}>
+        <Text style={{ color, fontSize: 11, lineHeight: 13, fontWeight: "700" }}>!</Text>
+      </View>
+      <View style={{ alignSelf: "stretch", width: 1, backgroundColor: color, opacity: 0.45 }} />
+      <Text style={[g.errorText, { flex: 1 }]}>{children}</Text>
+    </View>
+  );
+}
+
+export function AuthForm({ mode }: { mode: Mode }) {
+  const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
+  const { styles: g, theme } = useAppTheme();
+  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string }>();
   const inFlight = useRef(false);
   const [email, setEmail] = useState(
     typeof params.email === "string" ? params.email : "",
@@ -138,6 +163,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [code, setCode] = useState("");
+  const [resetGrant, setResetGrant] = useState("");
+  const [verificationRequested, setVerificationRequested] = useState(params.request !== "1");
+  const [nextCodeRequest, setNextCodeRequest] = useState(0);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
@@ -149,25 +177,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
     submitted && !validEmail(normalizeEmail(email))
       ? "Enter a valid email address."
       : undefined;
-  const needsPassword = ["signin", "signup", "reset"].includes(mode);
-  const passwordError =
-    submitted &&
-    needsPassword &&
-    (mode === "signin" ? !password : !validPassword(password))
-      ? mode === "signin"
-        ? "Enter your password."
-        : passwordRequirements
-      : undefined;
-  const confirmError =
-    submitted && ["signup", "reset"].includes(mode) && (!confirm || confirm !== password)
-      ? confirm ? "Passwords must match." : "Confirm your password."
-      : undefined;
-  const codeError =
-    submitted &&
-    ["verify", "reset"].includes(mode) &&
-    !/^\d{6,8}$/.test(code.trim())
-      ? "Enter the code from your email."
-      : undefined;
+  const choosingPassword = mode === "signup" || (mode === "reset" && !!resetGrant);
+  const needsPassword = mode === "signin" || choosingPassword;
+  const needsCode = (mode === "verify" && verificationRequested) || (mode === "reset" && !resetGrant);
+  const passwordIssues = choosingPassword ? missingPasswordRules(password) : [];
+  const passwordError = submitted ? (
+    mode === "signin" && !password ? "Enter your password."
+      : passwordIssues.length ? "Complete the password requirements below." : undefined
+  ) : undefined;
+  const confirmError = submitted && choosingPassword && (!confirm || confirm !== password)
+    ? confirm ? "Passwords must match." : "Confirm your password." : undefined;
+  const validCode = mode === "reset" ? /^\d{8}$/.test(code.trim()) : /^\d{6,8}$/.test(code.trim());
+  const codeError = submitted && needsCode && !validCode ? "Enter the code from your email." : undefined;
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -177,104 +198,133 @@ export function AuthForm({ mode }: { mode: Mode }) {
     try {
       await work();
     } catch (e) {
-      if (
-        e instanceof AuthenticationError &&
-        e.code === "UserNotConfirmedException"
-      )
-        router.push({
-          pathname: "/verify-email",
-          params: { email: normalizeEmail(email) },
-        });
-      else if (
-        e instanceof AuthenticationError &&
-        e.code === "PasswordResetRequiredException"
-      )
-        router.push({
-          pathname: "/forgot-password",
-          params: { email: normalizeEmail(email) },
-        });
-      else
-        setError(
-          e instanceof AuthenticationError
-            ? mode === "signin" && ["NotAuthorizedException", "UserNotFoundException"].includes(e.code)
-              ? "Email or password is incorrect."
-              : e.message
-            : userError(e, "Could not complete sign-in. Please try again."),
-        );
+      if (e instanceof AuthenticationError && mode === "signin" && e.code === "PasswordResetRequiredException") {
+        router.push({ pathname: "/forgot-password", params: { email: normalizeEmail(email) } });
+      } else if (e instanceof AuthenticationError && mode === "signin" &&
+          ["NotAuthorizedException", "UserNotFoundException", "UserNotConfirmedException"].includes(e.code)) {
+        setError("Email or password is incorrect.");
+      } else if (e instanceof ApiError && e.status === 429) {
+        setError("Too many requests. Please wait before trying again.");
+      } else {
+        setError(e instanceof AuthenticationError ? e.message : userError(e, "Could not complete this request. Please try again."));
+      }
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   }
+  function requestCode(work: () => Promise<void>) {
+    if (Date.now() < nextCodeRequest) {
+      setError("Wait a minute before requesting another code.");
+      return;
+    }
+    void run(async () => {
+      await work();
+      setNextCodeRequest(Date.now() + 60_000);
+    });
+  }
+
+  function requestVerification() {
+    requestCode(async () => {
+      try {
+        await resendEmailCode(email);
+        pendingConfirmations.delete(normalizeEmail(email));
+      } catch (error) {
+        if (!(error instanceof AuthenticationError) ||
+            !["UserNotFoundException", "NotAuthorizedException", "InvalidParameterException"].includes(error.code)) throw error;
+      }
+      setVerificationRequested(true);
+      setSubmitted(false);
+      setMessage("If verification is pending for this email, we’ll send a code.");
+    });
+  }
+
   function submit() {
     setSubmitted(true);
     setError("");
     if (
       (mode === "signup" && !agreed) ||
       !validEmail(normalizeEmail(email)) ||
-      (needsPassword &&
-        (mode === "signin" ? !password : !validPassword(password))) ||
-      (["signup", "reset"].includes(mode) && (!confirm || confirm !== password)) ||
-      (["verify", "reset"].includes(mode) && !/^\d{6,8}$/.test(code.trim()))
-    )
+      (mode === "signin" && !password) ||
+      (choosingPassword && (!validPassword(password) || !confirm || confirm !== password)) ||
+      (needsCode && !validCode)
+    ) return;
+    if (mode === "verify" && !verificationRequested) {
+      requestVerification();
       return;
+    }
     void run(async () => {
       const address = normalizeEmail(email);
       if (mode === "signup") {
-        await createEmailAccount(address, password);
-        await AsyncStorage.setItem(
-          `crimson:terms-pending:${address}`,
-          "yes",
-        ).catch(() => {});
+        const { Session } = await createEmailAccount(address, password);
+        if (Session) {
+          const now = Date.now();
+          for (const [key, pending] of pendingConfirmations)
+            if (pending.expiresAt <= now) pendingConfirmations.delete(key);
+          pendingConfirmations.set(address, { session: Session, expiresAt: now + 180_000 });
+        }
+        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, "yes").catch(() => {});
         setPassword("");
         setConfirm("");
         router.push({ pathname: "/verify-email", params: { email: address } });
       }
       if (mode === "signin") {
-        const pendingSignup =
-          (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(
-            () => null,
-          )) === "yes";
+        const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null)) === "yes";
         await signInWithEmail(address, password, pendingSignup);
-        if (pendingSignup)
-          await AsyncStorage.removeItem(
-            `crimson:terms-pending:${address}`,
-          ).catch(() => {});
+        if (pendingSignup) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`).catch(() => {});
       }
       if (mode === "verify") {
-        await confirmEmailAccount(address, code);
+        const pending = pendingConfirmations.get(address);
+        const signupSession = pending && pending.expiresAt > Date.now() ? pending.session : undefined;
+        const confirmation = await confirmEmailAccount(address, code, signupSession).catch((error) => {
+          if (signupSession && error instanceof AuthenticationError &&
+              ["NotAuthorizedException", "InvalidParameterException"].includes(error.code)) {
+            return confirmEmailAccount(address, code);
+          }
+          throw error;
+        });
+        const { Session } = confirmation;
+        pendingConfirmations.delete(address);
+        if (Session) {
+          try {
+            const terms = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null)) === "yes";
+            await signInVerifiedEmail(address, Session, terms);
+            if (terms) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`).catch(() => {});
+            return;
+          } catch {
+            // Confirmation succeeded. A returning sign-in can still initialize the account.
+          }
+        }
         router.replace({
           pathname: "/sign-in",
-          params: {
-            email: address,
-            notice: "Email verified. You can now sign in.",
-          },
+          params: { email: address, notice: "Email verified. You can now sign in." },
         });
       }
       if (mode === "forgot") {
-        await requestPasswordReset(address);
-        router.push({
-          pathname: "/reset-password",
-          params: { email: address },
-        });
+        await requestRecoveryCode(address);
+        router.push({ pathname: "/reset-password", params: { email: address } });
       }
-      if (mode === "reset") {
-        await confirmPasswordReset(address, code, password);
+      if (mode === "reset" && !resetGrant) {
+        const grant = await verifyRecoveryCode(address, code);
+        setResetGrant(grant);
+        setCode("");
+        setSubmitted(false);
+      } else if (mode === "reset") {
+        await completePasswordRecovery(address, resetGrant, password);
+        setResetGrant("");
         setPassword("");
         setConfirm("");
         router.replace({
           pathname: "/sign-in",
-          params: {
-            email: address,
-            notice: "Password updated. Sign in with your new password.",
-          },
+          params: { email: address, notice: "Password updated. Sign in with your new password." },
         });
       }
     });
   }
-  const missingSignupFields = mode === "signup" && submitted
-    ? [emailError && "email", passwordError && "password", confirmError && "password confirmation", !agreed && "terms agreement"].filter(Boolean)
-    : [];
+  const validationNotice = [
+    emailError, passwordError, confirmError, codeError,
+    mode === "signup" && submitted && !agreed ? "Agree above before creating an account." : undefined,
+  ].filter(Boolean).join(" ");
   const social = mode === "signin" || mode === "signup";
   return (
     <SafeAreaView style={g.screen}>
@@ -313,51 +363,46 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 accessibilityRole="header"
                 style={[g.heading, { textAlign: "center", fontSize: 32 }]}
               >
-                {titles[mode]}
+                {mode === "reset" && !resetGrant ? "Enter your reset code" : titles[mode]}
               </Text>
               <Text style={[g.caption, { textAlign: "center" }]}>
                 {mode === "signup"
                   ? "A little space to care for you."
                   : mode === "verify"
-                    ? "Check your email for your confirmation code."
+                    ? verificationRequested ? "Check your email for your confirmation code." : "Enter the email you used to sign up."
                     : mode === "forgot"
-                      ? "We’ll email you a password reset code."
+                      ? "Enter your email to request a password reset."
                       : mode === "reset"
-                        ? "Enter your emailed code and choose a new password."
+                        ? resetGrant ? "Choose and confirm your new password." : resetDeliveryMessage
                         : "Choose how you want to sign-in."}
               </Text>
-              {!!error && (
-                <Text accessibilityRole="alert" style={g.errorText}>
-                  {error}
-                </Text>
-              )}
-              {missingSignupFields.length > 0 && (
-                <Text accessibilityRole="alert" style={g.errorText}>
-                  Check the highlighted fields: {missingSignupFields.join(", ")}.
-                </Text>
-              )}
+              {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
                   {params.notice}
                 </Text>
               )}
-              <AuthField
-                label="Email"
-                value={email}
-                onChange={setEmail}
-                error={emailError}
-                disabled={busy}
-                onSubmit={mode === "forgot" ? submit : undefined}
-              />
-              {["verify", "reset"].includes(mode) && (
+              {mode !== "reset" && (
+                <AuthField
+                  label="Email"
+                  value={email}
+                  onChange={setEmail}
+                  error={emailError}
+                  showErrorText={false}
+                  disabled={busy}
+                  onSubmit={mode === "forgot" ? submit : undefined}
+                />
+              )}
+              {needsCode && (
                 <AuthField
                   label="Verification code"
                   value={code}
                   onChange={setCode}
                   error={codeError}
+                  showErrorText={false}
                   disabled={busy}
                   code
-                  onSubmit={mode === "verify" ? submit : undefined}
+                  onSubmit={submit}
                 />
               )}
               {needsPassword && (
@@ -373,22 +418,28 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   onChange={setPassword}
                   password
                   error={passwordError}
+                  showErrorText={false}
                   disabled={busy}
                   onSubmit={mode === "signin" ? submit : undefined}
                 />
               )}
-              {["signup", "reset"].includes(mode) && (
+              {choosingPassword && (
                 <>
+                  {passwordIssues.length > 0 && (
+                    <View style={{ gap: 2 }}>
+                      {passwordIssues.map((rule) => <Text key={rule} style={g.caption}>• {rule}</Text>)}
+                    </View>
+                  )}
                   <AuthField
                     label="Confirm password"
                     value={confirm}
                     onChange={setConfirm}
                     password
                     error={confirmError}
+                    showErrorText={false}
                     disabled={busy}
                     onSubmit={submit}
                   />
-                  <Text style={g.caption}>{passwordRequirements}</Text>
                 </>
               )}
               {mode === "signup" && (
@@ -425,11 +476,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   </Text>
                 </View>
               )}
-              {mode === "signup" && submitted && !agreed && (
-                <Text accessibilityRole="alert" style={g.errorText}>
-                  Agree above before creating an account.
-                </Text>
-              )}
               {!!message && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
                   {message}
@@ -444,9 +490,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     : {
                         signup: "Create account",
                         signin: "Sign in",
-                        verify: "Verify email",
-                        forgot: "Send reset code",
-                        reset: "Save new password",
+                        verify: verificationRequested ? "Verify email" : "Send verification code",
+                        forgot: "Send verification code",
+                        reset: resetGrant ? "Save new password" : "Verify code",
                       }[mode]
                 }
                 onPress={submit}
@@ -458,44 +504,34 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   accessibilityLabel="Completing authentication"
                 />
               )}
-              {mode === "verify" && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => {
-                    if (!validEmail(normalizeEmail(email))) {
-                      setSubmitted(true);
-                      return;
-                    }
-                    void run(async () => {
-                      await resendEmailCode(email);
-                      setMessage("A new confirmation code has been sent.");
-                    });
-                  }}
-                  style={g.textAction}
-                >
+              {mode === "verify" && verificationRequested && (
+                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
+                  if (!validEmail(normalizeEmail(email))) { setSubmitted(true); return; }
+                  requestVerification();
+                }}>
                   <Text style={g.linkText}>Resend verification code</Text>
                 </Pressable>
               )}
               {mode === "reset" && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => {
-                    if (!validEmail(normalizeEmail(email))) {
-                      setSubmitted(true);
-                      return;
-                    }
-                    void run(async () => {
-                      await requestPasswordReset(email);
-                      setMessage(
-                        "If your account is eligible, a new reset code has been sent.",
-                      );
-                    });
-                  }}
-                  style={g.textAction}
-                >
-                  <Text style={g.linkText}>Resend reset code</Text>
+                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
+                  if (resetGrant || !validEmail(normalizeEmail(email))) {
+                    router.replace({ pathname: "/forgot-password", params: { email } });
+                    return;
+                  }
+                  requestCode(async () => {
+                    await requestRecoveryCode(email);
+                    setCode("");
+                    setSubmitted(false);
+                    setMessage(resetDeliveryMessage);
+                  });
+                }}>
+                  <Text style={g.linkText}>{resetGrant ? "Start over" : "Resend verification code"}</Text>
+                </Pressable>
+              )}
+              {mode === "signin" && (
+                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction}
+                  onPress={() => router.push({ pathname: "/verify-email", params: { email, request: "1" } })}>
+                  <Text style={g.linkText}>Verify your email</Text>
                 </Pressable>
               )}
               {mode === "signin" && (

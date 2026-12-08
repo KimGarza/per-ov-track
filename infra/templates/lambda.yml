@@ -48,7 +48,7 @@ Resources:
                 Action: [ses:SendEmail]
                 Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/crimsonrhythm.app'
               - Effect: Allow
-                Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
+                Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers, cognito-idp:AdminGetUser, cognito-idp:AdminSetUserPassword]
                 Resource: !Sub
                   - 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${Pool}'
                   - Pool: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}

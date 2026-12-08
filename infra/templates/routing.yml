@@ -74,6 +74,27 @@ Resources:
       RouteKey: 'GET /health'
       AuthorizationType: NONE
       Target: !Sub 'integrations/${Integration}'
+  PasswordResetStartRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /auth/password-reset/start'
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${Integration}'
+  PasswordResetVerifyRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /auth/password-reset/verify'
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${Integration}'
+  PasswordResetCompleteRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /auth/password-reset/complete'
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${Integration}'
   Permission:
     Type: AWS::Lambda::Permission
     Properties:

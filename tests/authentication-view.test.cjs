@@ -79,7 +79,7 @@ function render(mode) {
           if (name === "./AuthButton") return load("components/AuthButton.tsx");
           if (name.includes("authValidation"))
             return load("utils/authValidation.ts");
-          if (name.includes("services/cognito")) return {};
+          if (/services\/(cognito|api|passwordRecovery)$/.test(name)) return {};
           throw Error(name);
         },
       },
@@ -110,12 +110,13 @@ test("signin, verification and password recovery expose the appropriate dedicate
   for (const [mode, count, action] of [
     ["signin", 2, "Forgot password?"],
     ["verify", 2, "Resend verification code"],
-    ["forgot", 1, "Send reset code"],
-    ["reset", 4, "Save new password"],
+    ["forgot", 1, "Send verification code"],
+    ["reset", 1, "Verify code"],
   ]) {
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
     assert.ok(html.includes(action), mode);
+    if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New|Confirm) password"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }
 });

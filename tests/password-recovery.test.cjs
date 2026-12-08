@@ -1,0 +1,57 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { PGlite } = require('@electric-sql/pglite');
+const { readFileSync } = require('node:fs');
+
+test('recovery limits requests and requires a verified, single-use grant before changing a password', async () => {
+  const { handlePasswordRecovery, cleanPasswordRecovery } = await import('../server/api/password-recovery.mjs');
+  const db = new PGlite();
+  try {
+    await db.exec(readFileSync('server/api/migrations/017_password_recovery.sql', 'utf8'));
+    await db.exec('CREATE TABLE account_deletions(cognito_sub TEXT PRIMARY KEY)');
+    const query = db.query.bind(db);
+    const emails = [];
+    const updates = [];
+    const address = 'test@example.test';
+    const account = { username: 'native-user', sub: 'native-sub' };
+    const validPassword = 'NewPassword!12';
+    const request = (action, body) => handlePasswordRecovery({
+      action, body, ip: '198.51.100.1', secret: 'recovery-only-test-secret-length-over-32',
+      db: { query, connect: async () => ({ query, release() {} }) },
+      lookup: async (email) => email === address ? account : null,
+      send: async (email) => { if (email.deliver) emails.push(email); },
+      setPassword: async (...args) => { updates.push(args); return { updated: true }; },
+    });
+
+    const unknown = await request('start', { email: 'unknown@example.test' });
+    assert.deepEqual(unknown, await request('start', { email: '  TEST@EXAMPLE.TEST ' }));
+    assert.deepEqual(unknown, await request('start', { email: address }));
+    assert.equal(emails.length, 1);
+
+    const code = emails[0].code;
+    const wrong = code === '00000000' ? '11111111' : '00000000';
+    for (let attempt = 0; attempt < 5; attempt++)
+      assert.equal((await request('verify', { email: address, code: wrong })).status, 400);
+    assert.equal((await request('verify', { email: address, code })).status, 400);
+
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
+    await request('start', { email: address });
+    assert.equal(emails.length, 2);
+    const verify = await request('verify', { email: address, code: emails[1].code });
+    assert.equal(verify.status, 200);
+    const { grant } = verify.body;
+    assert.equal((await request('verify', { email: address, code: emails[1].code })).status, 400);
+    assert.equal((await request('complete', { email: address, grant, password: 'weak' })).status, 422);
+    assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
+    assert.equal(updates.length, 0);
+    assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
+    assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword]]);
+    assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 400);
+
+    await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
+    await cleanPasswordRecovery({ query });
+    assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});
