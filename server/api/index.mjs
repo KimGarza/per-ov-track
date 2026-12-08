@@ -27,6 +27,7 @@ import { applyMigrations } from './migrate.mjs';
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
+import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
 
 const secrets = new SecretsManagerClient({});
 const emailClient = new SESv2Client({});
@@ -146,6 +147,7 @@ export async function handler(event) {
       relay('support', { message }),
     );
     await compactSync(await rawPool());
+    await cleanPasswordRecovery(await rawPool());
     return json(200, result);
   }
   // Direct IAM-authorized Lambda invoke only; HTTP requests always have requestContext.
@@ -179,6 +181,40 @@ export async function handler(event) {
         code: error.code,
       });
       return json(503, { status: 'unavailable' });
+    }
+  }
+  const recovery = method === 'POST' && path.match(/(?:^|\/)auth\/password-reset\/(start|verify|complete)$/)?.[1];
+  if (recovery) {
+    let body;
+    try {
+      if (event.isBase64Encoded || typeof event.body !== 'string' || event.body.length > 4096) throw new Error();
+      body = JSON.parse(event.body);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+    } catch {
+      return json(400, { error: 'Invalid password reset request.' });
+    }
+    const started = Date.now();
+    try {
+      const result = await handlePasswordRecovery({
+        action: recovery, body, ip: event.requestContext.http.sourceIp ?? 'unknown',
+        db: await rawPool(), secret: await freeAccessKey(),
+        lookup: (email) => relay('recovery-lookup', { email }),
+        send: async (message) => {
+          await new LambdaClient({ maxAttempts: 1 }).send(new InvokeCommand({
+            FunctionName: process.env.EXTERNAL_RELAY_NAME,
+            InvocationType: 'Event',
+            Payload: Buffer.from(JSON.stringify({ operation: 'recovery-email', ...message })),
+          }));
+        },
+        setPassword: (username, sub, email, password) =>
+          relay('recovery-complete', { username, sub, email, password }),
+      });
+      if (recovery === 'start' && result.status === 200)
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, 800 - (Date.now() - started))));
+      return json(result.status, result.body);
+    } catch (error) {
+      console.error('Password recovery unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Password recovery is temporarily unavailable. Please try again.' });
     }
   }
   const userId = event.requestContext?.authorizer?.jwt?.claims?.sub;

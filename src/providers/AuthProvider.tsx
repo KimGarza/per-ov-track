@@ -2,7 +2,7 @@ import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
 import { apiPost } from '@/src/services/api';
 import { AppState, Platform } from 'react-native';
-import { emailSignIn } from '@/src/services/cognito';
+import { emailSignIn, signInAfterConfirmation } from '@/src/services/cognito';
 import { clearBillingIdentity } from '@/src/services/billing';
 import {
   createContext,
@@ -46,6 +46,7 @@ type AuthContextValue = {
     acceptedTerms?: boolean,
   ) => Promise<void>;
   signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
+  signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 };
 const Context = createContext<AuthContextValue | null>(null);
@@ -124,6 +125,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, acceptedTerms = false) => {
       const attempt = ++generation.current;
       await finishSignIn(await emailSignIn(email, password), 'login', attempt, acceptedTerms);
+    },
+    [finishSignIn],
+  );
+  const signInVerifiedEmail = useCallback(
+    async (email: string, confirmationSession: string, acceptedTerms: boolean) => {
+      const attempt = ++generation.current;
+      await finishSignIn(await signInAfterConfirmation(email, confirmationSession), 'login', attempt, acceptedTerms);
     },
     [finishSignIn],
   );
@@ -248,8 +256,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session, profile]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signOut }),
-    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signOut],
+    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, signOut }),
+    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -5,6 +5,7 @@ export class AuthenticationError extends Error {
   constructor(public code: string, message: string) { super(message); }
 }
 const errors: Record<string, string> = {
+  UserLambdaValidationException: 'Unable to create an account right now. Please wait and try again.',
   UsernameExistsException: 'An account already exists. Sign in or reset your password.',
   UserNotConfirmedException: 'Verify your email before signing in.',
   NotAuthorizedException: 'The email or password is incorrect.',
@@ -36,15 +37,33 @@ export async function cognitoRequest<T = Record<string, unknown>>(action: string
     throw new AuthenticationError('ConnectionFailed', 'Could not connect. Check your connection and try again.');
   } finally { clearTimeout(timeout); }
 }
-export const createEmailAccount = (email: string, password: string) => cognitoRequest('SignUp', { Username: normalizeEmail(email), Password: password, UserAttributes: [{ Name: 'email', Value: normalizeEmail(email) }] });
-export const confirmEmailAccount = (email: string, code: string) => cognitoRequest('ConfirmSignUp', { Username: normalizeEmail(email), ConfirmationCode: code.trim() });
+export const createEmailAccount = (email: string, password: string) => cognitoRequest<{ Session?: string }>('SignUp', { Username: normalizeEmail(email), Password: password, UserAttributes: [{ Name: 'email', Value: normalizeEmail(email) }] });
+export const confirmEmailAccount = (email: string, code: string, session?: string) =>
+  cognitoRequest<{ Session?: string }>('ConfirmSignUp', {
+    Username: normalizeEmail(email), ConfirmationCode: code.trim(), ...(session && { Session: session }),
+  });
 export const resendEmailCode = (email: string) => cognitoRequest('ResendConfirmationCode', { Username: normalizeEmail(email) });
 export const requestPasswordReset = (email: string) => cognitoRequest('ForgotPassword', { Username: normalizeEmail(email) });
 export const confirmPasswordReset = (email: string, code: string, password: string) => cognitoRequest('ConfirmForgotPassword', { Username: normalizeEmail(email), ConfirmationCode: code.trim(), Password: password });
-export async function emailSignIn(email: string, password: string): Promise<Session> {
-  const result = await cognitoRequest<{ ChallengeName?: string; AuthenticationResult?: { AccessToken: string; IdToken: string; RefreshToken?: string; ExpiresIn: number } }>('InitiateAuth', {
+type SignInResult = {
+  ChallengeName?: string;
+  AuthenticationResult?: { AccessToken: string; IdToken: string; RefreshToken?: string; ExpiresIn: number };
+};
+
+export function emailSignIn(email: string, password: string) {
+  return finishEmailAuth({
     AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: normalizeEmail(email), PASSWORD: password },
   });
+}
+
+export function signInAfterConfirmation(email: string, session: string) {
+  return finishEmailAuth({
+    AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: normalizeEmail(email) }, Session: session,
+  });
+}
+
+async function finishEmailAuth(payload: Record<string, unknown>): Promise<Session> {
+  const result = await cognitoRequest<SignInResult>('InitiateAuth', payload);
   if (result.ChallengeName) throw new AuthenticationError('ChallengeRequired', 'This account needs an additional verification step. Please contact support.');
   const tokens = result.AuthenticationResult;
   if (!tokens?.IdToken || !tokens.AccessToken) throw new AuthenticationError('MissingTokens', 'Sign-in could not be completed. Please try again.');
