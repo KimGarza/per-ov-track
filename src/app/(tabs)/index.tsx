@@ -17,11 +17,13 @@ import {
 import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
-  CalendarEdgeGradient,
+  calendarRailClearance,
+  CalendarSideArtwork,
+  CardContour,
   monthFlourishWidth,
-  DecorativeFrame,
   OrnamentalDivider,
-  TitleFlourish,
+  openBibleArtwork,
+  verseLilyArtwork,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop } from "@/components/FaithBackdrop";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
@@ -37,7 +39,7 @@ import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import { dateKey, parseDate, type JournalEntry } from "@/utils/cycle";
 import { dailyVerse } from "@/utils/faith";
 import { cycleTimeline } from "@/utils/cycleModel";
-import { IllustrationPlaceholder } from "@/components/IllustrationPlaceholder";
+import { ChapelArtworkCard } from "@/components/ChapelArtworkCard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -155,15 +157,26 @@ export default function HomeScreen() {
   };
   const todayDate = parseDate(today);
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
-  const inlineMonthTitle = viewport.width >= 545;
+  const [calendarCardHeight, setCalendarCardHeight] = useState(0);
+  const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
+  const calendarHeaderInset = view === "month"
+    ? Math.max(theme.spacing.lg, calendarRailClearance(calendarCardHeight) + theme.spacing.xs + 2)
+    : theme.spacing.sm;
+  const headerWidth = cardWidth - calendarHeaderInset * 2;
+  const inlineMonthTitle = headerWidth >= 440;
   const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
-  const availableMonthWidth = Math.min(viewport.width, theme.layout.maxWidth)
-    - theme.spacing.sm * 4
-    - (inlineMonthTitle ? 240 : theme.layout.touchTarget * 2)
-    - (monthFlourishWidth * 2 + 12);
+  const titleRowWidth = inlineMonthTitle ? headerWidth - 208 : cardWidth - Math.ceil(calendarHeaderInset * 0.49) * 2;
+  const availableMonthWidth = titleRowWidth - (monthFlourishWidth * 2 + 10);
   const monthTitleSize = Math.min(
     inlineMonthTitle ? theme.calendar.homeMonthFontSize : theme.calendar.homeMonthMediumFontSize,
-    Math.max(16, Math.floor(availableMonthWidth / (monthLabelLength * 0.48))),
+    Math.max(18, Math.floor(availableMonthWidth / (monthLabelLength * 0.47))),
+  );
+  const returnToToday = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={[s.todayControl, !inlineMonthTitle && s.compactTodayControl]}>
+      <View style={s.todayLine} />
+      <Text style={g.caption}>↺ Today</Text>
+      <View style={s.todayLine} />
+    </Pressable>
   );
   const calendarHeader = (
     <>
@@ -174,6 +187,8 @@ export default function HomeScreen() {
         headerActions={{
           inlineTitle: inlineMonthTitle,
           titleSize: monthTitleSize,
+          inset: calendarHeaderInset,
+          returnToToday,
           leading: (
             <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
               <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
@@ -181,17 +196,12 @@ export default function HomeScreen() {
           ),
           trailing: (
             <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} style={s.cycleDataAction}>
-              <Text numberOfLines={1} style={g.tagText}>Cycle data</Text>
+              <Text numberOfLines={1} style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
               <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
             </Pressable>
           ),
         }}
       />
-      <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={s.todayControl}>
-        <View style={s.todayLine} />
-        <Text style={{ color: theme.colors.muted, fontSize: 12 }}>↺ Today</Text>
-        <View style={s.todayLine} />
-      </Pressable>
       {monthsAhead >= 3 && !!timeline.projectedStarts.length && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate the farther ahead you look.</Text>
       )}
@@ -303,9 +313,9 @@ export default function HomeScreen() {
                   )
                 }
               >
-                <View style={[g.card, s.calendar]}>
-                  <CalendarEdgeGradient />
-                  <DecorativeFrame variant="calendar" />
+                <View style={[g.card, g.framedCard, s.calendar]}>
+                  <CardContour />
+                  <CalendarSideArtwork onHeight={setCalendarCardHeight} />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
                     {calendarHeader}
@@ -331,8 +341,8 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </CalendarSwipeArea> : (
-                <View style={[g.card, s.agenda]}>
-                  <CalendarEdgeGradient />
+                <View style={[g.card, g.framedCard, s.agenda]}>
+                  <CardContour />
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
@@ -341,33 +351,25 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Read today’s verse"
                 onPress={() => setVerseOpen(true)}
-                style={[
-                  g.card,
-                  { marginTop: theme.spacing.md, gap: theme.spacing.sm },
-                ]}
+                style={[g.card, g.framedCard, s.verse]}
               >
-                <DecorativeFrame variant="verse" />
-                <Text style={[g.heading, { fontSize: 26 }]}>
-                  ✝ Today’s verse <TitleFlourish />
-                </Text>
-                <Text
-                  style={[
-                    g.body,
-                    {
-                      fontFamily: theme.fonts.heading,
-                      fontSize: 22,
-                      lineHeight: 28,
-                    },
-                  ]}
-                >
-                  {dailyVerse(today).text}
-                </Text>
-                <Text style={s.savedPreview}>
-                  {dailyVerse(today).reference} · KJV · Tap to reflect
-                </Text>
+                <CardContour />
+                <View pointerEvents="none" style={s.verseLilySlot}>
+                  <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
+                </View>
+                <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.verseCross} />
+                <View style={s.verseCopy}>
+                  <Text style={s.verseTitle}>Today’s verse</Text>
+                  <Text style={s.verseText}>{dailyVerse(today).text}</Text>
+                  <Text style={s.savedPreview}>{dailyVerse(today).reference} · KJV</Text>
+                </View>
+                <View style={s.verseIllustration}>
+                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={s.openBible} />
+                  <View style={s.reflectLabel}><Text style={[g.tagText, s.reflectText]}>Tap to reflect ›</Text></View>
+                </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
-                <IllustrationPlaceholder />
+                <ChapelArtworkCard />
               </View>
             </>
           )}
@@ -437,20 +439,47 @@ const createStyles = (theme: Theme, width: number) => {
     activeView: { backgroundColor: c.roseWash, borderRadius: theme.radius.sm },
     defaultView: { flexDirection: "row", alignItems: "center", gap: 4 },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-    cycleDataAction: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: theme.layout.touchTarget, paddingHorizontal: 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
-    todayControl: { alignSelf: "center", minHeight: 32, flexDirection: "row", alignItems: "center", gap: 8 },
-    todayLine: { width: 20, height: 1, backgroundColor: c.border },
+    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: theme.layout.touchTarget, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
+    cycleDataLabel: { flexShrink: 1, fontSize: width < 360 ? theme.typography.caption - 1 : theme.forms.tagFontSize },
+    todayControl: { alignSelf: "center", width: "64%", maxWidth: 320, minHeight: 28, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
+    compactTodayControl: { flex: 1, width: "auto" },
+    todayLine: { flex: 1, height: 1, backgroundColor: c.border },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
     calendar: {
-      borderWidth: 0,
-      backgroundColor: c.calendarInterior,
       paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
       paddingBottom: theme.spacing.md,
     },
-    calendarContent: { paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.xs },
-    gridContent: { marginHorizontal: width < 360 ? theme.spacing.xl : theme.spacing.xl + theme.spacing.sm },
-    agenda: { borderWidth: 0, paddingTop: theme.spacing.xs, backgroundColor: c.calendarInterior },
+    calendarContent: { paddingBottom: theme.spacing.xs },
+    gridContent: { marginHorizontal: width < 360 ? theme.spacing.xl + theme.spacing.sm : theme.spacing.xl + theme.spacing.md },
+    agenda: { paddingTop: theme.spacing.xs, paddingHorizontal: theme.spacing.md },
+    verse: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      marginTop: theme.spacing.md,
+      gap: theme.spacing.xs,
+      padding: width < 400 ? theme.spacing.sm + theme.frame.inset : theme.spacing.md + theme.frame.inset,
+    },
+    verseLilySlot: {
+      position: "absolute",
+      bottom: theme.frame.inset + 1,
+      left: theme.frame.inset + 1,
+      width: width < 400 ? 58 : 76,
+    },
+    verseLily: { width: "100%", aspectRatio: 1205 / 1306 },
+    verseCross: { width: width < 400 ? 26 : 45, aspectRatio: 2 / 3 },
+    verseCopy: { flex: 1, minWidth: 0, gap: theme.spacing.xs, paddingBottom: theme.spacing.md },
+    verseTitle: { ...g.heading, fontSize: width < 400 ? 24 : 32 },
+    verseText: {
+      ...g.body,
+      fontFamily: theme.fonts.heading,
+      fontSize: width < 400 ? 18 : 22,
+      lineHeight: width < 400 ? 22 : 27,
+    },
+    verseIllustration: { width: "30%", alignSelf: "stretch", justifyContent: "space-between", gap: theme.spacing.sm },
+    openBible: { width: "100%", aspectRatio: 1385 / 1136 },
+    reflectLabel: { backgroundColor: c.roseWash, borderRadius: theme.radius.pill, paddingVertical: theme.spacing.xs, alignItems: "center" },
+    reflectText: { textAlign: "center", fontSize: theme.typography.caption },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });
 };

@@ -13,7 +13,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { DropMarker, FlowerMarker, OtherObservationMarkers, TodayOutline } from "./CycleMarkers";
+import { DropMarker, FlowerMarker, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const todayDotSize = 6 * 1.05;
@@ -32,6 +32,8 @@ export function MonthNavigation({
     trailing: ReactNode;
     inlineTitle: boolean;
     titleSize: number;
+    inset: number;
+    returnToToday: ReactNode;
   };
 }) {
   const { theme } = useAppTheme();
@@ -95,32 +97,37 @@ export function MonthNavigation({
       <Text style={s.arrowText}>›</Text>
     </Pressable>
   );
-  if (headerActions?.inlineTitle) {
+  if (!headerActions) {
+    return <View style={s.monthRow}>{previous}{title}{next}</View>;
+  }
+  if (headerActions.inlineTitle) {
     return (
-      <View style={s.monthRow}>
-        <View style={[s.monthActionColumn, { alignItems: "flex-start" }]}>
-          <View style={s.leadingCalendarAction}>{headerActions.leading}</View>
-          {previous}
+      <>
+        <View style={[s.monthRow, { marginHorizontal: headerActions.inset }]}>
+          <View style={s.monthActionColumn}>
+            <View style={{ alignSelf: "flex-start" }}>{headerActions.leading}</View>
+            <View style={{ alignSelf: "flex-end" }}>{previous}</View>
+          </View>
+          {title}
+          <View style={s.monthActionColumn}>
+            <View style={{ alignSelf: "flex-end" }}>{headerActions.trailing}</View>
+            <View style={{ alignSelf: "flex-start" }}>{next}</View>
+          </View>
         </View>
-        {title}
-        <View style={[s.monthActionColumn, { alignItems: "flex-end" }]}>
-          <View style={s.trailingCalendarAction}>{headerActions.trailing}</View>
-          {next}
-        </View>
-      </View>
+        {headerActions.returnToToday}
+      </>
     );
   }
   return (
     <>
-      {headerActions && (
-        <View style={s.monthActions}>
-          {headerActions.leading}
-          {headerActions.trailing}
-        </View>
-      )}
-      <View style={s.monthRow}>
+      <View style={[s.monthActions, { marginHorizontal: headerActions.inset }]}>
+        {headerActions.leading}
+        {headerActions.trailing}
+      </View>
+      <View style={[s.monthRow, { marginHorizontal: Math.ceil(headerActions.inset * 0.49) }]}>{title}</View>
+      <View style={[s.monthRow, { marginHorizontal: Math.ceil(headerActions.inset * 0.69) }]}>
         {previous}
-        {title}
+        {headerActions.returnToToday}
         {next}
       </View>
     </>
@@ -225,7 +232,6 @@ export function CalendarGrid({
           const historical = !!historicalBefore && key < historicalBefore;
           const observation = observations[key];
           const other = otherSymptoms(observation);
-          const hasOther = !!(other.bleeding || other.discharge);
           const bleeding =
             observation?.kind === "menstrual"
               ? (observation.bleedingType ??
@@ -331,7 +337,7 @@ export function CalendarGrid({
                 >
                   {day}
                 </Text>
-                {hasOther && <OtherObservationMarkers bleeding={other.bleeding} discharge={!!other.discharge} red={c.todayPeriod} outline={c.rose} />}
+                {other.bleeding && <OtherBleedingMarker bleeding={other.bleeding} red={c.todayPeriod} />}
               </Pressable>
               {isToday && (
                 <View
@@ -515,12 +521,9 @@ const createStyles = (theme: Theme) => {
     monthRow: {
       flexDirection: "row",
       alignItems: "center",
-      marginBottom: theme.spacing.xs,
     },
-    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: theme.spacing.lg },
-    monthActionColumn: { width: 120 },
-    leadingCalendarAction: { marginLeft: theme.spacing.md },
-    trailingCalendarAction: { marginRight: theme.spacing.md },
+    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.spacing.xs, marginTop: theme.frame.inset },
+    monthActionColumn: { width: 104 },
     monthTitle: {
       flex: 1,
       minHeight: theme.layout.touchTarget,
