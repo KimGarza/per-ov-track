@@ -195,7 +195,7 @@ export function AccountContent({
               style={{
                 width: 52,
                 height: 52,
-                borderRadius: 26,
+                borderRadius: theme.radius.pill,
                 backgroundColor: theme.colors.roseWash,
                 justifyContent: "center",
                 alignItems: "center",
@@ -222,7 +222,7 @@ export function AccountContent({
                 gap: 10,
                 padding: 12,
                 backgroundColor: theme.colors.surface,
-                borderRadius: 18,
+                borderRadius: theme.radius.md,
               }}
             >
               {avatarChoices.map((choice) => (
@@ -239,7 +239,7 @@ export function AccountContent({
                     height: 52,
                     alignItems: "center",
                     justifyContent: "center",
-                    borderRadius: 26,
+                    borderRadius: theme.radius.pill,
                     backgroundColor:
                       avatar === choice.id
                         ? theme.colors.roseWash
@@ -345,7 +345,7 @@ export function AccountContent({
           </ActionButton>
         </View>
       )}
-      {busy && <ActivityIndicator />}
+      {busy && <ActivityIndicator color={theme.colors.primary} />}
       {!!message && (
         <Text
           accessibilityLiveRegion="polite"

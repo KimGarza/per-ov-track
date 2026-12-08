@@ -18,7 +18,7 @@ import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
 export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const { status, access, refresh } = useSubscription();
-  const { styles: g } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -184,7 +184,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
         </Text>
       )}
       <LegalLinks />
-      {busy && <ActivityIndicator accessibilityLabel="Loading subscription" />}
+      {busy && <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Loading subscription" />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>
           {message}

@@ -1,8 +1,9 @@
+import { calendarMarkerColors } from "@/constants/Theme";
 import { mixColor, type BleedingAmount } from "@/utils/cycle";
 import { StyleSheet, View } from "react-native";
 
 export function bleedingColor(amount: BleedingAmount, red: string) {
-  return mixColor(red, "#FFF4EF", [0.72, 0.5, 0.23, 0][amount - 1]);
+  return mixColor(red, calendarMarkerColors.bleedingTint, [0.72, 0.5, 0.23, 0][amount - 1]);
 }
 
 export function DropMarker({ color, size, outline, mirrored }: {
@@ -101,7 +102,7 @@ export function OtherObservationMarkers({ bleeding, discharge, red, outline }: {
           ))}
         </View>
       )}
-      {discharge && <DropMarker size={10} color="#FFFFFF" outline={outline} mirrored />}
+      {discharge && <DropMarker size={10} color={calendarMarkerColors.discharge} outline={outline} mirrored />}
     </View>
   );
 }

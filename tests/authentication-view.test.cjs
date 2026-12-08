@@ -34,6 +34,7 @@ function render(mode) {
             return { uri: "/assets/" + path.basename(name) };
           if (name === "react" || name === "react/jsx-runtime")
             return require(name);
+          if (name === "./grace-and-bloom.json") return require("../constants/grace-and-bloom.json");
           if (name === "react-native") return native;
           if (name === "@react-native-async-storage/async-storage")
             return {

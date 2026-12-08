@@ -434,7 +434,7 @@ export function CycleEditor({
           {error && (
             <Text
               accessibilityRole="alert"
-              style={{ color: theme.colors.todayPeriod }}
+              style={g.errorText}
             >
               {error}
             </Text>

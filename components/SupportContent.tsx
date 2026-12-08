@@ -113,7 +113,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
           textAlignVertical: "top",
           borderWidth: 1,
           borderColor: theme.colors.border,
-          borderRadius: 12,
+          borderRadius: theme.radius.sm,
           backgroundColor: theme.colors.surface,
           color: theme.colors.text,
           padding: 14,
