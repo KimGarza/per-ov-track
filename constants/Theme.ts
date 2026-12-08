@@ -91,7 +91,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
   card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
-  framedCard: { backgroundColor: theme.colors.calendarEdge, borderWidth: 0 },
+  framedCard: { backgroundColor: theme.colors.calendarInterior, borderWidth: 0 },
   cardContour: {
     position: 'absolute',
     top: theme.frame.inset,
@@ -100,8 +100,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
     left: theme.frame.inset,
     borderRadius: theme.radius.card - theme.frame.inset,
     borderWidth: theme.frame.stroke,
-    borderColor: `${theme.colors.frameGold}80`,
-    backgroundColor: theme.colors.calendarInterior,
+    borderColor: `${theme.colors.frameGold}55`,
   },
   text: { fontFamily: theme.fonts.body, color: theme.colors.text },
   label: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: theme.typography.label },
