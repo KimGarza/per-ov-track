@@ -16,18 +16,19 @@ export function ActionButton({ children, onPress, disabled, variant = 'outline',
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const c = theme.colors;
-  const gradient = variant === 'primary' || variant === 'danger';
-  const from = variant === 'danger' ? c.todayPeriod : c.primary;
-  const to = variant === 'danger' ? c.rose : c.primaryEnd;
+  const danger = variant === 'danger';
+  const gradient = variant === 'primary' || danger;
+  const from = danger ? c.danger : c.primary;
+  const to = danger ? c.dangerEnd : c.primaryEnd;
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} accessibilityState={{ disabled: !!disabled }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)} style={({ pressed }) => [{
-    alignSelf: 'flex-start', minHeight: 44, minWidth: 110, paddingHorizontal: 18, paddingVertical: 11,
-    borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-    borderWidth: variant === 'quiet' ? 0 : 1, borderColor: variant === 'danger' ? c.todayPeriod : c.border,
-    backgroundColor: variant === 'quiet' ? 'transparent' : hovered ? c.roseWash : c.surface, opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+    alignSelf: 'flex-start', minHeight: theme.layout.touchTarget, minWidth: 110, paddingHorizontal: 18, paddingVertical: 11,
+    borderRadius: theme.radius.sm, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    borderWidth: variant === 'quiet' ? 0 : 1, borderColor: danger ? c.danger : c.border,
+    backgroundColor: variant === 'quiet' ? 'transparent' : hovered ? c.roseWash : c.surface, opacity: disabled ? theme.opacity.disabled : pressed ? 0.8 : 1,
   }, hovered && !disabled && g.interactionHover, focused && g.interactionFocus, style]}>
     {gradient && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>
       {Array.from({ length: 32 }, (_, i) => <View key={i} style={{ flex: 1, backgroundColor: mixHex(from, to, i / 31) }} />)}
     </View>}
-    <Text style={{ color: gradient ? c.onPrimary : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>
+    <Text style={{ color: danger ? c.onDanger : gradient ? c.onPrimary : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>
   </Pressable>;
 }

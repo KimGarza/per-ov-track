@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Themed";
-import { createGlobalStyles, type Theme } from "@/constants/Theme";
+import { calendarMarkerColors, createGlobalStyles, type Theme } from "@/constants/Theme";
 import {
   mixColor,
   otherSymptoms,
@@ -264,7 +264,7 @@ export function CalendarGrid({
                   estimated={!!estimated}
                   fill={
                     kind
-                      ? historical ? mixColor(displayFill, "#B39470", 0.7) : displayFill
+                      ? historical ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
                         : phase === "follicular"

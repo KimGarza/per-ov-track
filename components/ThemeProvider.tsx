@@ -1,3 +1,4 @@
+import { mixColor } from "@/utils/cycle";
 import { reportError } from "@/src/services/diagnostics";
 import {
   createContext,
@@ -12,15 +13,15 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createGlobalStyles,
-  entryTones,
+  entryMarkerTones,
   defaultThemeName,
   themes,
   type ThemeName,
 } from "@/constants/Theme";
 import { useAuth } from "@/src/providers/AuthProvider";
 function useThemeState() {
-  const { profile, termsAccepted } = useAuth();
-  const account = termsAccepted ? profile?.sub : undefined;
+  const { session, profile, termsAccepted } = useAuth();
+  const account = session && termsAccepted ? profile?.sub : undefined;
   const choice = useRef(0);
   const writer = useRef<((name: ThemeName) => Promise<void>) | null>(null);
   const [themeError, setThemeError] = useState("");
@@ -133,7 +134,15 @@ export function EntryTone({
       tone
         ? {
             ...parent.theme,
-            colors: { ...parent.theme.colors, ...entryTones[tone] },
+            colors: {
+              ...parent.theme.colors,
+              ...entryMarkerTones[tone],
+              surface: mixColor(
+                parent.theme.colors.surface,
+                tone === "past" ? parent.theme.colors.roseWash : parent.theme.colors.border,
+                tone === "past" ? 0.3 : 0.22,
+              ),
+            },
           }
         : parent.theme,
     [parent.theme, tone],

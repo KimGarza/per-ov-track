@@ -1,3 +1,4 @@
+import { defaultStyles, defaultTheme } from "@/constants/Theme";
 import { reportError } from "@/src/services/diagnostics";
 import type { ErrorBoundaryProps } from "expo-router";
 import { SyncProvider } from "@/src/providers/SyncProvider";
@@ -23,16 +24,11 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     reportError("screen-render", error);
   }, [error]);
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        padding: 24,
-        gap: 16,
-        backgroundColor: "#FFF7F0",
-      }}
-    >
-      <Text style={{ fontSize: 18, color: "#6E2635" }}>
+    <View style={[defaultStyles.screen, defaultStyles.stack, {
+      justifyContent: "center",
+      padding: defaultTheme.spacing.lg,
+    }]}>
+      <Text style={defaultStyles.body}>
         Could not open this screen. Please try again.
       </Text>
       <Pressable
@@ -40,9 +36,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         onPress={() => {
           void retry();
         }}
-        style={{ padding: 14, borderRadius: 12, backgroundColor: "#6E2635" }}
+        style={defaultStyles.button}
       >
-        <Text style={{ color: "white" }}>Try again</Text>
+        <Text style={defaultStyles.buttonText}>Try again</Text>
       </Pressable>
     </View>
   );
@@ -108,8 +104,8 @@ function RootLayoutNav() {
   const { canEnter } = useSubscription();
   if (!ready)
     return (
-      <View style={{ flex: 1, justifyContent: "center" }}>
-        <ActivityIndicator />
+      <View style={[defaultStyles.screen, { justifyContent: "center" }]}>
+        <ActivityIndicator color={defaultTheme.colors.primary} />
       </View>
     );
 
@@ -124,6 +120,7 @@ function RootLayoutNav() {
           text: theme.colors.text,
           primary: theme.colors.rose,
           border: theme.colors.border,
+          notification: theme.colors.danger,
         },
       }}
     >

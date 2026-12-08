@@ -192,7 +192,7 @@ export function ClearCycleData() {
                     borderColor: included
                       ? theme.colors.primary
                       : theme.colors.border,
-                    borderRadius: 14,
+                    borderRadius: theme.radius.sm,
                     backgroundColor: included
                       ? theme.colors.roseWash
                       : theme.colors.calendarSurface,
@@ -263,7 +263,7 @@ export function ClearCycleData() {
                                 ? theme.colors.primary
                                 : "transparent",
                               overflow: "hidden",
-                              borderRadius: 12,
+                              borderRadius: theme.radius.pill,
                               minWidth: 16,
                               textAlign: "center",
                             }}

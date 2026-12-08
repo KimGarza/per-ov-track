@@ -38,7 +38,7 @@ export function JumpToDateModal({ visible, initial, onClose, onJump }: {
           {input('Month', month, setMonth, 2)}
           {input('Year', year, setYear, 4)}
         </View>
-        {!!error && <Text accessibilityRole="alert" style={{ color: theme.colors.todayPeriod }}>{error}</Text>}
+        {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
         <Pressable accessibilityRole="button" onPress={jump} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>
       </View>
     </View>

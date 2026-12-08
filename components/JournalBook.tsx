@@ -196,7 +196,7 @@ export function JournalBook({ onClose }: { onClose: () => void }) {
       footer={
         <View style={{ gap: theme.spacing.sm }}>
           {!!error && (
-            <Text accessibilityRole="alert" style={{ color: c.todayPeriod }}>
+            <Text accessibilityRole="alert" style={g.errorText}>
               {error}
             </Text>
           )}
@@ -290,7 +290,7 @@ export function JournalBook({ onClose }: { onClose: () => void }) {
         style={{
           flexDirection: "row",
           minHeight: 390,
-          borderRadius: 16,
+          borderRadius: theme.radius.md,
           borderWidth: 4,
           borderColor: c.roseSoft,
           backgroundColor: c.calendarSurface,

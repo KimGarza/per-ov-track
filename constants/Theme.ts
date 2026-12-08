@@ -1,11 +1,12 @@
 import { Platform, StyleSheet } from 'react-native';
+import graceAndBloom from './grace-and-bloom.json';
 
 // Layout and typography are shared. Each palette independently implements this contract.
 export const designTokens = {
   fonts: { mono: 'SpaceMono', heading: 'CormorantGaramond', body: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }) },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   auth: { maxWidth: 440, buttonHeight: 50, buttonRadius: 12, buttonGap: 12 },
-  radius: { xs: 4, sm: 12, calendarDay: 10, card: 26, pill: 100 },
+  radius: { xs: 4, sm: 12, md: 16, lg: 22, calendarDay: 10, card: 26, pill: 100 },
   typography: { label: 14, caption: 12, sectionHeading: 25 },
   opacity: { disabled: 0.45, predictionBlend: 0.48 },
   layout: { maxWidth: 720, gutter: 16, touchTarget: 44, tabBarHeight: 68 },
@@ -14,6 +15,7 @@ export const designTokens = {
 };
 export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
+  danger: string; dangerEnd: string; onDanger: string;
   background: string; surface: string; calendarSurface: string; text: string; muted: string; placeholder: string;
   calendarPeriod: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
@@ -31,7 +33,8 @@ function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decorat
 export const themes = {
   grace: defineTheme({
     primary: '#842438', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
-    background: '#F7DDD3', surface: '#FFF7F0', calendarSurface: '#FFF9F3', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
+    danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
+    background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(240, 108, 115)', calendarFertile: '#B2C39D', calendarText: '#6E2635', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#6E2635', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
@@ -42,6 +45,7 @@ export const themes = {
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }),
   petal: defineTheme({
     primary: '#8B3543', primaryEnd: '#A0445A', onPrimary: '#FFF7F0',
+    danger: '#8D2D46', dangerEnd: '#A13D54', onDanger: '#FFF8FA',
     background: '#FAEDF1', surface: '#FFF8FA', calendarSurface: '#FFF5F8', text: '#341610', muted: '#5b3128', placeholder: '#997F79',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E7D6CC',
     calendarPeriod: '#eab7b7', calendarFertile: '#D9DEC2', calendarText: '#36201B', today: '#946723', todayPeriod: '#8B3543', todayFertile: '#43562D', overlay: '#36201B66',
@@ -53,6 +57,7 @@ export const themes = {
   }, 'dark', 'botanical', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }),
   burgundy: defineTheme({
     primary: '#842438', primaryEnd: '#9F2838', onPrimary: '#FFF7F0',
+    danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
     background: '#3D1018', surface: '#F8EBD5', calendarSurface: '#FFF0DA', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
     calendarPeriod: '#DCA0A6', calendarFertile: '#C3CCAC', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
@@ -64,6 +69,7 @@ export const themes = {
   }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }),
   sanctuary: defineTheme({
     primary: '#66384E', primaryEnd: '#82506B', onPrimary: '#FFF7F0',
+    danger: '#79293E', dangerEnd: '#8E3950', onDanger: '#FFF7F0',
     background: '#151019', surface: '#EAE2DC', calendarSurface: '#F5EFEB', text: '#291924', muted: '#57404F', placeholder: '#95828D',
     calendarFollicular: '#ECE5E0', calendarLuteal: '#D7C9C0',
     calendarPeriod: '#CAA0B0', calendarFertile: '#C5CABA', calendarText: '#291924',
@@ -119,24 +125,24 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   dropdown: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, overflow: 'hidden' },
   dropdownTrigger: { minHeight: 48, padding: theme.spacing.md, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   dropdownOption: { padding: theme.spacing.md, minHeight: theme.layout.touchTarget },
-  planOption: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, padding: theme.spacing.md, gap: theme.spacing.sm, backgroundColor: theme.colors.surface },
-  themePopover: { marginTop: 12, marginBottom: 10, marginHorizontal: 2, borderRadius: 22, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, padding: 9, boxShadow: `0 5px 14px ${theme.colors.shadow}2E` },
+  planOption: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, gap: theme.spacing.sm, backgroundColor: theme.colors.surface },
+  themePopover: { marginTop: 12, marginBottom: 10, marginHorizontal: 2, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, padding: 9, boxShadow: `0 5px 14px ${theme.colors.shadow}2E` },
   themePopoverPointer: { position: 'absolute', top: -8, right: 25, width: 15, height: 15, transform: [{ rotate: '45deg' }], backgroundColor: theme.colors.surface, borderTopWidth: 1, borderLeftWidth: 1, borderColor: theme.colors.border },
-  themePopoverOptions: { gap: 6, borderRadius: 16, backgroundColor: theme.colors.surface },
-  themeOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 24, backgroundColor: theme.colors.background, borderWidth: 1, borderColor: 'transparent' },
+  themePopoverOptions: { gap: 6, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface },
+  themeOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: theme.radius.card, backgroundColor: theme.colors.background, borderWidth: 1, borderColor: 'transparent' },
   themeOptionSelected: { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.rose },
-  themeSwatch: { width: 23, height: 23, borderRadius: 12, borderWidth: 1.5 },
-  themeCheck: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  themeSwatch: { width: 23, height: 23, borderRadius: theme.radius.pill, borderWidth: 1.5 },
+  themeCheck: { width: 20, height: 20, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center' },
   panelContent: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 16 },
   authPage: { flexGrow: 1, justifyContent: 'center', padding: theme.layout.gutter, paddingVertical: theme.spacing.xl },
   authContainer: { width: '100%', maxWidth: theme.auth.maxWidth, alignSelf: 'center', gap: theme.spacing.sm },
   authCard: { gap: theme.spacing.md, padding: theme.spacing.lg },
   fieldFrame: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, minHeight: 48 },
   fieldFocused: { borderColor: theme.colors.primary, boxShadow: `0 0 0 2px ${theme.colors.roseWash}` },
-  fieldError: { borderColor: theme.colors.todayPeriod },
+  fieldError: { borderColor: theme.colors.danger },
   fieldInput: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 12, color: theme.colors.text, fontSize: 16, fontFamily: theme.fonts.body, outlineWidth: 0 },
   fieldAccessory: { minHeight: 44, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
-  errorText: { color: theme.colors.todayPeriod, fontSize: 13, lineHeight: 19 },
+  errorText: { color: theme.colors.danger, fontSize: 13, lineHeight: 19 },
   textAction: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   linkText: { color: theme.colors.rose, textDecorationLine: 'underline', fontSize: 14 },
   authDivider: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
@@ -146,10 +152,20 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   authButton: { minHeight: theme.auth.buttonHeight, borderRadius: theme.auth.buttonRadius, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, justifyContent: 'center', paddingHorizontal: theme.spacing.md },
   authButtonPrimary: { backgroundColor: theme.colors.rose, borderColor: theme.colors.rose },
   authButtonText: { color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  authButtonPrimaryText: { color: '#FFFFFF' },
+  authButtonPrimaryText: { color: theme.colors.onPrimary },
 });
 
-export const entryTones = {
-  past: { calendarPeriod: '#BEAA8E', calendarFertile: '#C8BBA5', todayPeriod: '#75614D', todayFertile: '#827054', primary: '#75614D', primaryEnd: '#907A61', rose: '#8B745B', roseSoft: '#D4C5AE', roseWash: '#EEE5D8', text: '#4C3D2D', surface: '#FBF6EC', calendarSurface: '#FBF6EC', border: '#CFBDA5', olive: '#827054', placeholder: '#99866F' },
-  future: { calendarPeriod: '#CDCDCD', calendarFertile: '#DDDDDD', todayPeriod: '#777777', todayFertile: '#888888', primary: '#777777', primaryEnd: '#888888', rose: '#888888', roseSoft: '#D4D4D4', roseWash: '#EAEAEA', text: '#666666', surface: '#F7F7F7', calendarSurface: '#F7F7F7', border: '#D2D2D2', olive: '#888888', placeholder: '#999999' },
+export const defaultTheme = themes[defaultThemeName];
+export const defaultStyles = createGlobalStyles(defaultTheme);
+
+// These shared colors retain the visual meaning of existing calendar markers.
+export const calendarMarkerColors = {
+  historical: '#B39470',
+  bleedingTint: '#FFF4EF',
+  discharge: '#FFFFFF',
+};
+
+export const entryMarkerTones = {
+  past: { calendarPeriod: '#BEAA8E', calendarFertile: '#C8BBA5', todayPeriod: '#75614D', todayFertile: '#827054' },
+  future: { calendarPeriod: '#CDCDCD', calendarFertile: '#DDDDDD', todayPeriod: '#777777', todayFertile: '#888888' },
 };

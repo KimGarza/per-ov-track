@@ -728,7 +728,7 @@ function DayEditorForm({
         {error && (
           <Text
             accessibilityRole="alert"
-            style={{ color: theme.colors.primary }}
+            style={g.errorText}
           >
             {error}
           </Text>

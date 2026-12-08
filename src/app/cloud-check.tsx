@@ -1,15 +1,13 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Button,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActionButton } from "@/components/ActionButton";
+import { Text } from "@/components/Themed";
+import { useAppTheme } from "@/components/ThemeProvider";
 import { Stack, Redirect } from "expo-router";
 import { checkApiHealth, getApiBaseUrl } from "@/src/services/api";
 
 export default function CloudCheckScreen() {
+  const { theme, styles: g } = useAppTheme();
   const [state, setState] = useState<
     "idle" | "loading" | "success" | "failure"
   >("idle");
@@ -29,31 +27,33 @@ export default function CloudCheckScreen() {
   }
   if (!__DEV__) return <Redirect href="/" />;
   return (
-    <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }}>
+    <ScrollView style={g.screen} contentContainerStyle={[g.content, g.stack]}>
       <Stack.Screen options={{ title: "Cloud connection test" }} />
-      <Text style={{ fontSize: 22, fontWeight: "600" }}>
+      <Text style={g.sectionHeading}>
         Crimson Rhythm cloud connection
       </Text>
-      <Text selectable>API: {getApiBaseUrl() ?? "Not configured"}</Text>
-      <Button
-        title="Check API connection"
+      <Text selectable style={g.body}>API: {getApiBaseUrl() ?? "Not configured"}</Text>
+      <ActionButton
+        variant="primary"
         onPress={() => {
           void run();
         }}
         disabled={state === "loading"}
-      />
+      >
+        Check API connection
+      </ActionButton>
       {state === "loading" && (
-        <ActivityIndicator accessibilityLabel="Checking connection" />
+        <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Checking connection" />
       )}
       {state !== "idle" && state !== "loading" && (
         <View>
-          <Text accessibilityRole="text">
+          <Text style={state === "failure" ? g.errorText : g.label}>
             {state === "success" ? "Connected" : "Not connected"}
           </Text>
-          <Text>{detail}</Text>
+          <Text style={g.body}>{detail}</Text>
         </View>
       )}
-      <Text>
+      <Text style={g.caption}>
         This checks API Gateway → Lambda only. It does not access PostgreSQL or
         send personal data.
       </Text>

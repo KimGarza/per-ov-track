@@ -74,6 +74,7 @@ function layout(
       "@/components/AccountPreferencesSync": {},
       "@/components/CycleDataProvider": {},
       "@/components/ThemeProvider": theme,
+      "@/constants/Theme": {},
       "expo-splash-screen": { preventAutoHideAsync() {} },
       "react-native-reanimated": {},
     },
