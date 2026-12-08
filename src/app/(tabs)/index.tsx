@@ -16,6 +16,7 @@ import {
 } from "@/components/DailyVerse";
 import { DayEditor } from "@/components/DayEditor";
 import {
+  brandCrossArtwork,
   DecorativeFrame,
   OrnamentalDivider,
   TitleFlourish,
@@ -137,7 +138,7 @@ export default function HomeScreen() {
   const rowHeight = Math.max(
     theme.calendar.minRowHeight,
     Math.min(
-      theme.calendar.maxRowHeight,
+      viewport.width < 400 ? 54 : viewport.width < 545 ? 62 : theme.calendar.maxRowHeight,
       Math.floor((calendarHeight - theme.calendar.chromeHeight) / rows),
     ),
   );
@@ -152,18 +153,38 @@ export default function HomeScreen() {
   };
   const todayDate = parseDate(today);
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
+  const inlineMonthTitle = viewport.width >= 545;
+  const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
+  const availableMonthWidth = Math.min(viewport.width, theme.layout.maxWidth)
+    - theme.spacing.sm * 4
+    - (inlineMonthTitle ? 200 : theme.layout.touchTarget * 2)
+    - 46;
+  const monthTitleSize = Math.min(
+    inlineMonthTitle ? theme.calendar.homeMonthFontSize : theme.calendar.homeMonthMediumFontSize,
+    Math.max(16, Math.floor(availableMonthWidth / (monthLabelLength * 0.48))),
+  );
   const calendarHeader = (
     <>
-      <View style={s.calendarActions}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
-          <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} style={[s.calendarIcon, s.cycleDataAction]}>
-          <Text style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
-          <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={18} tintColor={theme.colors.rose} />
-        </Pressable>
-      </View>
-      <MonthNavigation compact month={month} onChange={changeMonth} onTitlePress={() => setJumpOpen(true)} />
+      <MonthNavigation
+        month={month}
+        onChange={changeMonth}
+        onTitlePress={() => setJumpOpen(true)}
+        headerActions={{
+          inlineTitle: inlineMonthTitle,
+          titleSize: monthTitleSize,
+          leading: (
+            <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
+              <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
+            </Pressable>
+          ),
+          trailing: (
+            <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} style={s.cycleDataAction}>
+              <Text numberOfLines={1} style={g.tagText}>Cycle data</Text>
+              <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
+            </Pressable>
+          ),
+        }}
+      />
       <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={s.todayControl}>
         <View style={s.todayLine} />
         <Text style={{ color: theme.colors.muted, fontSize: 12 }}>↺ Today</Text>
@@ -195,7 +216,7 @@ export default function HomeScreen() {
             <MenuButton />
 
             <View style={s.brandGroup}>
-              <Image accessible={false} source={require("../../../assets/images/cross_xparent.png")} resizeMode="contain" style={s.brandCross} />
+              <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>
                   Crimson Rhythm
@@ -283,25 +304,27 @@ export default function HomeScreen() {
                 <View style={[g.card, s.calendar]}>
                   <DecorativeFrame variant="calendar" />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
-                  <View pointerEvents="box-none" style={{ paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm }}>
+                  <View pointerEvents="box-none" style={s.calendarContent}>
                     {calendarHeader}
-                    <CalendarGrid
-                      month={month}
-                      today={today}
-                      days={data.days}
-                      predictedDays={predictions}
-                      pendingDays={data.pendingDays}
-                      phaseDays={timeline.phases}
-                      lutealProgress={timeline.lutealProgress}
-                      observations={data.observations}
-                      selected={selected}
-                      rowHeight={rowHeight}
-                      historicalBefore={timeline.anchor}
-                      onBlankPress={() => setJumpOpen(true)}
-                      onSelect={(day) => openDay(day)}
-                    />
+                    <View style={s.gridContent}>
+                      <CalendarGrid
+                        month={month}
+                        today={today}
+                        days={data.days}
+                        predictedDays={predictions}
+                        pendingDays={data.pendingDays}
+                        phaseDays={timeline.phases}
+                        lutealProgress={timeline.lutealProgress}
+                        observations={data.observations}
+                        selected={selected}
+                        rowHeight={rowHeight}
+                        historicalBefore={timeline.anchor}
+                        onBlankPress={() => setJumpOpen(true)}
+                        onSelect={(day) => openDay(day)}
+                      />
+                    </View>
                     <OrnamentalDivider />
-                    <CalendarLegend compact />
+                    <CalendarLegend />
                   </View>
                 </View>
               </CalendarSwipeArea> : (
@@ -374,6 +397,8 @@ export default function HomeScreen() {
 const createStyles = (theme: Theme, width: number) => {
   const c = theme.colors;
   const g = createGlobalStyles(theme);
+  const brandSize = Math.max(18, Math.min(35, Math.floor((width - 185) / 7)));
+  const crossHeight = brandSize + 18;
   return StyleSheet.create({
     content: {
       paddingHorizontal: theme.spacing.sm,
@@ -383,14 +408,16 @@ const createStyles = (theme: Theme, width: number) => {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: theme.spacing.sm,
+      gap: width < 400 ? theme.spacing.xs : theme.spacing.sm,
       paddingBottom: theme.spacing.xs,
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
-    brandCross: { width: 31, height: 46 },
+    brandCross: { width: crossHeight * 2 / 3, height: crossHeight },
     brand: {
       fontFamily: theme.fonts.heading,
-      fontSize: width < 360 ? 22 : width < 400 ? 26 : 33,
+      fontSize: brandSize,
+      lineHeight: brandSize + 3,
+      letterSpacing: -0.4,
       color: c.onBackground,
       minWidth: 0,
       flexShrink: 1,
@@ -405,20 +432,19 @@ const createStyles = (theme: Theme, width: number) => {
     viewTab: { flex: 1, gap: 2, minHeight: 54, paddingHorizontal: 4, paddingVertical: 4, alignItems: "center", justifyContent: "center" },
     activeView: { backgroundColor: c.roseWash, borderRadius: theme.radius.sm },
     defaultView: { flexDirection: "row", alignItems: "center", gap: 4 },
-    calendarActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-    cycleDataAction: { flexDirection: "row", gap: 7, paddingHorizontal: 4 },
-    cycleDataLabel: { borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
+    cycleDataAction: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: theme.layout.touchTarget, paddingHorizontal: 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
     todayControl: { alignSelf: "center", minHeight: 32, flexDirection: "row", alignItems: "center", gap: 8 },
     todayLine: { width: 20, height: 1, backgroundColor: c.border },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
     calendar: {
       backgroundColor: c.calendarSurface,
-      paddingHorizontal: theme.decoration === "botanical" ? 28 : theme.spacing.sm,
+      paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
-      paddingBottom: theme.spacing.lg,
-      minHeight: theme.decoration === "botanical" ? 212 : undefined,
+      paddingBottom: theme.spacing.md,
     },
+    calendarContent: { paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.xs },
+    gridContent: { marginHorizontal: width < 360 ? theme.spacing.xl : theme.spacing.xl + theme.spacing.sm },
     agenda: { paddingTop: theme.spacing.xs, backgroundColor: c.calendarSurface },
     savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
   });

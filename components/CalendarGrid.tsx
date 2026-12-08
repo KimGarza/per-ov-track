@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Themed";
 import { calendarMarkerColors, createGlobalStyles, type Theme } from "@/constants/Theme";
@@ -16,24 +16,31 @@ import { useAppTheme } from "./ThemeProvider";
 import { DropMarker, FlowerMarker, OtherObservationMarkers } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
+const todayDotSize = 6 * 1.05;
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function MonthNavigation({
   month,
   onChange,
   onTitlePress,
-  compact = false,
+  headerActions,
 }: {
   month: Date;
   onChange: (month: Date) => void;
   onTitlePress?: () => void;
-  compact?: boolean;
+  headerActions?: {
+    leading: ReactNode;
+    trailing: ReactNode;
+    inlineTitle: boolean;
+    titleSize: number;
+  };
 }) {
   const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
+  const monthLabel = month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const title = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}, open calendar`}
+      accessibilityLabel={`${monthLabel}, open calendar`}
       onPress={onTitlePress}
       disabled={!onTitlePress}
       style={s.monthTitle}
@@ -47,23 +54,20 @@ export function MonthNavigation({
           width: "100%",
         }}
       >
-        {!compact && <TitleFlourish />}
+        <TitleFlourish small />
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}
           style={[
             s.month,
-            { flex: 1, minWidth: 0 },
-            compact && { fontSize: theme.calendar.compactMonthFontSize },
+            { flexShrink: 1, minWidth: 0 },
+            headerActions && { fontSize: headerActions.titleSize, lineHeight: Math.ceil(headerActions.titleSize * 1.17) },
           ]}
         >
-          {month.toLocaleDateString("en-US", {
-            month: "long",
-            year: "numeric",
-          })}
+          {monthLabel}
         </Text>
-        {!compact && <TitleFlourish />}
+        <TitleFlourish small mirrored />
       </View>
     </Pressable>
   );
@@ -91,12 +95,35 @@ export function MonthNavigation({
       <Text style={s.arrowText}>›</Text>
     </Pressable>
   );
+  if (headerActions?.inlineTitle) {
+    return (
+      <View style={s.monthRow}>
+        <View style={[s.monthActionColumn, { alignItems: "flex-start" }]}>
+          {headerActions.leading}
+          {previous}
+        </View>
+        {title}
+        <View style={[s.monthActionColumn, { alignItems: "flex-end" }]}>
+          {headerActions.trailing}
+          {next}
+        </View>
+      </View>
+    );
+  }
   return (
-    <View style={s.monthRow}>
-      {previous}
-      {title}
-      {next}
-    </View>
+    <>
+      {headerActions && (
+        <View style={s.monthActions}>
+          {headerActions.leading}
+          {headerActions.trailing}
+        </View>
+      )}
+      <View style={s.monthRow}>
+        {previous}
+        {title}
+        {next}
+      </View>
+    </>
   );
 }
 export function CalendarGrid({
@@ -312,10 +339,10 @@ export function CalendarGrid({
                   accessible={false}
                   style={{
                     position: "absolute",
-                    bottom: 0,
-                    width: 6,
-                    height: 6,
-                    borderRadius: 3,
+                    bottom: 2,
+                    width: todayDotSize,
+                    height: todayDotSize,
+                    borderRadius: todayDotSize / 2,
                     backgroundColor: c.calendarText,
                   }}
                 />
@@ -451,74 +478,33 @@ export function MoonDisc({
     </View>
   );
 }
-export function CalendarLegend({ compact = false }: { compact?: boolean }) {
+export function CalendarLegend() {
   const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
+  const c = theme.colors;
   return (
-    <>
-      <View
-        style={[s.legend, compact && { paddingTop: 4, marginTop: 4, gap: 12 }]}
-      >
-        <View style={s.legendItem}>
-          <DropMarker color={theme.colors.calendarPeriod} size={15} />
-          <Text style={s.legendText}>Logged period</Text>
-        </View>
-        <View style={s.legendItem}>
-          <DropMarker
-            color={mixColor(
-              theme.colors.calendarPeriod,
-              theme.colors.calendarSurface,
-              theme.opacity.predictionBlend,
-            )}
-            size={15}
-          />
-          <Text style={s.legendText}>Estimated period</Text>
-        </View>
-        <View style={s.legendItem}>
-          <FlowerMarker
-            color={mixColor(
-              theme.colors.calendarFertile,
-              theme.colors.calendarSurface,
-              theme.opacity.predictionBlend,
-            )}
-            size={15}
-          />
-          <Text style={s.legendText}>Ovulation · estimated / reported</Text>
-        </View>
-        <View style={s.legendItem}>
-          <View style={{ flexDirection: "row", gap: 2 }}>
-            <View
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: theme.colors.calendarFollicular,
-              }}
-            />
-            <View
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: theme.colors.calendarLuteal,
-              }}
-            />
+    <View style={s.legend}>
+      {([false, true] as const).map((estimated) => {
+        const shade = (color: string) => estimated
+          ? mixColor(color, c.calendarSurface, theme.opacity.predictionBlend)
+          : color;
+        return (
+          <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
+            accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
+            <DropMarker color={shade(c.calendarPeriod)} size={13} />
+            <FlowerMarker color={shade(c.calendarFertile)} size={13} />
+            <View style={{ width: 13, height: 13 }}>
+              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarText} />
+            </View>
+            <Text style={s.legendText}>{estimated ? "Estimated" : "Logged"}</Text>
           </View>
-          <Text style={s.legendText}>Estimated phases · moon = luteal</Text>
-        </View>
-        <View style={s.legendItem}>
-          <View
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: theme.colors.calendarText,
-            }}
-          />
-          <Text style={s.legendText}>Today</Text>
-        </View>
+        );
+      })}
+      <View style={s.legendItem}>
+        <View style={{ width: todayDotSize, height: todayDotSize, borderRadius: todayDotSize / 2, backgroundColor: c.calendarText }} />
+        <Text style={s.legendText}>Today</Text>
       </View>
-    </>
+    </View>
   );
 }
 const createStyles = (theme: Theme) => {
@@ -530,6 +516,8 @@ const createStyles = (theme: Theme) => {
       alignItems: "center",
       marginBottom: theme.spacing.xs,
     },
+    monthActions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: theme.spacing.sm },
+    monthActionColumn: { width: 100 },
     monthTitle: {
       flex: 1,
       minHeight: theme.layout.touchTarget,
@@ -580,14 +568,11 @@ const createStyles = (theme: Theme) => {
       flexDirection: "row",
       justifyContent: "center",
       flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: c.border,
-      paddingTop: theme.spacing.sm,
-      marginTop: theme.spacing.xs,
+      columnGap: 10,
+      rowGap: 2,
+      paddingBottom: theme.spacing.xs,
     },
-    legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-    dot: { width: 13, height: 13, borderRadius: theme.radius.pill },
-    legendText: { ...g.caption, color: c.text },
+    legendItem: { flexDirection: "row", alignItems: "center", gap: 3 },
+    legendText: { ...g.caption, color: c.text, fontSize: 11 },
   });
 };
