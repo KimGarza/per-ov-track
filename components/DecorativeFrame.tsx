@@ -5,18 +5,19 @@ import { useAppTheme } from "./ThemeProvider";
 // Reuse these slots and dimensions when a theme gets its own artwork.
 const artwork = {
   flourish: require("../assets/images/grace-and-bloom/flourish.png"),
-  smallFlourish: require("../assets/images/grace-and-bloom/small-flourish.png"),
   line: require("../assets/images/grace-and-bloom/line.png"),
   halfLine: require("../assets/images/grace-and-bloom/half-line.png"),
 };
 
 export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross-plain.png");
-export const verseCornerArtwork = require("../assets/images/grace-and-bloom/corner-curls.png");
-export const verseLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
+const calendarCornerArtwork = require("../assets/images/grace-and-bloom/corner-curls.png");
+const calendarLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
+export const verseRailArtwork = require("../assets/images/grace-and-bloom/lily-rail.png");
+const watermarkArtwork = require("../assets/images/grace-and-bloom/just-lilly.png");
 export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
-export const monthFlourishWidth = { compact: 26, regular: 42 };
+export const monthFlourishWidth = { compact: 32, regular: 86 };
 
 const edgeFade = 18;
 const cardEdges = [
@@ -84,15 +85,50 @@ export function OrnamentalDivider({ half = false }: { half?: boolean }) {
 export function TitleFlourish({ small = false, mirrored = false, compact = false }: { small?: boolean; mirrored?: boolean; compact?: boolean }) {
   if (small) {
     return (
-      <View accessible={false} style={{ width: compact ? monthFlourishWidth.compact : monthFlourishWidth.regular, height: compact ? 20 : 30, alignSelf: "flex-end", alignItems: "center", justifyContent: "center" }}>
+      <View accessible={false} style={{ width: compact ? monthFlourishWidth.compact : monthFlourishWidth.regular, height: compact ? 20 : 34, alignSelf: "center", alignItems: "center", justifyContent: "center" }}>
         <Image
           accessible={false}
-          source={artwork.smallFlourish}
+          source={artwork.flourish}
           resizeMode="contain"
-          style={{ width: compact ? 38 : 62, height: compact ? 20 : 31, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? 1 : -1 }] }}
+          style={{ width: "100%", height: "100%", transform: [{ scaleX: mirrored ? -1 : 1 }] }}
         />
       </View>
     );
   }
   return <Image accessible={false} source={artwork.flourish} resizeMode="contain" style={{ width: 52, height: 18, alignSelf: "center" }} />;
+}
+
+
+// A repeatable irregular pattern keeps the flowers from moving as dates change.
+const lilyRotations = [-31, 17, -13, 39, 6, -52, 25, -23, 48, -8, -40, 31];
+
+export function CalendarArtwork() {
+  const { name, theme } = useAppTheme();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  if (name !== "grace") return null;
+  const tile = Math.max(72, Math.min(175, size.width / 3.8));
+  const columns = Math.ceil(size.width / tile) + 1;
+  const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
+  const corner = Math.min(114, size.width * 0.16);
+  return (
+    <View pointerEvents="none" accessible={false}
+      onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize(previous =>
+        previous.width === width && previous.height === height ? previous : { width, height })}
+      style={[StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}
+    >
+      {size.width > 0 && size.height > 0 && Array.from({ length: rows * columns }, (_, index) => {
+        const row = Math.floor(index / columns);
+        return <Image key={index} accessible={false} source={watermarkArtwork} resizeMode="contain"
+          style={{ position: "absolute", width: tile, height: tile, opacity: 0.13,
+            left: (index % columns) * tile - (row % 2 ? tile * 0.5 : tile * 0.08),
+            top: row * tile * 0.84 - tile * 0.13,
+            transform: [{ rotate: `${lilyRotations[index % lilyRotations.length]}deg` }],
+          }} />;
+      })}
+      <Image accessible={false} source={calendarCornerArtwork} resizeMode="contain"
+        style={{ position: "absolute", top: theme.frame.inset, left: theme.frame.inset, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
+      <Image accessible={false} source={calendarLilyArtwork} resizeMode="contain"
+        style={{ position: "absolute", bottom: theme.frame.inset, right: theme.frame.inset, width: corner, height: corner, transform: [{ scaleX: -1 }] }} />
+    </View>
+  );
 }

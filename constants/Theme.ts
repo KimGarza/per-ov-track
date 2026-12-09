@@ -88,7 +88,7 @@ export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', 
 export const themeOptions = (Object.keys(themes) as ThemeName[]).map(id => ({ id, label: themeLabels[id] }));
 export const defaultThemeName: ThemeName = 'grace';
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.colors.background },
+  screen: { flex: 1, backgroundColor: theme === themes.grace ? 'transparent' : theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
   card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
   framedCard: { backgroundColor: theme.colors.calendarInterior, borderWidth: 0 },

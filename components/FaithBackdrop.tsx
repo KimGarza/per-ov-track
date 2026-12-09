@@ -11,7 +11,7 @@ export function FaithBackdrop() {
   const gradientStyle = Platform.OS === 'web'
     ? { backgroundImage: gradient }
     : { experimental_backgroundImage: gradient };
-  return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden' }, gradientStyle]}>
+  return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
     {name === 'grace' && <PaperOverlay />}
   </View>;
 }
@@ -21,11 +21,15 @@ function PaperOverlay() {
   const tile = 360;
   const columns = Math.ceil(width / tile);
   const rows = Math.ceil(height / tile);
-  return <View style={[StyleSheet.absoluteFill, { opacity: 0.08 }]}>
-    {Array.from({ length: columns * rows }, (_, index) => (
-      <Image key={index} accessible={false} source={paperTexture}
-        style={{ position: 'absolute', width: tile, height: tile, top: Math.floor(index / columns) * tile, left: index % columns * tile }} />
-    ))}
+  // The supplied tile averages 134/255. Shift it to neutral gray for soft-light.
+  const neutralize = Platform.OS === 'web' ? 'brightness(0.952)' : [{ brightness: 0.952 }];
+  return <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
+    <View style={[StyleSheet.absoluteFill, { filter: neutralize }]}>
+      {Array.from({ length: columns * rows }, (_, index) => (
+        <Image key={index} accessible={false} source={paperTexture}
+          style={{ position: 'absolute', width: tile, height: tile, top: Math.floor(index / columns) * tile, left: index % columns * tile }} />
+      ))}
+    </View>
   </View>;
 }
 

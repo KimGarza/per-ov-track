@@ -14,6 +14,7 @@ import { AuthProvider, useAuth } from "@/src/providers/AuthProvider";
 import { ActivityIndicator, View, Text, Pressable } from "react-native";
 import { AccountPreferencesSync } from "@/components/AccountPreferencesSync";
 import { CycleDataProvider } from "@/components/CycleDataProvider";
+import { FaithBackdrop } from "@/components/FaithBackdrop";
 import { AppThemeProvider, useAppTheme } from "@/components/ThemeProvider";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
@@ -99,7 +100,8 @@ function AccountApp() {
 }
 
 function RootLayoutNav() {
-  const { theme } = useAppTheme();
+  const { name, theme } = useAppTheme();
+  const textured = name === "grace";
   const { ready, session, termsAccepted, accountPending } = useAuth();
   const { canEnter } = useSubscription();
   if (!ready)
@@ -115,7 +117,7 @@ function RootLayoutNav() {
         ...DefaultTheme,
         colors: {
           ...DefaultTheme.colors,
-          background: theme.colors.background,
+          background: textured ? "transparent" : theme.colors.background,
           card: theme.colors.surface,
           text: theme.colors.text,
           primary: theme.colors.rose,
@@ -125,52 +127,55 @@ function RootLayoutNav() {
       }}
     >
       <StatusBar style={theme.statusBar} />
-      <Stack initialRouteName="index">
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
-        <Stack.Screen name="terms" options={{ title: "Terms of Use" }} />
-        <Stack.Screen
-          name="delete-account"
-          options={{ title: "Account deletion" }}
-        />
-        <Stack.Protected guard={!!session && termsAccepted && canEnter}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <View style={{ flex: 1 }}>
+        {textured && <FaithBackdrop />}
+        <Stack initialRouteName="index" screenOptions={textured ? { contentStyle: { backgroundColor: "transparent" } } : undefined}>
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+          <Stack.Screen name="terms" options={{ title: "Terms of Use" }} />
           <Stack.Screen
-            name="cloud-check"
-            options={{ title: "Cloud connection test" }}
+            name="delete-account"
+            options={{ title: "Account deletion" }}
           />
-        </Stack.Protected>
-        <Stack.Protected guard={!!session && termsAccepted}>
-          <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
-          <Stack.Screen name="subscribe" options={{ headerShown: false }} />
-          <Stack.Screen name="account" options={{ title: "My Account" }} />
-          <Stack.Screen name="support" options={{ title: "Help & Support" }} />
-        </Stack.Protected>
-        <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
-          <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
-        </Stack.Protected>
-        <Stack.Protected guard={!!session && accountPending}>
-          <Stack.Screen name="account-check" options={{ headerShown: false }} />
-        </Stack.Protected>
-        <Stack.Protected guard={!session}>
-          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-          <Stack.Screen name="sign-up" options={{ headerShown: false }} />
-          <Stack.Screen name="verify-email" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="forgot-password"
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="reset-password"
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
-        </Stack.Protected>
-        <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Protected guard={!!session && termsAccepted && canEnter}>
-          <Stack.Screen name="modal" options={{ presentation: "modal" }} />
-        </Stack.Protected>
-      </Stack>
+          <Stack.Protected guard={!!session && termsAccepted && canEnter}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="cloud-check"
+              options={{ title: "Cloud connection test" }}
+            />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session && termsAccepted}>
+            <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
+            <Stack.Screen name="subscribe" options={{ headerShown: false }} />
+            <Stack.Screen name="account" options={{ title: "My Account" }} />
+            <Stack.Screen name="support" options={{ title: "Help & Support" }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
+            <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session && accountPending}>
+            <Stack.Screen name="account-check" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!session}>
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-up" options={{ headerShown: false }} />
+            <Stack.Screen name="verify-email" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="forgot-password"
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="reset-password"
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
+          </Stack.Protected>
+          <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+          <Stack.Protected guard={!!session && termsAccepted && canEnter}>
+            <Stack.Screen name="modal" options={{ presentation: "modal" }} />
+          </Stack.Protected>
+        </Stack>
+      </View>
     </ThemeProvider>
   );
 }
