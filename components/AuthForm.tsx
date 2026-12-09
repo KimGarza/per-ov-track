@@ -5,6 +5,8 @@ import {
   AuthenticationError,
   confirmEmailAccount,
   createEmailAccount,
+  confirmPasswordReset,
+  requestPasswordReset,
   resendEmailCode,
 } from "@/src/services/cognito";
 import {
@@ -14,7 +16,6 @@ import {
   validPassword,
 } from "@/utils/authValidation";
 import { ApiError } from "@/src/services/api";
-import { completePasswordRecovery, requestRecoveryCode, verifyRecoveryCode } from "@/src/services/passwordRecovery";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -132,7 +133,7 @@ export function AuthField({
     </View>
   );
 }
-function AuthErrorNotice({ children }: { children: string }) {
+export function AuthErrorNotice({ children }: { children: string }) {
   const { styles: g, theme } = useAppTheme();
   const color = theme.colors.danger;
   return (
@@ -163,7 +164,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [code, setCode] = useState("");
-  const [resetGrant, setResetGrant] = useState("");
   const [verificationRequested, setVerificationRequested] = useState(params.request !== "1");
   const [nextCodeRequest, setNextCodeRequest] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -177,9 +177,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     submitted && !validEmail(normalizeEmail(email))
       ? "Enter a valid email address."
       : undefined;
-  const choosingPassword = mode === "signup" || (mode === "reset" && !!resetGrant);
+  const choosingPassword = mode === "signup" || mode === "reset";
   const needsPassword = mode === "signin" || choosingPassword;
-  const needsCode = (mode === "verify" && verificationRequested) || (mode === "reset" && !resetGrant);
+  const needsCode = (mode === "verify" && verificationRequested) || mode === "reset";
   const passwordIssues = choosingPassword ? missingPasswordRules(password) : [];
   const passwordError = submitted ? (
     mode === "signin" && !password ? "Enter your password."
@@ -187,7 +187,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   ) : undefined;
   const confirmError = submitted && choosingPassword && (!confirm || confirm !== password)
     ? confirm ? "Passwords must match." : "Confirm your password." : undefined;
-  const validCode = mode === "reset" ? /^\d{8}$/.test(code.trim()) : /^\d{6,8}$/.test(code.trim());
+  const validCode = /^\d{6,8}$/.test(code.trim());
   const codeError = submitted && needsCode && !validCode ? "Enter the code from your email." : undefined;
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current) return;
@@ -301,17 +301,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
       }
       if (mode === "forgot") {
-        await requestRecoveryCode(address);
+        await requestPasswordReset(address);
         router.push({ pathname: "/reset-password", params: { email: address } });
       }
-      if (mode === "reset" && !resetGrant) {
-        const grant = await verifyRecoveryCode(address, code);
-        setResetGrant(grant);
+      if (mode === "reset") {
+        await confirmPasswordReset(address, code, password);
         setCode("");
-        setSubmitted(false);
-      } else if (mode === "reset") {
-        await completePasswordRecovery(address, resetGrant, password);
-        setResetGrant("");
         setPassword("");
         setConfirm("");
         router.replace({
@@ -363,7 +358,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 accessibilityRole="header"
                 style={[g.heading, { textAlign: "center", fontSize: 32 }]}
               >
-                {mode === "reset" && !resetGrant ? "Enter your reset code" : titles[mode]}
+                {titles[mode]}
               </Text>
               <Text style={[g.caption, { textAlign: "center" }]}>
                 {mode === "signup"
@@ -373,7 +368,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     : mode === "forgot"
                       ? "Enter your email to request a password reset."
                       : mode === "reset"
-                        ? resetGrant ? "Choose and confirm your new password." : resetDeliveryMessage
+                        ? "Enter the code from your email and choose a new password."
                         : "Choose how you want to sign-in."}
               </Text>
               {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
@@ -492,7 +487,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         signin: "Sign in",
                         verify: verificationRequested ? "Verify email" : "Send verification code",
                         forgot: "Send verification code",
-                        reset: resetGrant ? "Save new password" : "Verify code",
+                        reset: "Save new password",
                       }[mode]
                 }
                 onPress={submit}
@@ -514,24 +509,24 @@ export function AuthForm({ mode }: { mode: Mode }) {
               )}
               {mode === "reset" && (
                 <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
-                  if (resetGrant || !validEmail(normalizeEmail(email))) {
+                  if (!validEmail(normalizeEmail(email))) {
                     router.replace({ pathname: "/forgot-password", params: { email } });
                     return;
                   }
                   requestCode(async () => {
-                    await requestRecoveryCode(email);
+                    await requestPasswordReset(email);
                     setCode("");
                     setSubmitted(false);
                     setMessage(resetDeliveryMessage);
                   });
                 }}>
-                  <Text style={g.linkText}>{resetGrant ? "Start over" : "Resend verification code"}</Text>
+                  <Text style={g.linkText}>Resend verification code</Text>
                 </Pressable>
               )}
               {mode === "signin" && (
                 <Pressable accessibilityRole="button" disabled={busy} style={g.textAction}
                   onPress={() => router.push({ pathname: "/verify-email", params: { email, request: "1" } })}>
-                  <Text style={g.linkText}>Verify your email</Text>
+                  <Text style={g.linkText}>Resend email verification code</Text>
                 </Pressable>
               )}
               {mode === "signin" && (

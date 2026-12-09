@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
+import { reportError } from './diagnostics';
 
 const domain = process.env.EXPO_PUBLIC_COGNITO_DOMAIN?.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
 const clientId = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID?.trim();
@@ -100,7 +101,7 @@ export async function revokeSession(session: Session | null, clearLocal = true) 
     try {
       const { clientId, discovery } = authConfig();
       await AuthSession.revokeAsync({ clientId, token: session.refreshToken }, discovery);
-    } catch { /* Local sign-out still proceeds if network revocation fails. */ }
+    } catch { reportError("auth.cognito-revocation", new Error("Remote session revocation failed")); }
   }
 }
 

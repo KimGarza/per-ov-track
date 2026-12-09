@@ -157,7 +157,7 @@ export default function HomeScreen() {
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
   const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
   const compactHeader = cardWidth < 400;
-  const calendarHeaderInset = view === "month" ? theme.spacing.lg : theme.spacing.sm;
+  const calendarHeaderInset = theme.spacing.lg;
   const titleInset = compactHeader ? Math.ceil(calendarHeaderInset * 0.7) : calendarHeaderInset;
   const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
   const arrowWidth = compactHeader ? theme.layout.touchTarget - 8 : theme.layout.touchTarget;
@@ -192,7 +192,7 @@ export default function HomeScreen() {
             </Pressable>
           ),
           trailing: (
-            <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} style={s.cycleDataAction}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
               <Text numberOfLines={1} style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
               <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
             </Pressable>
@@ -226,7 +226,7 @@ export default function HomeScreen() {
             <MenuButton />
 
             <View style={s.brandGroup}>
-              <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} />
+              <View style={s.brandMedallion}><Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>
                   Crimson Rhythm
@@ -263,12 +263,12 @@ export default function HomeScreen() {
                 <View style={[g.card, s.optionsPanel]}>
                   <View style={s.optionsInner}>
                     <View style={s.optionsTitle}>
+                      {profile?.sub && <TutorialTip key={profile.sub} tip="calendar-default-view" account={profile.sub}>Hold to set as default</TutorialTip>}
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
                       <Text accessibilityRole="header" style={s.optionsHeading}>View Options</Text>
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
                     </View>
                     <View style={s.optionsPicker}>
-                      {profile?.sub && <TutorialTip key={profile.sub} tip="calendar-default-view" account={profile.sub}>Hold to set as default</TutorialTip>}
                       <View style={s.viewTabs}>
                         {calendarViews.map((option) => (
                           <Pressable
@@ -356,11 +356,10 @@ export default function HomeScreen() {
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
                   <Text style={s.verseText}>{dailyVerse(today).text}</Text>
-                  <Text style={s.savedPreview}>{dailyVerse(today).reference} · KJV</Text>
+                  <Text style={g.scriptureReference}>{dailyVerse(today).reference} · KJV</Text>
                 </View>
                 <View style={[s.verseIllustration, { width: bibleWidth }]}>
-                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385) }} />
-                  <View style={s.reflectLabel}><Text style={[g.tagText, s.reflectText]}>Tap to reflect ›</Text></View>
+                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385), borderRadius: Math.max(0, theme.radius.card - theme.frame.inset) }} />
                 </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
@@ -414,6 +413,7 @@ const createStyles = (theme: Theme, width: number) => {
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
     brandCross: { width: crossHeight * 2 / 3, height: crossHeight },
+    brandMedallion: { borderRadius: theme.radius.pill, backgroundColor: c.primary, paddingHorizontal: 3, alignItems: "center" },
     brand: {
       fontFamily: theme.fonts.heading,
       fontSize: brandSize,
@@ -434,7 +434,7 @@ const createStyles = (theme: Theme, width: number) => {
     activeView: { backgroundColor: c.roseWash, borderRadius: theme.radius.sm },
     defaultView: { flexDirection: "row", alignItems: "center", gap: 4 },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: theme.layout.touchTarget, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
+    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: 32, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
     cycleDataLabel: { flexShrink: 1, fontSize: width < 360 ? theme.typography.caption - 1 : theme.forms.tagFontSize },
     todayControl: { alignSelf: "center", width: "64%", maxWidth: 320, minHeight: 28, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
     todayLine: { flex: 1, height: 1, backgroundColor: c.border },
@@ -470,9 +470,6 @@ const createStyles = (theme: Theme, width: number) => {
       fontSize: width < 400 ? 18 : 22,
       lineHeight: width < 400 ? 22 : 27,
     },
-    verseIllustration: { alignSelf: "center", gap: theme.spacing.xs },
-    reflectLabel: { backgroundColor: c.roseWash, borderRadius: theme.radius.pill, paddingVertical: theme.spacing.xs, alignItems: "center" },
-    reflectText: { textAlign: "center", fontSize: theme.typography.caption },
-    savedPreview: { ...g.body, fontSize: 12, marginTop: theme.spacing.xs },
+    verseIllustration: { alignSelf: "flex-end", gap: theme.spacing.xs },
   });
 };

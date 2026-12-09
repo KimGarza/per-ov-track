@@ -23,7 +23,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { AuthField } from "./AuthForm";
+import { AuthErrorNotice, AuthField } from "./AuthForm";
 
 export const avatarChoices = [
   { id: "flower", icon: "✿" },
@@ -47,6 +47,7 @@ export function AccountContent({
   const { theme, styles: g } = useAppTheme();
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [busy, setBusy] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
@@ -70,15 +71,16 @@ export function AccountContent({
     }
   }
   async function passwordAction() {
+    setPasswordError("");
     if (!profile?.email) {
-      setMessage("No email address is available for password recovery.");
+      setPasswordError("No email address is available for password recovery.");
       return;
     }
     if (
       codeSent &&
       (!validPassword(newPassword) || newPassword !== confirmation)
     ) {
-      setMessage(
+      setPasswordError(
         newPassword !== confirmation
           ? "Passwords must match."
           : passwordRequirements,
@@ -101,7 +103,7 @@ export function AccountContent({
         setMessage("Password updated.");
       }
     } catch (error) {
-      setMessage(
+      setPasswordError(
         userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
@@ -185,7 +187,7 @@ export function AccountContent({
       }}
     >
       {section === "account" && (
-        <View style={[g.card, { width: "100%", gap: 16, borderWidth: 0 }]}>
+        <View style={{ width: "100%", gap: theme.spacing.md }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Pressable
               accessibilityRole="button"
@@ -290,6 +292,7 @@ export function AccountContent({
             Password recovery for email sign-in. Google and Apple passwords are
             managed by those providers.
           </Text>
+          {!!passwordError && <AuthErrorNotice>{passwordError}</AuthErrorNotice>}
           {codeSent && (
             <>
               <AuthField
@@ -333,7 +336,7 @@ export function AccountContent({
         <View style={{ gap: 16 }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be
-            undone. Deleting your account does not cancel a store subscription;
+            undone. For security, sign in again if you signed in more than five minutes ago. Deleting your account does not cancel a store subscription;
             cancel it in Subscription / Billing first.
           </Text>
           <ActionButton

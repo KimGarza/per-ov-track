@@ -15,7 +15,7 @@ export const verseLilyArtwork = require("../assets/images/grace-and-bloom/large-
 export const openBibleArtwork = require("../assets/images/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
-export const monthFlourishWidth = { compact: 23, regular: 38 };
+export const monthFlourishWidth = { compact: 26, regular: 42 };
 
 const edgeFade = 18;
 const cardEdges = [
@@ -88,7 +88,7 @@ export function TitleFlourish({ small = false, mirrored = false, compact = false
           accessible={false}
           source={artwork.smallFlourish}
           resizeMode="contain"
-          style={{ width: compact ? 33 : 56, height: compact ? 17 : 28, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? -1 : 1 }] }}
+          style={{ width: compact ? 38 : 62, height: compact ? 20 : 31, transform: [{ rotate: mirrored ? "-12deg" : "12deg" }, { scaleX: mirrored ? 1 : -1 }] }}
         />
       </View>
     );

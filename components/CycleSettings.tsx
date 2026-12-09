@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useCycleData } from "./CycleDataProvider";
 import { useAppTheme } from "./ThemeProvider";
-import { ActionButton } from "./ActionButton";
 import { Text } from "./Themed";
 import { ClearCycleData } from "./ClearCycleData";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -27,10 +26,9 @@ export function CycleSettings() {
     [message, setMessage] = useState("");
   if (!ready)
     return <Text style={g.body}>Loading your saved cycle settings…</Text>;
-  const save = async () => {
-    const v = { ...saved, ...draft.value };
+  const save = async (v = { ...saved, ...draft.value }, predictionsOnly = false) => {
     setMessage("");
-    if (
+    if (!predictionsOnly && (
       !Number.isInteger(v.cycleLength) ||
       v.cycleLength < 15 ||
       v.cycleLength > 90 ||
@@ -41,7 +39,7 @@ export function CycleSettings() {
       !Number.isInteger(v.ovulationDay) ||
       v.ovulationDay <= v.periodLength ||
       v.ovulationDay > v.cycleLength
-    ) {
+    )) {
       setMessage(
         "Enter 15–90 cycle days, 1–20 menstrual days, and an ovulation day after menstruation within that cycle.",
       );
@@ -49,6 +47,10 @@ export function CycleSettings() {
     }
     setBusy(true);
     try {
+      if (predictionsOnly) {
+        await patchCycleSettings({ predictionsEnabled: v.predictionsEnabled });
+        return;
+      }
       await patchCycleSettings({
         ...v,
         completed: true,
@@ -64,7 +66,7 @@ export function CycleSettings() {
       setBusy(false);
     }
   };
-  const predictions = draft.value.predictionsEnabled ?? saved.predictionsEnabled;
+  const predictions = saved.predictionsEnabled;
   const toggleDisabled = busy || !draft.ready;
   const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 } as const;
   return (
@@ -81,8 +83,7 @@ export function CycleSettings() {
             accessibilityState={{ checked: predictions, disabled: toggleDisabled }}
             disabled={toggleDisabled}
             onPress={() => {
-              draft.setValue((value) => ({ ...value, predictionsEnabled: !predictions }));
-              setMessage("");
+              void save({ ...saved, ...draft.value, predictionsEnabled: !predictions }, true);
             }}
             style={{ minHeight: 44, justifyContent: "center", opacity: toggleDisabled ? 0.5 : 1 }}
           >
@@ -116,18 +117,13 @@ export function CycleSettings() {
                 }));
                 setMessage("");
               }}
-              editable={!busy}
+              onBlur={() => { if (changed && !busy && draft.ready) void save(); }}
+              editable={!busy && draft.ready}
               style={[g.input, { width: 64, textAlign: "center" }]}
             />
           </View>
         ))}
-        {changed && <View style={g.tagRow}>
-          <ActionButton variant="primary" disabled={busy || !draft.ready} onPress={() => void save()}>{busy ? "Saving…" : "Save cycle settings"}</ActionButton>
-          <ActionButton disabled={busy} onPress={() => {
-            setMessage("");
-            void draft.clear().catch((error) => setMessage(userError(error)));
-          }}>Cancel</ActionButton>
-        </View>}
+
       </View>
       <ClearCycleData />
     </View>

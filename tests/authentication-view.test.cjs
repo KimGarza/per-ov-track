@@ -111,12 +111,12 @@ test("signin, verification and password recovery expose the appropriate dedicate
     ["signin", 2, "Forgot password?"],
     ["verify", 2, "Resend verification code"],
     ["forgot", 1, "Send verification code"],
-    ["reset", 1, "Verify code"],
+    ["reset", 3, "Save new password"],
   ]) {
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
     assert.ok(html.includes(action), mode);
-    if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New|Confirm) password"/);
+    if (mode === "reset") assert.match(html, /aria-label="New password"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }
 });
