@@ -225,6 +225,11 @@ export function CalendarGrid({
                 (observation.flow === "spotting" ? "spotting" : "period"))
               : "period";
           const markerColor = c.calendarText;
+          const dateColor = name === "sanctuary" && kind === "ovulation"
+            ? c.onFertile
+            : name === "sanctuary" && kind === "menstrual" && !estimated && (historical || (amount !== undefined && amount < 4))
+              ? c.onPeriod
+              : c.calendarText;
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
             isToday && "Today",
@@ -314,11 +319,11 @@ export function CalendarGrid({
                 <Text
                   style={[
                     s.dayText,
+                    { color: dateColor },
                     rowHeight < 50 && {
                       fontSize: theme.calendar.compactDayFontSize,
                     },
                     isToday && {
-                      color: markerColor,
                       fontSize: rowHeight < 44 ? 13 : 19,
                     },
                   ]}
