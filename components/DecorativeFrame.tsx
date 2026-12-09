@@ -12,7 +12,7 @@ const artwork = {
 
 export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross-plain.png");
 export const verseLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
-export const openBibleArtwork = require("../assets/images/open-Bible.png");
+export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
 export const monthFlourishWidth = { compact: 26, regular: 42 };
