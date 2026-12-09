@@ -13,7 +13,7 @@ export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross
 const calendarCornerArtwork = require("../assets/images/grace-and-bloom/corner-curls.png");
 const calendarLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
 export const verseRailArtwork = require("../assets/images/grace-and-bloom/lily-rail.png");
-const watermarkArtwork = require("../assets/images/grace-and-bloom/just-lilly.png");
+const watermarkArtwork = require("../assets/images/grace-and-bloom/watermark-lily.webp");
 export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
