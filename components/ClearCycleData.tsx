@@ -111,7 +111,7 @@ export function ClearCycleData() {
   const action = (label: string, onPress: () => void, enabled: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={unavailable || (!enabled && !pending)}
       onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 5, opacity: enabled ? 1 : 0.5 }}>
-      <Text style={g.linkText}>Clear</Text>
+      <Text style={[g.label, { color: theme.colors.rose }]}>Clear</Text>
       <SymbolView name={{ ios: "trash", android: "delete", web: "delete" }} size={16} tintColor={theme.colors.rose} />
     </Pressable>
   );
@@ -139,7 +139,7 @@ export function ClearCycleData() {
       <View style={row}>
         <View style={{ flex: 1 }}>
           <Text style={g.body}>Clear current cycle</Text>
-          <Text style={g.caption}>{hasCurrent && current ? `${dateLabel(current)} – ${dateLabel(today)}` : "No current cycle data."}</Text>
+          <Text style={[g.body, { fontStyle: "italic" }]}>{hasCurrent && current ? `${dateLabel(current)} – ${dateLabel(today)}` : "No current cycle data."}</Text>
         </View>
         {action("Clear current cycle", () => {
           if (current) request("current", { scope: "from", from: current, through: today });
@@ -155,6 +155,16 @@ export function ClearCycleData() {
         </View>
         {!!selectedMonths.length && action("Clear selected months", () => request("month", { scope: "months", months: selectedMonths }), true)}
       </View>
+      {selectedMonths.length === 1 && (
+        <View style={g.tagRow}>
+          <ActionButton disabled={unavailable} onPress={() => {
+            if (canChoose()) setMonths(monthKeys.filter((month) => month >= selectedMonths[0] && month <= today.slice(0, 7)));
+          }}>Selected month through now</ActionButton>
+          <ActionButton disabled={unavailable} onPress={() => {
+            if (canChoose()) setMonths(monthKeys.filter((month) => month <= selectedMonths[0]));
+          }}>Selected month and earlier</ActionButton>
+        </View>
+      )}
       <View style={[g.card, { padding: 14, height: 234 }]}>
         {!monthKeys.length ? (
           <Text style={g.caption}>No tracked months to show.</Text>
@@ -286,6 +296,7 @@ export function ClearCycleData() {
       {confirmation("month")}
       <View style={{ height: 1, backgroundColor: theme.colors.border }} />
       <View style={row}>
+        <SymbolView name={{ ios: "exclamationmark.triangle", android: "warning", web: "warning" }} size={18} tintColor={theme.colors.danger} />
         <Text style={[g.body, { flex: 1 }]}>Clear all cycle data</Text>
         {action("Clear all cycle data", () => request("all", { scope: "all" }), !!dates.length)}
       </View>

@@ -228,7 +228,10 @@ export async function handler(event) {
     }
   }
   const tokenClaims = event.requestContext.authorizer.jwt.claims;
+  if (tokenClaims.token_use !== 'id') return json(401, { error: 'Invalid session token.' });
   const tokenFamily = tokenClaims.origin_jti ?? tokenClaims.jti;
+  if (!tokenFamily && method === 'POST' && path.endsWith('/auth/sign-out'))
+    return json(409, { error: 'This session cannot be revoked by the API.' });
   if (tokenFamily) {
     try {
       const db = await rawPool();
@@ -499,6 +502,10 @@ export async function handler(event) {
     }
   }
   if (method === 'DELETE' && path.endsWith('/users/me')) {
+    const now = Math.floor(Date.now() / 1000);
+    const authenticatedAt = Number(claims.auth_time);
+    if (!Number.isFinite(authenticatedAt) || authenticatedAt < now - 300 || authenticatedAt > now + 30)
+      return json(403, { error: 'Sign in again before deleting your account.' });
     try {
       const db = await rawPool();
       await requestDeletion(db, userId);

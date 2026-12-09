@@ -13,7 +13,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { DropMarker, FlowerMarker, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
+import { bleedingColor, DropMarker, FlowerMarker, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const todayDotSize = 6 * 1.05;
@@ -205,15 +205,16 @@ export function CalendarGrid({
             !inRange &&
             !!kind &&
             (!days[key] || pendingDays[key] || key > today);
+          const observation = observations[key];
+          const amount = observation?.kind === "menstrual" ? ({ spotting: 1, light: 2, normal: 3, heavy: 4 } as const)[observation.flow ?? "normal"] : undefined;
           const fill =
             kind === "menstrual" ? c.calendarPeriod : c.calendarFertile;
           const displayFill = estimated
             ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
-            : fill;
+            : kind === "menstrual" && amount ? bleedingColor(amount, fill) : fill;
           const phase = !kind && !inRange ? phases[key] : undefined;
           const isToday = key === today;
           const historical = !!historicalBefore && key < historicalBefore;
-          const observation = observations[key];
           const other = otherSymptoms(observation);
           const bleeding =
             observation?.kind === "menstrual"
@@ -365,7 +366,7 @@ export function DayVisual({
 }) {
   const shape = (color: string) =>
     kind === "menstrual" ? (
-      <DropMarker color={color} />
+      <DropMarker color={estimated ? "transparent" : color} outline={estimated ? mixColor(border, color, 0.64) : undefined} />
     ) : kind === "ovulation" ? (
       <View style={StyleSheet.absoluteFill}>
         <FlowerMarker color={color} />
@@ -481,7 +482,7 @@ export function CalendarLegend() {
         return (
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
-            <DropMarker color={shade(c.calendarPeriod)} size={13} />
+            <DropMarker color={estimated ? "transparent" : c.calendarPeriod} outline={estimated ? mixColor(c.calendarText, shade(c.calendarPeriod), 0.64) : undefined} size={13} />
             <FlowerMarker color={shade(c.calendarFertile)} size={13} />
             <View style={{ width: 13, height: 13 }}>
               <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarText} />

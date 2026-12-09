@@ -73,6 +73,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
                 email: 'kim@example.test',
                 email_verified: 'true',
                 origin_jti: 'session-one',
+                token_use: 'id',
                 ...claims,
               },
             },
@@ -156,6 +157,8 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
         .statusCode,
       200,
     );
+    assert.equal((await invoke('GET', '/billing/status', { token_use: 'access' })).statusCode, 401);
+    assert.equal((await invoke('DELETE', '/users/me', { origin_jti: 'new-session', auth_time: 1 })).statusCode, 403);
     await deletion.requestDeletion(adapter, 'api-user');
     await deletion.finishDeletion(adapter, 'api-user', async () => {});
     const otherSession = {origin_jti: 'previously-issued-session'};

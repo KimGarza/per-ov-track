@@ -17,7 +17,7 @@ export function FormSectionHeading({ title }: { title: string }) {
 export function Encouragement({ day }: { day: string }) {
   const { styles: g } = useAppTheme();
   const verse = dailyVerse(day);
-  return <View style={g.encouragement}><Text style={g.eyebrow}>✝ A little encouragement</Text><Text style={[g.body, { fontFamily: g.sectionHeading.fontFamily }]}>{verse.text}</Text><Text style={g.eyebrow}>{verse.reference} · KJV</Text></View>;
+  return <View style={g.encouragement}><Text style={g.eyebrow}>✝ A little encouragement</Text><Text style={[g.body, { fontFamily: g.sectionHeading.fontFamily }]}>{verse.text}</Text><Text style={g.scriptureReference}>{verse.reference} · KJV</Text></View>;
 }
 export function FlowerMood({ mood, selected = false, small = false }: { mood: string; selected?: boolean; small?: boolean }) {
   const { theme } = useAppTheme();

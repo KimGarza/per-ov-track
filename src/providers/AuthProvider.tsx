@@ -1,6 +1,7 @@
 import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
 import { apiPost } from '@/src/services/api';
+import { reportError } from '@/src/services/diagnostics';
 import { AppState, Platform } from 'react-native';
 import { emailSignIn, signInAfterConfirmation } from '@/src/services/cognito';
 import { clearBillingIdentity } from '@/src/services/billing';
@@ -228,21 +229,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTermsAccepted(true);
   }, [session]);
   const signOut = useCallback(async () => {
-    generation.current++;
+    const attempt = ++generation.current;
     invalidateSessions();
     const previous = session;
     setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false); setAccountError('');
-    await saveSession(null).catch(() => {});
+    await saveSession(null).catch(() => reportError("auth.logout-storage", new Error("Could not remove the stored session")));
     if (profile?.sub) await clearOffline(profile.sub).catch(() => {});
+    await clearBillingIdentity().catch(() => {});
     if (session)
       await apiPost('/auth/sign-out', {}, { token: session.idToken }).catch(
-        () => {},
+        () => reportError("auth.logout-api", new Error("API session revocation failed")),
       );
-    await clearBillingIdentity().catch(() => {});
     await revokeSession(previous, false).catch(() => {});
-    setSession(null);
-    setProfile(null);
-    setTermsAccepted(false);
+    if (attempt !== generation.current) return;
     let config;
     try { config = authConfig(); } catch { return; }
     const { clientId, logoutEndpoint } = config;

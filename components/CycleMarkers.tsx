@@ -43,10 +43,17 @@ export function DropMarker({ color, size, outline, outlineWidth = 0.7 }: {
 export function FlowerMarker({
   color,
   size,
+  outlined = false,
 }: {
   color: string;
   size?: number;
+  outlined?: boolean;
 }) {
+  if (outlined) return <View accessible={false} pointerEvents="none" style={{ width: size, height: size }}>
+    <Svg width="100%" height="100%" viewBox="-2 -2 104 104">
+      <Path d={flowerPerimeter} fill="none" stroke={color} strokeWidth={3.3} />
+    </Svg>
+  </View>;
   return (
     <View
       pointerEvents="none"

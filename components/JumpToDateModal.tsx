@@ -1,45 +1,58 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { parseDate } from '@/utils/cycle';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAppTheme } from './ThemeProvider';
+
+const months = Array.from({ length: 12 }, (_, index) =>
+  new Date(2026, index, 1).toLocaleDateString(undefined, { month: 'long' }));
+const years = Array.from({ length: 301 }, (_, index) => 2200 - index);
+const optionsHeight = 224;
+type DatePart = 'Month' | 'Day' | 'Year';
 
 export function JumpToDateModal({ visible, initial, onClose, onJump }: {
   visible: boolean; initial: Date; onClose: () => void; onJump: (date: Date) => void;
 }) {
   const { theme, styles: g } = useAppTheme();
-  const [day, setDay] = useState(String(initial.getDate()));
-  const [month, setMonth] = useState(String(initial.getMonth() + 1));
-  const [year, setYear] = useState(String(initial.getFullYear()));
-  const [error, setError] = useState('');
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const jump = () => {
-    try {
-      const y = Number(year), m = Number(month), d = Number(day);
-      if (!Number.isInteger(y) || y < 1900 || y > 2200 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31) throw new Error('Enter a valid day, month and year.');
-      const date = parseDate(`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
-      onJump(date); onClose();
-    } catch { setError('Enter a valid calendar date.'); }
+  const [date, setDate] = useState(initial);
+  const [expanded, setExpanded] = useState<DatePart>();
+  const year = date.getFullYear(), month = date.getMonth(), day = date.getDate();
+  const daysIn = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
+  const fields = [
+    { label: 'Month', value: month, values: months.map((_, index) => index), format: (v: number) => months[v] },
+    { label: 'Day', value: day, values: Array.from({ length: daysIn(year, month) }, (_, i) => i + 1), format: String },
+    { label: 'Year', value: year, values: years, format: String },
+  ] as const;
+  const select = (part: DatePart, value: number) => {
+    const y = part === 'Year' ? value : year;
+    const m = part === 'Month' ? value : month;
+    setDate(new Date(y, m, part === 'Day' ? value : Math.min(day, daysIn(y, m))));
+    setExpanded(undefined);
   };
-  const input = (label: string, value: string, onChangeText: (value: string) => void, maxLength: number) =>
-    <View style={{ flex: 1, gap: 4 }}><Text style={g.label}>{label}</Text><TextInput accessibilityLabel={label} keyboardType="number-pad" value={value} onChangeText={onChangeText} maxLength={maxLength} style={g.input} /></View>;
-  return <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
-    <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: theme.colors.overlay }}>
-      <View style={[g.card, { gap: 14, maxWidth: 450, width: '100%', alignSelf: 'center' }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={g.heading}>Jump to date</Text>
+  const active = fields.find(field => field.label === expanded);
+  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.md, backgroundColor: theme.colors.overlay }}>
+      <View style={[g.card, { gap: theme.spacing.md, maxWidth: 520, width: '100%', alignSelf: 'center' }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text accessibilityRole="header" style={g.heading}>Jump to date</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close jump to date" onPress={onClose} style={{ padding: 12 }}><Text style={g.label}>×</Text></Pressable>
         </View>
-        <Text style={g.caption}>Choose a month or type the day, month and year.</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {months.map((name, i) => <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: Number(month) === i + 1 }} onPress={() => setMonth(String(i + 1))} style={[g.outlineButton, { paddingHorizontal: 12, backgroundColor: Number(month) === i + 1 ? theme.colors.roseWash : theme.colors.surface }]}><Text style={g.label}>{name}</Text></Pressable>)}
-        </ScrollView>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {input('Day', day, setDay, 2)}
-          {input('Month', month, setMonth, 2)}
-          {input('Year', year, setYear, 4)}
+        <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
+          {fields.map(field => <View key={field.label} style={{ flex: field.label === 'Month' ? 2 : 1, gap: theme.spacing.xs }}>
+            <Text style={g.label}>{field.label}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={field.label + ', ' + field.format(field.value)} accessibilityState={{ expanded: field.label === expanded }}
+              onPress={() => setExpanded(expanded === field.label ? undefined : field.label)}
+              style={[g.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: theme.spacing.xs }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[g.label, { flexShrink: 1 }]}>{field.format(field.value)}</Text>
+              <Text style={g.label}>⌄</Text>
+            </Pressable>
+          </View>)}
         </View>
-        {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
-        <Pressable accessibilityRole="button" onPress={jump} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>
+        {active && <ScrollView key={active.label} style={{ maxHeight: optionsHeight }} contentOffset={{ x: 0, y: Math.max(0, active.values.indexOf(active.value) - 2) * 44 }}>
+          {active.values.map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === active.value }} onPress={() => select(active.label, value)}
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: theme.spacing.sm, backgroundColor: value === active.value ? theme.colors.roseWash : undefined }}>
+            <Text style={g.label}>{active.format(value)}</Text>
+          </Pressable>)}
+        </ScrollView>}
+        <Pressable accessibilityRole="button" onPress={() => { onJump(date); onClose(); }} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>
       </View>
     </View>
   </Modal>;

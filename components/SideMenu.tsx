@@ -2,8 +2,8 @@ import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
 import { ThemeChoices } from './ThemeChoices';
 import { PanelNavigationGuard } from './PanelNavigationGuard';
-import { createContext, useCallback, useContext, useReducer, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Animated, Modal, Platform, Pressable, ScrollView, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryPanels, panelTitles, type PrimaryPanel } from './PrimaryPanels';
@@ -34,7 +34,22 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const [externalOverlay, setExternalOverlay] = useState(false);
   const [menu, dispatch] = useReducer(menuReducer, initialMenuState);
   const { open, pages } = menu;
-  const panel = pages.at(-1);
+  const [mounted, setMounted] = useState(false);
+  const [slide] = useState(() => new Animated.Value(0));
+  const [shownPages, setShownPages] = useState(pages);
+  if (open && !mounted) setMounted(true);
+  if (open && shownPages !== pages) setShownPages(pages);
+  const activePages = open ? pages : shownPages;
+  const panel = activePages.at(-1);
+  useEffect(() => {
+    const animation = Animated.timing(slide, {
+      toValue: open ? 1 : 0,
+      duration: 220,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start(({ finished }) => { if (finished && !open) setMounted(false); });
+    return () => animation.stop();
+  }, [open, slide]);
   const { width } = useWindowDimensions();
   const narrow = width < 520;
   const compact = width < 680 && !!panel && !narrow;
@@ -50,16 +65,17 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
   const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
-  const inactive = open || externalOverlay;
+  const inactive = open || mounted || externalOverlay;
   const softenCalendar = (open && !!panel) || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
   return <PanelNavigationGuard.Provider value={registerGuard}><MenuContext.Provider value={{ openMenu: () => dispatch({ type: 'open' }), openPanel, setExternalOverlay }}>
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, filter: softenCalendar ? (Platform.OS === 'web' ? 'blur(6px)' : nativeBlur ? [{ blur: 6 }] : undefined) : undefined, opacity: softenCalendar && Platform.OS !== 'web' && !nativeBlur ? 0.45 : 1 }} accessibilityElementsHidden={inactive} importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}>{children}</View>
     </View>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
+    <Modal visible={open || mounted} transparent animationType="none" onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, opacity: slide, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
+        <Animated.View style={{ flex: 1, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }) }] }} pointerEvents={open ? 'auto' : 'none'}>
         <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
           <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border, borderTopRightRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card, overflow: "hidden" }}>
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
@@ -70,7 +86,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               {!compact && <Text style={[g.body, { fontStyle: 'italic' }]}>Grace for every cycle</Text>}
               {items.map(item => <View key={item.id}>
               {item.group && !compact && <Text style={{ color: theme.colors.muted, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: item.id === 'account' ? 4 : 14, marginBottom: 2, paddingHorizontal: 12 }}>{item.group}</Text>}
-              <Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : pages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: theme.radius.sm, backgroundColor: (item.id === 'themes' ? themesOpen : pages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : activePages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: theme.radius.sm, backgroundColor: (item.id === 'themes' ? themesOpen : activePages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
                 {item.id === 'themes' ? <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} tintColor={theme.colors.rose} size={22} /> : <Text style={{ color: theme.colors.rose, fontSize: 21 }}>{item.icon}</Text>}
                 <Text style={{ color: theme.colors.text, fontSize: compact ? 12 : 16, flexShrink: 1, flex: compact ? undefined : 1, textAlign: compact ? 'center' : 'left' }}>{item.label}</Text>
                 {item.id === 'themes' && <Text accessible={false} style={{ color: theme.colors.rose, fontSize: 17 }}>{themesOpen ? '⌃' : '⌄'}</Text>}
@@ -90,10 +106,11 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               <Text accessibilityRole="header" style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</Text>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[g.panelContent, { padding: compact ? 12 : 24 }]}>
-              <PrimaryPanels key={panel === 'password' || panel === 'delete-account' ? panel : pages[0]} panel={panel} onClose={() => dispatch({ type: 'close-panel' })} onChange={value => dispatch({ type: 'navigate', panel: value })} />
+              <PrimaryPanels key={panel === 'password' || panel === 'delete-account' ? panel : activePages[0]} panel={panel} onClose={() => dispatch({ type: 'close-panel' })} onChange={value => dispatch({ type: 'navigate', panel: value })} />
             </ScrollView>
           </View>}
         </SafeAreaView>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   </MenuContext.Provider></PanelNavigationGuard.Provider>;

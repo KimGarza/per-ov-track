@@ -84,6 +84,7 @@ function fixture({ failAccount = false, cancel = false } = {}) {
         if (name.endsWith('/billing'))
           return { clearBillingIdentity: async () => {} };
         if (name.endsWith('/api')) return { apiPost: async () => {} };
+        if (name.endsWith('/diagnostics')) return { reportError() {} };
         if (name.endsWith('/auth'))
           return {
             authConfig: () => ({ clientId: 'crimson-client', discovery: {} }),
