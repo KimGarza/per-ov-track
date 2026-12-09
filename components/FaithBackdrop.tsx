@@ -1,4 +1,4 @@
-import { Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Botanical } from './Botanical';
 import { useAppTheme } from './ThemeProvider';
 
@@ -17,18 +17,14 @@ export function FaithBackdrop() {
 }
 
 function PaperOverlay() {
-  const { width, height } = useWindowDimensions();
-  const tile = 360;
-  const columns = Math.ceil(width / tile);
-  const rows = Math.ceil(height / tile);
-  // The supplied tile averages 134/255. Shift it to neutral gray for soft-light.
-  const neutralize = Platform.OS === 'web' ? 'brightness(0.952)' : [{ brightness: 0.952 }];
+  // Bring the paper's mean to neutral gray, then amplify the grain around it.
+  const tone = Platform.OS === 'web'
+    ? 'brightness(0.952) contrast(4.5)'
+    : [{ brightness: 0.952 }, { contrast: 4.5 }];
   return <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
-    <View style={[StyleSheet.absoluteFill, { filter: neutralize }]}>
-      {Array.from({ length: columns * rows }, (_, index) => (
-        <Image key={index} accessible={false} source={paperTexture}
-          style={{ position: 'absolute', width: tile, height: tile, top: Math.floor(index / columns) * tile, left: index % columns * tile }} />
-      ))}
+    <View style={[StyleSheet.absoluteFill, { filter: tone }]}>
+      <Image accessible={false} source={paperTexture} resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
     </View>
   </View>;
 }

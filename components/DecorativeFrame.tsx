@@ -106,7 +106,10 @@ export function CalendarArtwork() {
   const { name, theme } = useAppTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
   if (name !== "grace") return null;
-  const tile = Math.max(72, Math.min(175, size.width / 3.8));
+  const tile = Math.max(94, size.width / 3.7);
+  // The WebP has transparent margins. Size the bloom independently of tile spacing.
+  const flower = tile * 1.16;
+  const overhang = (flower - tile) / 2;
   const columns = Math.ceil(size.width / tile) + 1;
   const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
   const corner = Math.min(114, size.width * 0.16);
@@ -119,9 +122,9 @@ export function CalendarArtwork() {
       {size.width > 0 && size.height > 0 && Array.from({ length: rows * columns }, (_, index) => {
         const row = Math.floor(index / columns);
         return <Image key={index} accessible={false} source={watermarkArtwork} resizeMode="contain"
-          style={{ position: "absolute", width: tile, height: tile, opacity: 0.13,
-            left: (index % columns) * tile - (row % 2 ? tile * 0.5 : tile * 0.08),
-            top: row * tile * 0.84 - tile * 0.13,
+          style={{ position: "absolute", width: flower, height: flower, opacity: 0.62,
+            left: (index % columns) * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang,
+            top: row * tile * 0.84 - tile * 0.13 - overhang,
             transform: [{ rotate: `${lilyRotations[index % lilyRotations.length]}deg` }],
           }} />;
       })}
