@@ -506,17 +506,20 @@ export async function handler(event) {
     const authenticatedAt = Number(claims.auth_time);
     if (!Number.isFinite(authenticatedAt) || authenticatedAt < now - 300 || authenticatedAt > now + 30)
       return json(403, { error: 'Sign in again before deleting your account.' });
+    let db;
     try {
-      const db = await rawPool();
+      db = await rawPool();
       await requestDeletion(db, userId);
+    } catch (error) {
+      console.error('Account deletion request failed', { name: error.name });
+      return json(503, { error: 'Deletion could not be confirmed. Try again.' });
+    }
+    try {
       await finishDeletion(db, userId, deleteIdentity);
       return json(200, { deleted: true });
     } catch (error) {
       console.error('Account deletion pending', { name: error.name });
-      return json(503, {
-        error:
-          'Deletion is being retried. Contact support if your account is inaccessible.',
-      });
+      return json(202, { deleted: false, pending: true });
     }
   }
   if (method === 'PATCH' && path.endsWith('/users/me')) {

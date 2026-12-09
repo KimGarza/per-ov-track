@@ -70,6 +70,7 @@ function render(day) {
           };
         if (name === "react-native")
           return {
+            Platform: { OS: "web" },
             View: view,
             ScrollView: view,
             Pressable: button,

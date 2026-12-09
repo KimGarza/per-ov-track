@@ -190,7 +190,7 @@ test("offline-cache write failure cannot invalidate an online entitlement and lo
   timer.fn();
   assert.equal(h.render("SubscriptionProvider").canEnter, true);
 });
-function authFixture({ lookup, grant }) {
+function authFixture({ lookup, grant, refresh = async () => session, save = async () => {} }) {
   return harness("src/providers/AuthProvider.tsx", (name) => {
     if (name.includes("offlineAccess"))
       return { clearOffline: async () => {}, readOffline: async () => grant };
@@ -203,7 +203,8 @@ function authFixture({ lookup, grant }) {
     if (name.endsWith("/auth"))
       return {
         loadSession: async () => session,
-        refreshSession: async () => session,
+        refreshSession: refresh,
+        saveSession: save,
         decodeProfile: () => ({ sub: "one" }),
       };
     throw Error(name);
@@ -224,6 +225,22 @@ test("failed startup account lookup remains unknown rather than incorrectly requ
   assert.equal(value.termsAccepted, false);
   assert.ok(value.accountError);
 });
+test("a rejected stored token clears the session and returns to sign-in", async () => {
+  const saved = [];
+  const h = authFixture({
+    lookup: async () => { throw Object.assign(Error("expired"), { status: 401 }); },
+    grant: { termsAccepted: true },
+    save: async value => saved.push(value),
+  });
+  h.render("AuthProvider");
+  await h.flush();
+  const value = h.render("AuthProvider");
+  assert.equal(value.ready, true);
+  assert.equal(value.session, null);
+  assert.equal(value.accountPending, false);
+  assert.deepEqual(saved, [null]);
+});
+
 test("valid signed offline acceptance restores returning users; actual missing consent stays required", async () => {
   const h = authFixture({
     lookup: async () => {

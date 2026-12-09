@@ -8,7 +8,7 @@ export async function initializeAccount(idToken: string, acceptTerms = false): P
     if (error instanceof ApiError) {
       const failed = (message: string) => Object.assign(new Error(message), { status: error.status, reason: error.reason });
       if (error.status === 428) throw failed('Agree to the Terms and Conditions on the sign-up screen before creating your account.');
-      if (error.status === 403) throw failed('Please verify your email before continuing.');
+      if (error.status === 403) throw failed('Your account is unavailable. Verify your email or contact support.');
       if (error.status === 401) throw failed('Your sign-in expired. Please sign in again.');
       throw failed('Could not connect to your Crimson Rhythm account. Please check your connection or try again shortly.');
     }

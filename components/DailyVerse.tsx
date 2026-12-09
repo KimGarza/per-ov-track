@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Themed';
-import { SymbolView } from 'expo-symbols';
+import { HeaderIcon } from './HeaderIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { dailyVerse, holidayFor, type Verse } from '@/utils/faith';
 import { useClientOnlyValue } from './useClientOnlyValue';
@@ -18,7 +18,7 @@ export function DailyVerseReference({ day, onRead }: { day: string; onRead: () =
 export function VerseIconButton({ onPress }: { onPress: () => void }) {
   const { theme } = useAppTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel="Enlarge daily verse" onPress={onPress} style={{ width: theme.layout.touchTarget, height: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center' }}>
-    {Platform.OS === 'ios' ? <Text accessible={false} style={{ fontSize: 26 }}>🙏</Text> : <SymbolView name={{ android: 'folded_hands', web: 'folded_hands' }} tintColor={theme.colors.onBackground} size={26} />}
+    <HeaderIcon name="prayer" color={theme.colors.onBackground} />
   </Pressable>;
 }
 export function VersePopup({ day, onClose }: { day: string; onClose: () => void }) {

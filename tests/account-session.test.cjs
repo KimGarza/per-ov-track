@@ -82,7 +82,7 @@ test("backend 500, CORS/network failures, malformed responses and expired tokens
   }
   for (const [status, message] of [
     [401, "expired"],
-    [403, "verify your email"],
+    [403, "account is unavailable"],
   ]) {
     const { account } = fixture({ ok: false, status });
     await assert.rejects(account.initializeAccount("token"), (e) =>
