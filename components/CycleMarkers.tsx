@@ -7,6 +7,12 @@ export function bleedingColor(amount: BleedingAmount, red: string) {
   return mixColor(red, calendarMarkerColors.bleedingTint, [0.72, 0.5, 0.23, 0][amount - 1]);
 }
 
+export function gracePeriodColor(normal: string, predicted: boolean, amount: BleedingAmount = 3) {
+  if (predicted) return bleedingColor(1, normal);
+  if (amount === 4) return mixColor(normal, "#842438", 0.28);
+  return mixColor(normal, calendarMarkerColors.bleedingTint, [0.49, 0.25, 0][amount - 1]);
+}
+
 export function DropMarker({ color, size, outline, outlineWidth = 0.7 }: {
   color: string;
   size?: number;

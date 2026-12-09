@@ -6,7 +6,7 @@ import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { useToday } from "./useToday";
 import { CycleOptions } from "./CycleOptions";
 import { useState, useEffect, useRef } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, TextInput, type TextStyle, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Text } from "@/components/Themed";
 import { holidayFor } from "@/utils/faith";
@@ -165,6 +165,7 @@ function DayEditorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [notesFocused, setNotesFocused] = useState(false);
   const cancel = () => {
     void draft
       .reset()
@@ -684,20 +685,27 @@ function DayEditorForm({
           <FormSectionHeading
             title={past ? "Notes" : "A little space for your thoughts"}
           />
-          <TextInput
-            accessibilityLabel="Notes"
-            autoFocus={editing && initialField === "notes"}
-            editable={!disabled}
-            value={entry.notes}
-            onChangeText={(value) =>
-              setEntry((previous) => ({ ...previous, notes: value }))
-            }
-            multiline
-            maxLength={5000}
-            placeholder="Anything you’d like to remember…"
-            placeholderTextColor={theme.colors.placeholder}
-            style={[g.input, g.noteInput]}
-          />
+          <View style={{ paddingHorizontal: theme.spacing.xs, paddingBottom: theme.spacing.xs }}>
+            <TextInput
+              accessibilityLabel="Notes"
+              onFocus={() => setNotesFocused(true)}
+              onBlur={() => setNotesFocused(false)}
+              autoFocus={editing && initialField === "notes"}
+              editable={!disabled}
+              value={entry.notes}
+              onChangeText={(value) =>
+                setEntry((previous) => ({ ...previous, notes: value }))
+              }
+              multiline
+              maxLength={5000}
+              placeholder="Anything you’d like to remember…"
+              placeholderTextColor={theme.colors.placeholder}
+              style={[g.input, g.noteInput, {
+                borderColor: notesFocused ? theme.colors.primary : theme.colors.backgroundBorder,
+                outlineColor: Platform.OS === "web" ? theme.colors.primary : undefined,
+              } as TextStyle]}
+            />
+          </View>
         </View>
 
         {saved && (

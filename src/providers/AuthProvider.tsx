@@ -31,6 +31,10 @@ import {
   type Session,
 } from '@/src/services/auth';
 
+function accountStatus(error: unknown) {
+  return error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+}
+
 WebBrowser.maybeCompleteAuthSession();
 type AuthContextValue = {
   ready: boolean;
@@ -67,34 +71,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
     let active = true;
+    const attempt = generation.current;
+    const isCurrent = () => active && attempt === generation.current;
     (async () => {
       const stored = await loadSession();
       const current = stored ? await refreshSession(stored) : null;
+      if (!isCurrent()) return;
       if (current) {
-        let denied = false;
-        const result = await initializeAccount(current.idToken).catch(error => {
-          denied = !!error && typeof error === 'object' && 'status' in error && [401,403,404].includes(Number(error.status));
-          return null;
-        });
-        if (active && result) setTermsAccepted(result.termsAccepted);
-        if (active && !result) {
-          if (denied) await clearOffline(decodeProfile(current.idToken).sub).catch(() => {});
-          const grant = denied ? null : await readOffline(decodeProfile(current.idToken).sub);
-          if (active && grant?.termsAccepted === true) setTermsAccepted(true);
-          else if (active) { setAccountPending(true); setAccountError('Your account setup could not be checked. Connect to continue; your saved records are preserved.'); }
+        const sub = decodeProfile(current.idToken).sub;
+        try {
+          const result = await initializeAccount(current.idToken);
+          if (isCurrent()) setTermsAccepted(result.termsAccepted);
+        } catch (error) {
+          if (!isCurrent()) return;
+          const status = accountStatus(error);
+          const denied = status === 401 || status === 403 || status === 404;
+          if (denied) {
+            await clearOffline(sub).catch(() => {});
+            if (!isCurrent()) return;
+            if (status === 401) {
+              await saveSession(null).catch(() => reportError("auth.expired-storage", new Error("Could not clear rejected session")));
+              return;
+            }
+            setAccountPending(true);
+            setAccountError(error instanceof Error ? error.message : 'This account is unavailable.');
+          } else {
+            const grant = await readOffline(sub);
+            if (!isCurrent()) return;
+            if (grant?.termsAccepted === true) setTermsAccepted(true);
+            else {
+              setAccountPending(true);
+              setAccountError('Your account setup could not be checked. Connect to continue; your saved records are preserved.');
+            }
+          }
         }
       }
-      if (active) {
+      if (isCurrent()) {
         setSession(current);
         setProfile(current ? decodeProfile(current.idToken) : null);
-        setReady(true);
       }
-    })().catch(() => {
+    })().catch(() => {}).finally(() => {
       if (active) setReady(true);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   const finishSignIn = useCallback(
@@ -187,20 +206,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     let active = true;
+    let refreshing = false;
+    let retryDelay = 15_000;
+    let timer: ReturnType<typeof setTimeout>;
     const attempt = generation.current;
+    const current = () => active && attempt === generation.current;
+    const untilRefresh = () => (session.expiresAt - Date.now() / 1000 - 90) * 1000;
+    const schedule = (delay: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void renew(), delay);
+    };
     const renew = async () => {
-      const next = await refreshSession(session);
-      if (active && attempt === generation.current) {
+      if (!current() || refreshing) return;
+      refreshing = true;
+      try {
+        const next = await refreshSession(session);
+        if (!current()) return;
+        if (next === session) {
+          schedule(Math.max(retryDelay, untilRefresh()));
+          retryDelay = Math.min(retryDelay * 2, 60_000);
+          return;
+        }
         setSession(next);
         setProfile(next ? decodeProfile(next.idToken) : null);
+        if (!next) {
+          setTermsAccepted(false);
+          setAccountPending(false);
+          setAccountError('');
+        }
+      } catch {
+        if (current()) schedule(retryDelay);
+      } finally {
+        refreshing = false;
       }
     };
-    const timer = setTimeout(
-      () => {
-        void renew();
-      },
-      Math.max(30000, (session.expiresAt - Date.now() / 1000 - 90) * 1000),
-    );
+    schedule(Math.max(1000, untilRefresh()));
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') void renew();
     });
@@ -217,11 +257,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccountError('');
     try {
       const current = await refreshSession(session);
-      if (!current) throw new Error('Sign in again to check your account.');
+      if (!current) throw Object.assign(new Error('Sign in again to check your account.'), { status: 401 });
       const result = await initializeAccount(current.idToken);
       if (attempt !== generation.current) return;
       setSession(current); setTermsAccepted(result.termsAccepted); setAccountPending(false);
-    } catch (e) { if (attempt === generation.current) setAccountError(e instanceof Error ? e.message : 'Account verification unavailable.'); }
+    } catch (error) {
+      if (attempt !== generation.current) return;
+      if (accountStatus(error) === 401) {
+        generation.current++;
+        invalidateSessions();
+        setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false);
+        await saveSession(null).catch(() => {});
+        const sub = decodeProfile(session.idToken).sub;
+        if (sub) await clearOffline(sub).catch(() => {});
+        return;
+      }
+      setAccountError(error instanceof Error ? error.message : 'Account verification unavailable.');
+    }
   }, [session]);
   const acceptTerms = useCallback(async () => {
     if (!session) throw new Error('Sign in again to accept the terms.');

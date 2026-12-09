@@ -9,12 +9,14 @@ export function ChapelArtworkCard({ width }: { width: number }) {
   return (
     <View pointerEvents="none" accessible={false} style={[g.card, g.framedCard, { padding: artworkInset }]}>
       <CardContour />
-      <Image
-        accessible={false}
-        source={chapelArtwork}
-        resizeMode="contain"
-        style={{ width: imageWidth, height: Math.round(imageWidth / 3), borderRadius: theme.radius.card - artworkInset }}
-      />
+      <View style={{ width: imageWidth, height: Math.round(imageWidth / 3), borderRadius: theme.radius.card - artworkInset, overflow: "hidden" }}>
+        <Image
+          accessible={false}
+          source={chapelArtwork}
+          resizeMode="cover"
+          style={{ position: "absolute", width: "108%", height: "114%", left: "-4%", top: "-7%" }}
+        />
+      </View>
     </View>
   );
 }

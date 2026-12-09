@@ -1,3 +1,4 @@
+import { HeaderIcon } from "./HeaderIcons";
 import { reportError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -34,40 +35,7 @@ export function JournalIconButton({ onPress }: { onPress: () => void }) {
         alignItems: "center",
       }}
     >
-      <View
-        accessible={false}
-        style={{
-          width: 24,
-          height: 28,
-          borderRadius: 5,
-          borderWidth: 2,
-          borderColor: theme.colors.onBackground,
-          backgroundColor: theme.colors.roseSoft,
-          padding: 4,
-          borderLeftWidth: 5,
-        }}
-      >
-        {[0, 1, 2].map((line) => (
-          <View
-            key={line}
-            style={{
-              height: 1,
-              backgroundColor: theme.colors.onBackground,
-              marginTop: 3,
-            }}
-          />
-        ))}
-        <View
-          style={{
-            position: "absolute",
-            right: 3,
-            top: -2,
-            width: 4,
-            height: 10,
-            backgroundColor: theme.colors.rose,
-          }}
-        />
-      </View>
+      <HeaderIcon name="journal" color={theme.colors.onBackground} />
     </Pressable>
   );
 }

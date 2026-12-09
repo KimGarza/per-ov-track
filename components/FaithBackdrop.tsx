@@ -1,15 +1,32 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Botanical } from './Botanical';
 import { useAppTheme } from './ThemeProvider';
 
+const paperTexture = require('../assets/images/grace-and-bloom/paper-texture.png');
+
 export function FaithBackdrop() {
-  const { theme } = useAppTheme();
+  const { name, theme } = useAppTheme();
   const { background, backgroundLight, backgroundDeep } = theme.colors;
   const gradient = `linear-gradient(150deg, ${backgroundDeep} 0%, ${background} 72%, ${backgroundLight} 100%)`;
   const gradientStyle = Platform.OS === 'web'
     ? { backgroundImage: gradient }
     : { experimental_backgroundImage: gradient };
-  return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background }, gradientStyle]} />;
+  return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden' }, gradientStyle]}>
+    {name === 'grace' && <PaperOverlay />}
+  </View>;
+}
+
+function PaperOverlay() {
+  const { width, height } = useWindowDimensions();
+  const tile = 360;
+  const columns = Math.ceil(width / tile);
+  const rows = Math.ceil(height / tile);
+  return <View style={[StyleSheet.absoluteFill, { opacity: 0.08 }]}>
+    {Array.from({ length: columns * rows }, (_, index) => (
+      <Image key={index} accessible={false} source={paperTexture}
+        style={{ position: 'absolute', width: tile, height: tile, top: Math.floor(index / columns) * tile, left: index % columns * tile }} />
+    ))}
+  </View>;
 }
 
 export function ThemeFloralAccent() {

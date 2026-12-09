@@ -1,5 +1,5 @@
 import { userError } from "@/src/services/diagnostics";
-import { apiDelete } from "@/src/services/api";
+import { apiDelete, ApiError } from "@/src/services/api";
 import { refreshSession } from "@/src/services/auth";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { removeAccountStore } from "@/src/services/sync/engine";
@@ -144,9 +144,16 @@ export function AccountContent({
     setMessage("");
     try {
       const current = await refreshSession(session);
-      if (!current)
-        throw new Error("Sign in again before deleting your account.");
-      await apiDelete("/users/me", { token: current.idToken });
+      if (!current) {
+        setMessage("Sign out and sign in again, then return here to delete your account.");
+        return;
+      }
+      const result = await apiDelete<{ deleted: boolean; pending?: boolean }>("/users/me", { token: current.idToken });
+      if (result.pending) {
+        setMessage("Your deletion request was accepted and is still processing.");
+        return;
+      }
+      if (!result.deleted) throw new Error("Account deletion was not confirmed.");
       // Server deletion is confirmed. Local cleanup is best-effort and sign-out always follows.
       if (profile?.sub) {
         const sub = profile.sub;
@@ -169,9 +176,11 @@ export function AccountContent({
       await signOut().catch(() => {});
       router.replace("/welcome");
     } catch (error) {
-      setMessage(
-        userError(error, "Could not complete this request. Please try again."),
-      );
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setMessage("Sign out and sign in again, then return here to delete your account.");
+      } else {
+        setMessage(userError(error, "Could not confirm deletion. Try again or contact support."));
+      }
     } finally {
       setBusy(false);
     }

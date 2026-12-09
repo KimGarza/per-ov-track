@@ -21,6 +21,7 @@ import {
   monthFlourishWidth,
   OrnamentalDivider,
   openBibleArtwork,
+  verseCornerArtwork,
   verseLilyArtwork,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop } from "@/components/FaithBackdrop";
@@ -42,6 +43,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -226,7 +228,10 @@ export default function HomeScreen() {
             <MenuButton />
 
             <View style={s.brandGroup}>
-              <View style={s.brandMedallion}><Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} /></View>
+              <View style={s.brandShadow}>
+                {Platform.OS === "ios" && <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={[s.brandCross, s.brandShadowFallback]} />}
+                <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} />
+              </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>
                   Crimson Rhythm
@@ -351,7 +356,7 @@ export default function HomeScreen() {
                 style={[g.card, g.framedCard, s.verse]}
               >
                 <CardContour />
-                <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
+                <Image accessible={false} source={verseCornerArtwork} resizeMode="contain" style={s.verseCorner} />
                 <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.verseCross} />
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
@@ -360,6 +365,7 @@ export default function HomeScreen() {
                 </View>
                 <View style={[s.verseIllustration, { width: bibleWidth }]}>
                   <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385), borderRadius: Math.max(0, theme.radius.card - theme.frame.inset) }} />
+                  <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
                 </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
@@ -413,7 +419,12 @@ const createStyles = (theme: Theme, width: number) => {
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
     brandCross: { width: crossHeight * 2 / 3, height: crossHeight },
-    brandMedallion: { borderRadius: theme.radius.pill, backgroundColor: c.primary, paddingHorizontal: 3, alignItems: "center" },
+    brandShadowFallback: { position: "absolute", top: 1, left: 0, tintColor: c.cardShadow },
+    brandShadow: { filter: Platform.OS === "web"
+      ? `drop-shadow(0px 1px 1.5px ${c.cardShadow})`
+      : Platform.OS === "android" && Number(Platform.Version) >= 31
+        ? [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color: c.cardShadow } }]
+        : undefined },
     brand: {
       fontFamily: theme.fonts.heading,
       fontSize: brandSize,
@@ -454,10 +465,12 @@ const createStyles = (theme: Theme, width: number) => {
       gap: theme.spacing.xs,
       padding: width < 400 ? theme.spacing.sm + theme.frame.inset : theme.spacing.md + theme.frame.inset,
     },
+    verseCorner: { position: "absolute", top: theme.frame.inset, left: theme.frame.inset, width: 54, height: 54, transform: [{ rotate: "180deg" }] },
     verseLily: {
       position: "absolute",
-      bottom: theme.frame.inset + 1,
-      left: theme.frame.inset + 1,
+      bottom: 0,
+      right: 0,
+      transform: [{ scaleX: -1 }],
       width: width < 400 ? 50 : 72,
       height: width < 400 ? 54 : 78,
     },
