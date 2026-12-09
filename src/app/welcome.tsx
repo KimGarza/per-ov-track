@@ -8,12 +8,12 @@ import { ScrollView, Text, View } from 'react-native';
 export default function WelcomeScreen() {
   const router = useRouter();
   const { session } = useAuth();
-  const { theme } = useAppTheme();
+  const { name, theme } = useAppTheme();
   useEffect(() => { if (session) router.replace('/subscribe'); }, [session, router]);
   if (session) return null;
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
     flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.xl, backgroundColor: theme.colors.background,
+    paddingVertical: theme.spacing.xl, backgroundColor: name === 'grace' ? 'transparent' : theme.colors.background,
   }}>
     <View style={{ width: '100%', maxWidth: theme.auth.maxWidth, gap: theme.spacing.lg }}>
       <View style={{ alignItems: 'center', gap: theme.spacing.sm, paddingBottom: theme.spacing.md }}>

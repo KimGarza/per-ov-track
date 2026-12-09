@@ -18,11 +18,11 @@ import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
   CardContour,
+  CalendarArtwork,
   monthFlourishWidth,
   OrnamentalDivider,
   openBibleArtwork,
-  verseCornerArtwork,
-  verseLilyArtwork,
+  verseRailArtwork,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop } from "@/components/FaithBackdrop";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
@@ -60,7 +60,7 @@ const calendarViewLabels = { month: "Month", cycle: "Cycle", agenda: "Day-by-day
 type CalendarView = (typeof calendarViews)[number];
 type Editor = { type: "day"; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
-  const { theme, styles: g } = useAppTheme();
+  const { name, theme, styles: g } = useAppTheme();
   const openPanel = usePrimaryPanel();
   const { panel } = useLocalSearchParams<{ panel?: string }>();
   useEffect(() => {
@@ -209,7 +209,7 @@ export default function HomeScreen() {
   );
   return (
     <SafeAreaView style={g.screen} edges={["top"]}>
-      <FaithBackdrop />
+      {name !== "grace" && <FaithBackdrop />}
       <View
         style={{ flex: 1 }}
         onLayout={({ nativeEvent: { layout } }) =>
@@ -318,6 +318,7 @@ export default function HomeScreen() {
               >
                 <View style={[g.card, g.framedCard, s.calendar]}>
                   <CardContour />
+                  <CalendarArtwork />
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
                     {calendarHeader}
@@ -356,7 +357,7 @@ export default function HomeScreen() {
                 style={[g.card, g.framedCard, s.verse]}
               >
                 <CardContour />
-                <Image accessible={false} source={verseCornerArtwork} resizeMode="contain" style={s.verseCorner} />
+                <Image accessible={false} source={verseRailArtwork} resizeMode="contain" style={s.verseLily} />
                 <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.verseCross} />
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
@@ -365,7 +366,6 @@ export default function HomeScreen() {
                 </View>
                 <View style={[s.verseIllustration, { width: bibleWidth }]}>
                   <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385), borderRadius: Math.max(0, theme.radius.card - theme.frame.inset) }} />
-                  <Image accessible={false} source={verseLilyArtwork} resizeMode="contain" style={s.verseLily} />
                 </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
@@ -465,14 +465,12 @@ const createStyles = (theme: Theme, width: number) => {
       gap: theme.spacing.xs,
       padding: width < 400 ? theme.spacing.sm + theme.frame.inset : theme.spacing.md + theme.frame.inset,
     },
-    verseCorner: { position: "absolute", top: theme.frame.inset, left: theme.frame.inset, width: 54, height: 54, transform: [{ rotate: "180deg" }] },
     verseLily: {
       position: "absolute",
-      bottom: 0,
-      right: 0,
-      transform: [{ scaleX: -1 }],
-      width: width < 400 ? 50 : 72,
-      height: width < 400 ? 54 : 78,
+      bottom: theme.frame.inset,
+      left: theme.frame.inset,
+      width: width < 400 ? 27 : 38,
+      height: width < 400 ? 62 : 87,
     },
     verseCross: { width: width < 400 ? 26 : 45, height: width < 400 ? 39 : 68 },
     verseCopy: { flex: 1, minWidth: 0, gap: theme.spacing.xs, paddingBottom: theme.spacing.md },

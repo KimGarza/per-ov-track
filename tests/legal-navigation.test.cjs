@@ -74,6 +74,7 @@ function layout(
       "@/components/AccountPreferencesSync": {},
       "@/components/CycleDataProvider": {},
       "@/components/ThemeProvider": theme,
+      "@/components/FaithBackdrop": { FaithBackdrop: placeholder },
       "@/constants/Theme": {},
       "expo-splash-screen": { preventAutoHideAsync() {} },
       "react-native-reanimated": {},
@@ -81,9 +82,9 @@ function layout(
     "\nexports.testNavigation = RootLayoutNav;",
   );
   const tree = module.testNavigation();
-  const stack = React.Children.toArray(tree.props.children).find(
-    (child) => child.type === Stack,
-  );
+  const children = React.Children.toArray(tree.props.children);
+  const stack = children.flatMap(child => React.Children.toArray(child.props.children))
+    .find(child => child.type === Stack);
   const names = [];
   function visit(children) {
     React.Children.forEach(children, (child) => {
