@@ -112,6 +112,7 @@ Resources:
             } while (token);
             const target = matches[0];
             if (!target) return event;
+            if (target.UserStatus === 'EXTERNAL_PROVIDER' && target.Enabled === true && isVerified(attribute(target, 'email_verified'))) return event;
             if (!nativeAccount(target) || !isVerified(attribute(target, 'email_verified')))
               throw new Error('Sign in with your original method or contact support to link this account.');
 

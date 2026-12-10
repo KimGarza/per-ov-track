@@ -41,12 +41,12 @@ test('verified email gets one 72-hour window, survives deletion, and RLS denies 
   const unverified=await verifyAndSaveAccess({...args,userId:'unverified',email:'other@example.test',emailVerified:false});
   assert.equal(unverified.active,false);
   assert.equal((await db.query('SELECT * FROM free_access_windows')).rows.length,1);
-  // Matching email never merges health records or gives another identity ownership.
+  // A verified method joins the existing account without replacing billing.
   await db.query('BEGIN');
   const distinct=await provisionAccount({query:db.query.bind(db)},{sub:'another-sub',email:'kim@example.test',email_verified:true});
   await db.query('COMMIT');
-  assert.equal(distinct.created,true);
-  assert.notEqual(distinct.user.cognito_sub,'new-sub');
+  assert.equal(distinct.created,false);
+  assert.equal(distinct.user.cognito_sub,'new-sub');
   await db.query("UPDATE users SET account_status='disabled' WHERE cognito_sub='new-sub'");
   assert.equal((await renewed.query('SELECT * FROM cycle_profiles')).rows.length,0);
  } finally {await db.close();}
@@ -68,7 +68,7 @@ test('identity records preserve first login names and refuse provider ownership 
   await db.query('COMMIT');
   assert.equal(returning.created,false);assert.equal(returning.user.display_name,'My Name');
   await db.query('BEGIN');
-  await assert.rejects(provisionAccount(client,{sub:'different-sub',email:'private@privaterelay.appleid.com',email_verified:true,identities:[{providerName:'SignInWithApple',userId:'stable-apple-id'}]}),/another account/);
+  await assert.rejects(provisionAccount(client,{sub:'different-sub',email:'different@example.test',email_verified:true,identities:[{providerName:'SignInWithApple',userId:'stable-apple-id'}]}),/another account/);
   await db.query('ROLLBACK');
   assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count,1);
  }finally{await db.close();}
@@ -87,18 +87,24 @@ test('linked provider claims preserve the native user and billing identity', asy
   await db.query("INSERT INTO cycle_day_entries(id,user_id,entry_date,diary) VALUES(gen_random_uuid(),$1,'2026-11-01','existing note')",[baseline.user.id]);
   await db.query('COMMIT');
 
-  // Cognito keeps the destination subject after linking a new provider.
-  await db.query('BEGIN');
-  const linked=await provisionAccount(client,{...claims,identities:[
-   {providerName:'Google',userId:'google-subject'},
-   {providerName:'SignInWithApple',userId:'apple-subject'},
-  ]});
-  await db.query('COMMIT');
+  // Cognito may issue different subjects for social identities. Both must
+  // resolve to the same account without changing its billing or diary.
+  const addMethod = async (sub, providerName, userId) => {
+    await db.query('BEGIN');
+    const result = await provisionAccount(client, {
+      ...claims, sub, identities: [{ providerName, userId }],
+    });
+    await db.query('COMMIT');
+    return result;
+  };
+  const google = await addMethod('google-pool-sub', 'Google', 'google-subject');
+  const linked = await addMethod('apple-pool-sub', 'SignInWithApple', 'apple-subject');
+  assert.equal(google.user.id, baseline.user.id);
   assert.equal(linked.created,false);
   assert.equal(linked.user.id,baseline.user.id);
   assert.equal(linked.user.billing_id,baseline.user.billing_id);
   assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count,1);
-  assert.equal((await db.query("SELECT count(*) AS count FROM user_identities WHERE user_id=$1",[baseline.user.id])).rows[0].count,3);
+  assert.equal((await db.query("SELECT count(*) AS count FROM user_identities WHERE user_id=$1",[baseline.user.id])).rows[0].count,5);
   assert.equal((await db.query('SELECT diary FROM cycle_day_entries WHERE user_id=$1',[baseline.user.id])).rows[0].diary,'existing note');
  }finally{await db.close();}
 });

@@ -2,7 +2,7 @@ import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion, lockAccountLifecycle } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
-import { provisionAccount, freeAccessFor, verifiedEmail } from './accounts.mjs';
+import { provisionAccount, accountForSubject, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
   allowsDevelopmentBrowser,
@@ -93,9 +93,9 @@ async function relay(operation, payload) {
   if (result.FunctionError) throw new Error('External service unavailable');
   return JSON.parse(new TextDecoder().decode(result.Payload));
 }
-async function deleteIdentity(sub) {
+async function deleteIdentity(sub, username) {
   if (process.env.EXTERNAL_RELAY_NAME) {
-    await relay('delete-identity', { sub });
+    await relay('delete-identity', { sub, username });
     return;
   }
   const identity = await cognito.send(
@@ -188,7 +188,7 @@ export async function handler(event) {
       const result = await handlePasswordRecovery({
         action: recovery, body, ip: event.requestContext.http.sourceIp ?? 'unknown',
         db: await rawPool(), secret: await freeAccessKey(),
-        lookup: (email) => relay('recovery-lookup', { email }),
+        lookup: (email, purpose) => relay('recovery-lookup', { email, purpose }),
         send: async (message) => {
           await new LambdaClient({ maxAttempts: 1 }).send(new InvokeCommand({
             FunctionName: process.env.EXTERNAL_RELAY_NAME,
@@ -196,8 +196,8 @@ export async function handler(event) {
             Payload: Buffer.from(JSON.stringify({ operation: 'recovery-email', ...message })),
           }));
         },
-        setPassword: (username, sub, email, password) =>
-          relay('recovery-complete', { username, sub, email, password }),
+        setPassword: (username, sub, email, password, purpose) =>
+          relay('recovery-complete', { username, sub, email, password, purpose }),
       });
       if (recovery === 'start' && result.status === 200)
         await new Promise(resolve => setTimeout(resolve, Math.max(0, 800 - (Date.now() - started))));
@@ -208,16 +208,19 @@ export async function handler(event) {
     }
   }
   const tokenClaims = event.requestContext?.authorizer?.jwt?.claims;
-  const userId = tokenClaims?.sub;
-  if (!userId) return json(401, { error: 'Authentication required' });
+  const authSubject = tokenClaims?.sub;
+  if (!authSubject) return json(401, { error: 'Authentication required' });
   if (tokenClaims.token_use !== 'id') return json(401, { error: 'Invalid session token.' });
-  if (!(method === 'DELETE' && path.endsWith('/users/me'))) {
-    try {
-      if (await hasDeletionRecord(await rawPool(), userId))
-        return json(403, { error: 'Account is unavailable' });
-    } catch {
-      return json(503, { error: 'Unable to verify account status.' });
-    }
+  let userId;
+  try {
+    const db = await rawPool();
+    userId = (await accountForSubject(db, authSubject))?.cognito_sub ?? authSubject;
+    if (!(method === 'DELETE' && path.endsWith('/users/me')) &&
+        (await hasDeletionRecord(db, authSubject) ||
+          (userId !== authSubject && await hasDeletionRecord(db, userId))))
+      return json(403, { error: 'Account is unavailable' });
+  } catch {
+    return json(503, { error: 'Unable to verify account status.' });
   }
   const tokenFamily = tokenClaims.origin_jti ?? tokenClaims.jti;
   const authenticatedAt = Number(tokenClaims.auth_time);
@@ -229,10 +232,10 @@ export async function handler(event) {
     const ended = await db.query(
       `SELECT 1 FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()
        UNION ALL
-       SELECT 1 FROM auth_password_reset_cutoffs WHERE cognito_sub=$2
+       SELECT 1 FROM auth_password_reset_cutoffs WHERE cognito_sub IN ($2,$4)
          AND ($3::bigint IS NULL OR $3 <= EXTRACT(EPOCH FROM reset_at))
        LIMIT 1`,
-      [tokenFamily ?? null, userId, authTime],
+      [tokenFamily ?? null, authSubject, authTime, userId],
     );
     if (ended.rows.length) return json(401, { error: 'Session ended. Sign in again.' });
     if (method === 'POST' && path.endsWith('/auth/sign-out')) {
@@ -271,11 +274,11 @@ export async function handler(event) {
       client = await (await rawPool()).connect();
       await client.query('BEGIN');
       await lockAccountLifecycle(client, userId);
-      if (await hasDeletionRecord(client, userId)) {
+      if (await hasDeletionRecord(client, authSubject) || await hasDeletionRecord(client, userId)) {
         await client.query('ROLLBACK');
         return json(403, { error: 'Account is unavailable.' });
       }
-      const result = await relay('add-google-password', { sub: userId, username, email, password: input.password });
+      const result = await relay('add-google-password', { sub: authSubject, username, email, password: input.password });
       await client.query('COMMIT');
       if (result.updated) return json(200, { updated: true });
       if (result.invalidPassword) return json(422, { error: 'Invalid password.' });
@@ -315,8 +318,9 @@ export async function handler(event) {
     }
     return verifyAndSaveAccess({
       db: await rawPool(),
-      userId,
+      userId: authSubject,
       email: claims.email,
+      username: claims['cognito:username'],
       emailVerified: claims.email_verified,
       identities: claims.identities,
       apiKey,
@@ -351,7 +355,7 @@ export async function handler(event) {
         ...access,
         ...issueOfflineAccess(
           access,
-          userId,
+          authSubject,
           event.queryStringParameters?.device,
           await freeAccessKey(),
         ),
@@ -490,9 +494,9 @@ export async function handler(event) {
         await client.query('BEGIN');
         const { user, created } = await provisionAccount(client, claims);
         const acceptedCurrentTerms = input?.termsAccepted === true && input.termsVersion === '2026-12-02';
-        if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [userId, input.termsVersion]);
+        if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [user.cognito_sub, input.termsVersion]);
         await freeAccessFor(client, user, claims, await freeAccessKey());
-        const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
+        const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [user.cognito_sub]);
         await client.query('COMMIT');
         return json(200, {
           user: {
@@ -500,6 +504,7 @@ export async function handler(event) {
             display_name: user.display_name,
             created_at: user.created_at,
             billing_id: user.billing_id,
+            account_subject: user.cognito_sub,
           },
           created,
           termsAccepted: consent.rows[0]?.terms_version === '2026-12-02',
@@ -511,6 +516,8 @@ export async function handler(event) {
         client.release();
       }
     } catch (error) {
+      if (error.code === 'ACCOUNT_LINK_CONFLICT' || error.code === '23505')
+        return json(409, { error: 'This sign-in method could not be linked. Contact support.' });
       if (error.code === 'TERMS_REQUIRED') return json(428, { error: 'TERMS_REQUIRED' });
       console.error('User sync failed', { name: error.name, code: error.code });
       return json(503, { error: 'Account sync temporarily unavailable' });
@@ -520,7 +527,7 @@ export async function handler(event) {
     try {
       const db = await pool();
       const { rows } = await db.query(
-        'SELECT id, email, avatar, created_at FROM users WHERE cognito_sub = $1',
+        'SELECT id, email, avatar, created_at, cognito_sub AS account_subject FROM users WHERE cognito_sub = $1',
         [userId],
       );
       return rows.length
@@ -542,13 +549,15 @@ export async function handler(event) {
     let db;
     try {
       db = await rawPool();
-      await requestDeletion(db, userId);
+      await requestDeletion(
+        db, authSubject, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
+      );
     } catch (error) {
       console.error('Account deletion request failed', { name: error.name });
       return json(503, { error: 'Deletion could not be confirmed. Try again.' });
     }
     try {
-      await finishDeletion(db, userId, deleteIdentity);
+      await finishDeletion(db, authSubject, deleteIdentity);
       return json(200, { deleted: true });
     } catch (error) {
       console.error('Account deletion pending', { name: error.name });

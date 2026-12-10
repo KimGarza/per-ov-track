@@ -7,9 +7,9 @@ test('recovery limits requests and requires a verified, single-use grant before 
   const { handlePasswordRecovery, cleanPasswordRecovery } = await import('../server/api/password-recovery.mjs');
   const db = new PGlite();
   try {
-    await db.exec(readFileSync('server/api/migrations/017_password_recovery.sql', 'utf8'));
-    await db.exec(readFileSync('server/api/migrations/018_password_reset_session_cutoff.sql', 'utf8'));
-    await db.exec('CREATE TABLE account_deletions(cognito_sub TEXT PRIMARY KEY)');
+    const directory = 'server/api/migrations';
+    for (const file of require('node:fs').readdirSync(directory).filter(name => /^\d{3}_.*\.sql$/.test(name)).sort())
+      await db.exec(readFileSync(`${directory}/${file}`, 'utf8'));
     const query = db.query.bind(db);
     const emails = [];
     const updates = [];
@@ -58,12 +58,22 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
     const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');
     assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);
-    assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword]]);
+    assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword, 'reset']]);
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 400);
 
     await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
     await cleanPasswordRecovery({ query });
     assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
+    await request('start', { email: address, purpose: 'signup' });
+    const signupCode = emails.at(-1).code;
+    assert.equal((await request('verify', { email: address, code: signupCode })).status, 400);
+    const signup = await request('verify', { email: address, code: signupCode, purpose: 'signup' });
+    assert.equal(signup.status, 200);
+    assert.equal((await request('complete', { email: address, grant: signup.body.grant, password: validPassword })).status, 400);
+    assert.equal((await request('complete', { email: address, grant: signup.body.grant, password: validPassword, purpose: 'signup' })).status, 200);
+    assert.deepEqual(updates.at(-1), ['native-user', 'native-sub', address, validPassword, 'signup']);
+
   } finally {
     await db.close();
   }

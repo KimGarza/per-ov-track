@@ -253,7 +253,7 @@ test("valid signed offline acceptance restores returning users; actual missing c
   assert.equal(h.render("AuthProvider").termsAccepted, true);
   assert.equal(h.render("AuthProvider").accountPending, false);
   const missing = authFixture({
-    lookup: async () => ({ termsAccepted: false }),
+    lookup: async () => ({ user: { id: "account" }, termsAccepted: false }),
     grant: null,
   });
   missing.render("AuthProvider");
