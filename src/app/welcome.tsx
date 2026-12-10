@@ -1,4 +1,3 @@
-import { DevAccountReset } from '@/components/DevAccountReset';
 import { AuthButton } from '@/components/AuthButton';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { useAuth } from '@/src/providers/AuthProvider';
@@ -29,7 +28,6 @@ export default function WelcomeScreen() {
         <AuthButton label="Sign in" onPress={() => router.push('/sign-in')} />
 
       </View>
-      <DevAccountReset />
       <Text style={{ color: theme.colors.mutedOnBackground, fontSize: 12, textAlign: 'center' }}>A quiet place to track and reflect.</Text>
     </View>
   </ScrollView>;

@@ -67,7 +67,6 @@ function render(mode) {
               }),
             };
           if (name === "./Themed") return { Text: native.Text };
-          if (name === "./DevAccountReset") return { DevAccountReset: () => null };
           if (name === "./LegalContent")
             return {
               LegalLinks: () =>

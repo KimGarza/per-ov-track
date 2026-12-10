@@ -39,14 +39,11 @@ test('first Google password attaches to the existing Cognito subject and cannot 
   assert.equal((await handler({ ...request, sub: 'wrong-sub' })).updated, false);
   assert.equal((await handler({ ...request, email: 'other@gmail.com' })).updated, false);
   assert.equal((await handler({ operation: 'recovery-lookup', email: attributes.email })), null);
-  const signup = await handler({ operation: 'recovery-lookup', email: attributes.email, purpose: 'signup' });
-  assert.equal(signup.sub, attributes.sub);
   assert.equal(writes.length, 0);
   assert.equal((await handler(request)).updated, true);
   assert.equal(writes[0].Username, user.Username);
   assert.equal(writes[0].Permanent, true);
   assert.equal((await handler(request)).alreadyHasPassword, true);
   assert.equal(writes.length, 1);
-  assert.equal(await handler({ operation: 'recovery-lookup', email: attributes.email, purpose: 'signup' }), null);
   assert.equal((await handler({ operation: 'recovery-lookup', email: attributes.email })).sub, attributes.sub);
 });

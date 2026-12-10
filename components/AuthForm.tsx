@@ -1,4 +1,3 @@
-import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalContent } from "./LegalContent";
@@ -154,9 +153,9 @@ export function AuthErrorNotice({ children }: { children: string }) {
 }
 
 export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
+  const { session, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
-  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string; purpose?: string }>();
+  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string }>();
   const inFlight = useRef(false);
   const [recovery] = useState(createRecoveryAttempt);
   const [email, setEmail] = useState(
@@ -172,9 +171,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
-  const [existingSignupEmail, setExistingSignupEmail] = useState<string>();
+  const [googlePasswordEmail, setGooglePasswordEmail] = useState<string>();
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
-  const recoveryPurpose = mode === "reset" && params.purpose === "signup" ? "signup" : "reset";
   if (session) return <Redirect href="/" />;
   const emailError =
     submitted && !validEmail(normalizeEmail(email))
@@ -263,9 +261,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       if (mode === "signup") {
         const signup = await createEmailAccount(address, password).catch((error) => {
           if (error instanceof AuthenticationError &&
-              error.code === "UsernameExistsException") {
-            setExistingSignupEmail(address);
-            setError("Already signed up? Sign in, or verify your email to add a password to a Google or Apple account.");
+              error.code === "UsernameExistsException" && address.endsWith("@gmail.com")) {
+            setGooglePasswordEmail(address);
+            setError("Already using Google for this email? Verify your Google account to add a password.");
             return null;
           }
           throw error;
@@ -320,13 +318,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
         router.push({ pathname: "/reset-password", params: { email: address } });
       }
       if (mode === "reset") {
-        await recovery.complete(address, code, password, recoveryPurpose);
+        await recovery.complete(address, code, password);
         setCode("");
         setPassword("");
         setConfirm("");
         router.replace({
           pathname: "/sign-in",
-          params: { email: address, notice: recoveryPurpose === "signup" ? "Password added. Sign in with your email and password." : "Password updated. Sign in with your new password." },
+          params: { email: address, notice: "Password updated. Sign in with your new password." },
         });
       }
     });
@@ -373,7 +371,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 accessibilityRole="header"
                 style={[g.heading, { textAlign: "center", fontSize: 32 }]}
               >
-                {recoveryPurpose === "signup" ? "Add a password" : titles[mode]}
+                {titles[mode]}
               </Text>
               <Text style={[g.caption, { textAlign: "center" }]}>
                 {mode === "signup"
@@ -386,7 +384,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         ? "Enter the code from your email and choose a new password."
                         : "Choose how you want to sign-in."}
               </Text>
-              {social && <DevAccountReset />}
               {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
@@ -431,7 +428,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     return;
                   }
                   requestCode(async () => {
-                    await requestRecoveryCode(email, recoveryPurpose);
+                    await requestRecoveryCode(email);
                     recovery.clear();
                     setCode("");
                     setSubmitted(false);
@@ -528,21 +525,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         signin: "Sign in",
                         verify: verificationRequested ? "Verify email" : "Send verification code",
                         forgot: "Send verification code",
-                        reset: recoveryPurpose === "signup" ? "Add password" : "Save new password",
+                        reset: "Save new password",
                       }[mode]
                 }
                 onPress={submit}
               />
 
-              {mode === "signup" && agreed && existingSignupEmail === normalizeEmail(email) &&
+              {mode === "signup" && agreed && googlePasswordEmail === normalizeEmail(email) &&
                 validPassword(password) && password === confirm && (
                   <AuthButton
-                    label="Verify email to add a password"
+                    label="Verify with Google to add password"
                     disabled={busy}
-                    onPress={() => void run(async () => {
-                      await requestRecoveryCode(existingSignupEmail, "signup");
-                      router.push({ pathname: "/reset-password", params: { email: existingSignupEmail, purpose: "signup" } });
-                    })}
+                    onPress={() => void run(() => addGooglePassword(googlePasswordEmail, password))}
                   />
               )}
 

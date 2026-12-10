@@ -9,10 +9,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
   try {
     await db.exec(readFileSync('server/api/migrations/017_password_recovery.sql', 'utf8'));
     await db.exec(readFileSync('server/api/migrations/018_password_reset_session_cutoff.sql', 'utf8'));
-    await db.exec(`CREATE TABLE account_deletions(cognito_sub TEXT PRIMARY KEY);
-      CREATE TABLE users(id UUID PRIMARY KEY,cognito_sub TEXT);
-      CREATE TABLE user_identities(provider TEXT,provider_subject TEXT,user_id UUID);
-      ALTER TABLE auth_password_resets ADD COLUMN purpose TEXT NOT NULL DEFAULT 'reset';`);
+    await db.exec('CREATE TABLE account_deletions(cognito_sub TEXT PRIMARY KEY)');
     const query = db.query.bind(db);
     const emails = [];
     const updates = [];
@@ -49,9 +46,6 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const verify = await request('verify', { email: address, code: emails[1].code });
     assert.equal(verify.status, 200);
     const { grant } = verify.body;
-    assert.equal((await request('complete', {
-      email: address, grant, password: validPassword, purpose: 'signup',
-    })).status, 400);
     assert.equal((await request('verify', { email: address, code: emails[1].code })).status, 400);
     assert.equal((await request('complete', { email: address, grant, password: 'weak' })).status, 422);
     assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
@@ -64,7 +58,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
     const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');
     assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);
-    assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword, 'reset']]);
+    assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword]]);
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 400);
 
     await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
