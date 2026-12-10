@@ -25,6 +25,8 @@ async function withinLimit(db, key, maximum, seconds) {
 export async function cleanPasswordRecovery(db) {
   await db.query('DELETE FROM auth_password_resets WHERE expires_at<=NOW()');
   await db.query('DELETE FROM auth_recovery_limits WHERE expires_at<=NOW()');
+  // Outlive the 30-day refresh window and any ID token issued at its end.
+  await db.query("DELETE FROM auth_password_reset_cutoffs WHERE reset_at<=NOW()-INTERVAL '31 days'");
 }
 
 export async function handlePasswordRecovery({ action, body, ip, db, secret, lookup, send, setPassword }) {
@@ -62,6 +64,12 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
           ? { status: 422, body: { error: 'Choose a different password that meets the requirements.' } }
           : deny();
       }
+      await client.query(
+        `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
+         VALUES($1,clock_timestamp())
+         ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
+        [reset.subject],
+      );
       await client.query('DELETE FROM auth_password_resets WHERE email_key=$1', [reset.email_key]);
       await client.query('COMMIT');
       return success({ updated: true });

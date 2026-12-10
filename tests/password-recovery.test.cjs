@@ -8,6 +8,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
   const db = new PGlite();
   try {
     await db.exec(readFileSync('server/api/migrations/017_password_recovery.sql', 'utf8'));
+    await db.exec(readFileSync('server/api/migrations/018_password_reset_session_cutoff.sql', 'utf8'));
     await db.exec('CREATE TABLE account_deletions(cognito_sub TEXT PRIMARY KEY)');
     const query = db.query.bind(db);
     const emails = [];
@@ -44,7 +45,10 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await request('complete', { email: address, grant, password: 'weak' })).status, 422);
     assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
     assert.equal(updates.length, 0);
+    assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0);
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
+    const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');
+    assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);
     assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword]]);
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 400);
 

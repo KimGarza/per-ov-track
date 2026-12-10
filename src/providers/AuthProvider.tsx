@@ -123,14 +123,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       attempt = generation.current,
       acceptedTerms = false,
     ) => {
+      if (attempt !== generation.current) {
+        await revokeSession(next, false);
+        return;
+      }
       const result = await initializeAccount(next.idToken, acceptedTerms);
+      if (attempt !== generation.current) {
+        await revokeSession(next, false);
+        return;
+      }
       if (mode === 'signup' && result.created === false) {
-        await revokeSession(next);
+        await revokeSession(next, false);
         throw new Error(
           'This account is already registered. Choose Sign in to continue.',
         );
       }
-      if (attempt !== generation.current) return;
       await saveSession(next);
       if (attempt !== generation.current) return;
       setProfile(decodeProfile(next.idToken));
@@ -277,8 +284,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session]);
   const acceptTerms = useCallback(async () => {
     if (!session) throw new Error('Sign in again to accept the terms.');
+    const attempt = generation.current;
     if (!(await recordTermsAcceptance(session.idToken))) throw new Error('The acceptance could not be confirmed. Please try again.');
-    setTermsAccepted(true);
+    if (attempt === generation.current) setTermsAccepted(true);
   }, [session]);
   const signOut = useCallback(async () => {
     const attempt = ++generation.current;

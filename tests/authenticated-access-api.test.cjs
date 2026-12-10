@@ -44,6 +44,9 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       ...deletion,
       ...access,
       ...offline,
+      compactSync: async () => {},
+      deliverSupport: async () => ({ sent: 0 }),
+      ...(await import('../server/api/password-recovery.mjs')),
       SecretsManagerClient: Secrets,
       SESv2Client: EmptyClient,
       LambdaClient: EmptyClient,
@@ -159,11 +162,25 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     );
     assert.equal((await invoke('GET', '/billing/status', { token_use: 'access' })).statusCode, 401);
     assert.equal((await invoke('DELETE', '/users/me', { origin_jti: 'new-session', auth_time: 1 })).statusCode, 403);
+    await db.query("INSERT INTO auth_session_revocations(token_family,expires_at) VALUES('expired',NOW()-INTERVAL '1 day')");
+    assert.equal((await context.invoke({ internalOperation: 'support-maintenance' })).statusCode, 200);
+    assert.deepEqual((await db.query('SELECT token_family FROM auth_session_revocations')).rows, [
+      { token_family: 'session-one' },
+    ]);
+    await db.query("INSERT INTO auth_password_reset_cutoffs VALUES('api-user', TO_TIMESTAMP(2000))");
+    for (const auth_time of [undefined, 'invalid', 1999, 2000]) {
+      const refreshed = { origin_jti: 'new-session', auth_time, iat: 3000 };
+      assert.equal((await invoke('GET', '/billing/status', refreshed)).statusCode, 401);
+    }
+    assert.equal((await invoke('GET', '/billing/status', {
+      origin_jti: 'fresh-login', auth_time: 2001,
+    })).statusCode, 200);
     await deletion.requestDeletion(adapter, 'api-user');
     await deletion.finishDeletion(adapter, 'api-user', async () => {});
     const otherSession = {origin_jti: 'previously-issued-session'};
     assert.equal((await invoke('POST', '/users/me/sync', otherSession)).statusCode, 403);
     assert.equal((await invoke('GET', '/billing/status', otherSession)).statusCode, 403);
+    assert.equal((await invoke('GET', '/billing/status', { ...otherSession, token_use: 'access' })).statusCode, 401);
     assert.equal((await db.query("SELECT id FROM users WHERE cognito_sub='api-user'")).rows.length, 0);
   } finally {
     await db.close();

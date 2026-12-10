@@ -67,6 +67,7 @@ jobs:
               - 'infra/overrides/${{ matrix.environment }}/ses.json'
             lambda:
               - 'infra/templates/lambda.yml'
+              - 'infra/templates/database-migrator.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
               - 'infra/overrides/${{ matrix.environment }}/lambda.json'
               - 'infra/templates/artifacts.yml'
@@ -549,6 +550,48 @@ jobs:
           echo "key=$KEY" >> "$GITHUB_OUTPUT"
           echo "Lambda artifact: s3://$BUCKET/$KEY"
 
+      - name: Deploy the private database migration Lambda
+        shell: bash
+        env:
+          TARGET_ENV: ${{ matrix.environment }}
+          ARTIFACT_BUCKET: ${{ steps.artifacts.outputs.bucket }}
+          ARTIFACT_KEY: ${{ steps.api_artifact.outputs.key }}
+        run: |
+          set -euo pipefail
+          aws cloudformation deploy \
+            --template-file infra/templates/database-migrator.yml \
+            --stack-name "crimrhyth-$TARGET_ENV-database-migrator" \
+            --parameter-overrides "env=$TARGET_ENV" "ArtifactBucket=$ARTIFACT_BUCKET" "ArtifactKey=$ARTIFACT_KEY" \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --region us-east-1 \
+            --no-fail-on-empty-changeset
+
+      - name: Prepare PostgreSQL before switching the API database login
+        shell: bash
+        run: |
+          set -euo pipefail
+          FUNCTION="crimrhyth-${{ matrix.environment }}-database-migrator"
+          aws lambda get-function --function-name "$FUNCTION" --region us-east-1 >/dev/null
+          aws lambda invoke \
+            --function-name "$FUNCTION" \
+            --region us-east-1 \
+            --cli-read-timeout 150 \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"internalOperation":"migrate"}' \
+            "$RUNNER_TEMP/migrations-response.json" > "$RUNNER_TEMP/migrations-metadata.json"
+          if jq -e '.FunctionError != null' "$RUNNER_TEMP/migrations-metadata.json" >/dev/null; then
+            echo "::error::Migration Lambda invocation failed."
+            jq -r 'if .errorType then "Lambda error type: \(.errorType)" else "Lambda returned an execution error" end' "$RUNNER_TEMP/migrations-response.json" || true
+            jq -r 'if .errorMessage then "Lambda error: \(.errorMessage | split("\\n")[0] | .[0:240])" else empty end' "$RUNNER_TEMP/migrations-response.json" || true
+            exit 1
+          fi
+          if ! jq -e '.statusCode == 200' "$RUNNER_TEMP/migrations-response.json" >/dev/null; then
+            echo "::error::Database migrations failed; stopping before API Lambda deployment."
+            jq -r '.body | fromjson? | .error // "See CloudWatch for the migration error"' "$RUNNER_TEMP/migrations-response.json" || true
+            exit 1
+          fi
+          jq -r '.body | fromjson | "Migrations applied: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/migrations-response.json"
+
       - name: Deploy lambda when changed or missing
         shell: bash
         env:
@@ -601,33 +644,7 @@ jobs:
             --region us-east-1 \
             --no-fail-on-empty-changeset
 
-      - name: Apply versioned PostgreSQL migrations before API routing
-        shell: bash
-        run: |
-          set -euo pipefail
-          FUNCTION="crimrhyth-${{ matrix.environment }}-api-handler"
-          aws lambda get-function --function-name "$FUNCTION" --region us-east-1 >/dev/null
-          aws lambda invoke \
-            --function-name "$FUNCTION" \
-            --region us-east-1 \
-            --cli-binary-format raw-in-base64-out \
-            --payload '{"internalOperation":"migrate"}' \
-            "$RUNNER_TEMP/migrations-response.json" > "$RUNNER_TEMP/migrations-metadata.json"
-          if jq -e '.FunctionError != null' "$RUNNER_TEMP/migrations-metadata.json" >/dev/null; then
-            echo "::error::Migration Lambda invocation failed."
-            jq -r 'if .errorType then "Lambda error type: \(.errorType)" else "Lambda returned an execution error" end' "$RUNNER_TEMP/migrations-response.json" || true
-            jq -r 'if .errorMessage then "Lambda error: \(.errorMessage | split("\\n")[0] | .[0:240])" else empty end' "$RUNNER_TEMP/migrations-response.json" || true
-            exit 1
-          fi
-          if ! jq -e '.statusCode == 200' "$RUNNER_TEMP/migrations-response.json" >/dev/null; then
-            echo "::error::Database migrations failed; stopping before API routing deployment."
-            jq -r '.body | fromjson? | .error // "See CloudWatch for the migration error"' "$RUNNER_TEMP/migrations-response.json" || true
-            exit 1
-          fi
-          jq -r '.body | fromjson | "Migrations applied: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/migrations-response.json"
-
-      - name: Verify private PostgreSQL connection through Lambda
-        if: matrix.environment == 'dev'
+      - name: Verify the API connects with the restricted PostgreSQL login
         shell: bash
         run: |
           set -euo pipefail
@@ -656,7 +673,7 @@ jobs:
             jq '{statusCode, body}' "$RUNNER_TEMP/db-health-response.json"
             exit 1
           fi
-          echo "SUCCESS: Lambda retrieved its database credentials and completed SELECT 1 on PostgreSQL."
+          echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
 
       - name: Deploy routing when changed or missing
         shell: bash
