@@ -1,0 +1,63 @@
+name: Deploy DB
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - 'server/api/migrations/[0-9][0-9][0-9]_*.sql'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  id-token: write
+
+concurrency:
+  group: deploy-crimson-dev-db
+  cancel-in-progress: false
+
+jobs:
+  deploy-db:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Wait for the matching dev migration artifact
+        if: github.event_name == 'push'
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-infra.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=1" \
+              --jq '.workflow_runs[0] // empty | [.status, .conclusion, .html_url] | @tsv')
+            if [[ "$run" == completed$'\t'success$'\t'* ]]; then
+              break
+            fi
+            if [[ "$run" == completed$'\t'* ]]; then
+              echo "::error::The matching Deploy Environment Infra run did not succeed. $run"
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Apply pending dev database migrations
+        run: |
+          aws lambda invoke \
+            --function-name crimrhyth-dev-database-migrator \
+            --cli-read-timeout 150 \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"internalOperation":"migrate"}' \
+            "$RUNNER_TEMP/db-response.json" > "$RUNNER_TEMP/db-invocation.json"
+          if ! jq -e '.StatusCode == 200 and .FunctionError == null' "$RUNNER_TEMP/db-invocation.json" >/dev/null ||
+             ! jq -e '.statusCode == 200' "$RUNNER_TEMP/db-response.json" >/dev/null; then
+            echo "::error::The dev database migration Lambda failed. See its CloudWatch logs."
+            exit 1
+          fi
+          jq -r '.body | fromjson | "Migrations applied: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/db-response.json"
