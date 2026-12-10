@@ -354,15 +354,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
           contentContainerStyle={g.authPage}
         >
           <View style={g.authContainer}>
+            {mode !== "signin" && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Back to welcome"
+              accessibilityLabel="Back to sign in"
               disabled={busy}
-              onPress={() => router.replace("/welcome")}
+              onPress={() => router.replace("/sign-in")}
               style={g.textAction}
             >
               <Text style={g.body}>‹ Back</Text>
             </Pressable>
+            )}
             <View style={[g.card, g.authCard]}>
               <Text style={[g.sectionHeading, { textAlign: "center" }]}>
                 Crimson Rhythm
@@ -384,6 +386,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         ? "Enter the code from your email and choose a new password."
                         : "Choose how you want to sign-in."}
               </Text>
+              {mode === "signin" && (
+                <AuthButton label="New here? Get started" disabled={busy} onPress={() => router.push("/sign-up")} />
+              )}
               {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
@@ -586,22 +591,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       />
                     </View>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() =>
-                      router.replace(
-                        mode === "signup" ? "/sign-in" : "/sign-up",
-                      )
-                    }
-                    style={g.textAction}
-                  >
-                    <Text style={[g.linkText, { textAlign: "center" }]}>
-                      {mode === "signup"
-                        ? "Already have an account? Sign in"
-                        : "New here? Create an account"}
-                    </Text>
-                  </Pressable>
+                  {mode === "signup" && (
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => router.replace("/sign-in")} style={g.textAction}>
+                      <Text style={[g.linkText, { textAlign: "center" }]}>Already have an account? Sign in</Text>
+                    </Pressable>
+                  )}
                 </>
               )}
             </View>

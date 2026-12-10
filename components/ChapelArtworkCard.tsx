@@ -1,9 +1,9 @@
 import { Image, View } from "react-native";
-import { CardContour, chapelArtwork } from "./DecorativeFrame";
+import { CardContour, chapelArtwork, gothicChapelArtwork } from "./DecorativeFrame";
 import { useAppTheme } from "./ThemeProvider";
 
 export function ChapelArtworkCard({ width }: { width: number }) {
-  const { theme, styles: g } = useAppTheme();
+  const { name, theme, styles: g } = useAppTheme();
   const artworkInset = theme.frame.inset + 2;
   const imageWidth = width - artworkInset * 2;
   return (
@@ -12,7 +12,7 @@ export function ChapelArtworkCard({ width }: { width: number }) {
       <View style={{ width: imageWidth, height: Math.round(imageWidth / 3), borderRadius: theme.radius.card - artworkInset, overflow: "hidden" }}>
         <Image
           accessible={false}
-          source={chapelArtwork}
+          source={name === "sanctuary" ? gothicChapelArtwork : chapelArtwork}
           resizeMode="cover"
           style={{ position: "absolute", width: "108%", height: "114%", left: "-4%", top: "-7%" }}
         />

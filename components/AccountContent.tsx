@@ -38,7 +38,7 @@ export function AccountContent({
 }: {
   section?: "account" | "account-options" | "password" | "delete-account";
   onNavigate: (
-    panel: "privacy" | "account-options" | "password" | "delete-account",
+    panel: "privacy" | "terms" | "account-options" | "password" | "delete-account",
   ) => void;
 }) {
   const { profile, session, reauthenticate, signOut } = useAuth();
@@ -293,6 +293,10 @@ export function AccountContent({
             style={[g.choiceRow, { minHeight: 52 }]}
           >
             <Text style={[g.body, { flex: 1 }]}>♧ Privacy &amp; Data</Text>
+            <Text style={g.body}>›</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => onNavigate("terms")} style={[g.choiceRow, { minHeight: 52 }]}>
+            <Text style={[g.body, { flex: 1 }]}>Terms and Conditions</Text>
             <Text style={g.body}>›</Text>
           </Pressable>
           <Pressable

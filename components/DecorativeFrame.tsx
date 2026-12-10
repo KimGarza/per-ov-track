@@ -17,6 +17,10 @@ const watermarkArtwork = require("../assets/images/grace-and-bloom/watermark-lil
 export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
+export const gothicBibleArtwork = require("../assets/images/gothic-sanctuary/open-Bible.webp");
+export const gothicChapelArtwork = require("../assets/images/gothic-sanctuary/chapel.webp");
+const mothArtwork = require("../assets/images/gothic-sanctuary/moths.webp");
+
 export const monthFlourishWidth = { compact: 32, regular: 86 };
 
 const edgeFade = 18;
@@ -105,6 +109,11 @@ const lilyRotations = [-31, 17, -13, 39, 6, -52, 25, -23, 48, -8, -40, 31];
 export function CalendarArtwork() {
   const { name, theme } = useAppTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
+  if (name === "sanctuary") return (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { margin: theme.frame.inset }]}>
+      <Image accessible={false} source={mothArtwork} resizeMode="contain" style={{ width: "100%", height: "100%", opacity: 0.28 }} />
+    </View>
+  );
   if (name !== "grace") return null;
   const tile = Math.max(94, size.width / 3.7);
   // The WebP has transparent margins. Size the bloom independently of tile spacing.

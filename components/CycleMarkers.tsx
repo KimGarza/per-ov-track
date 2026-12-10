@@ -9,7 +9,7 @@ export function bleedingColor(amount: BleedingAmount, red: string) {
 
 export function gracePeriodColor(normal: string, predicted: boolean, amount: BleedingAmount = 3) {
   if (predicted) return bleedingColor(1, normal);
-  if (amount === 4) return mixColor(normal, "#842438", 0.28);
+  if (amount === 4) return mixColor(normal, "#270818", 0.28);
   return mixColor(normal, calendarMarkerColors.bleedingTint, [0.49, 0.25, 0][amount - 1]);
 }
 

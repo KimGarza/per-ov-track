@@ -22,6 +22,7 @@ import {
   monthFlourishWidth,
   OrnamentalDivider,
   openBibleArtwork,
+  gothicBibleArtwork,
   verseRailArtwork,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop } from "@/components/FaithBackdrop";
@@ -365,7 +366,7 @@ export default function HomeScreen() {
                   <Text style={g.scriptureReference}>{dailyVerse(today).reference} · KJV</Text>
                 </View>
                 <View style={[s.verseIllustration, { width: bibleWidth }]}>
-                  <Image accessible={false} source={openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385), borderRadius: Math.max(0, theme.radius.card - theme.frame.inset) }} />
+                  <Image accessible={false} source={theme.decoration === "celestial" ? gothicBibleArtwork : openBibleArtwork} resizeMode="contain" style={{ width: bibleWidth, height: Math.round(bibleWidth * 1136 / 1385), borderRadius: Math.max(0, theme.radius.card - theme.frame.inset) }} />
                 </View>
               </Pressable>
               <View style={{ marginTop: theme.spacing.md }}>
@@ -419,11 +420,11 @@ const createStyles = (theme: Theme, width: number) => {
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
     brandCross: { width: crossHeight * 2 / 3, height: crossHeight },
-    brandShadowFallback: { position: "absolute", top: 1, left: 0, tintColor: c.cardShadow },
+    brandShadowFallback: { position: "absolute", top: 1, left: 0, tintColor: c.crossShadow ?? c.cardShadow },
     brandShadow: { filter: Platform.OS === "web"
-      ? `drop-shadow(0px 1px 1.5px ${c.cardShadow})`
+      ? `drop-shadow(0px 1px 1.5px ${c.crossShadow ?? c.cardShadow})`
       : Platform.OS === "android" && Number(Platform.Version) >= 31
-        ? [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color: c.cardShadow } }]
+        ? [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color: c.crossShadow ?? c.cardShadow } }]
         : undefined },
     brand: {
       fontFamily: theme.fonts.heading,

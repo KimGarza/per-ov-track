@@ -18,7 +18,7 @@ export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
   danger: string; dangerEnd: string; onDanger: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  calendarPeriod: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   cycleAction: string; onCycleAction: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
@@ -73,8 +73,8 @@ export const themes = {
     danger: '#E4A0AD', dangerEnd: '#D58C9E', onDanger: '#29121E',
     background: '#151019', surface: '#251B27', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#211822', text: '#F4EAE1', muted: '#C9AEC6', placeholder: '#B9A0B7',
     calendarFollicular: '#634F67', calendarLuteal: '#594451',
-    calendarPeriod: '#863E53', calendarFertile: '#B2BDA9', calendarText: '#F4EAE1',
-    today: '#D6BAA3', todayPeriod: '#A85E74', todayFertile: '#B2BDA9', overlay: '#0B080DD9',
+    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', calendarFertile: 'rgb(125, 174, 85)', calendarText: '#F4EAE1',
+    today: '#D6BAA3', todayPeriod: '#F0A5B8', todayFertile: '#A6CF89', overlay: '#0B080DD9',
     onBackground: '#F4EAE1', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
     cycleAction: '#4B3044', onCycleAction: '#F4EAE1', rose: '#D6ABC9', roseSoft: '#62485B', roseWash: '#3D2A3B', sage: '#485244', olive: '#BAC4AB',
     onPeriod: '#291924', onFertile: '#21271F', mutedOnFertile: '#394137',

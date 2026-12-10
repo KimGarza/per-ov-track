@@ -13,6 +13,9 @@ export function FaithBackdrop() {
     : { experimental_backgroundImage: gradient };
   return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
     {name === 'grace' && <PaperOverlay />}
+    {name === 'sanctuary' && <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
+      <Image accessible={false} source={require('../assets/images/gothic-sanctuary/velvet.webp')} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+    </View>}
   </View>;
 }
 
