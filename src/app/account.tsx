@@ -10,7 +10,7 @@ export default function AccountScreen() {
   const { canEnter } = useSubscription();
   const { styles: g } = useAppTheme();
   const [section, setSection] = useState<
-    "account" | "account-options" | "password" | "delete-account" | "privacy"
+    "account" | "account-options" | "password" | "delete-account" | "privacy" | "terms"
   >("account");
   if (canEnter) return <Redirect href="/(tabs)?panel=account" />;
   return (
@@ -28,9 +28,9 @@ export default function AccountScreen() {
           ‹ Back
         </ActionButton>
       )}
-      {section === "privacy" ? (
+      {section === "privacy" || section === "terms" ? (
         <>
-          <LegalContent />
+          <LegalContent terms={section === "terms"} />
         </>
       ) : (
         <AccountContent section={section} onNavigate={setSection} />

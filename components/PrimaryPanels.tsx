@@ -24,7 +24,8 @@ export type PrimaryPanel =
   | "faith"
   | "journal"
   | "support"
-  | "privacy";
+  | "privacy"
+  | "terms";
 export const panelTitles: Record<PrimaryPanel, string> = {
   account: "My Account",
   "account-options": "Account options",
@@ -39,6 +40,7 @@ export const panelTitles: Record<PrimaryPanel, string> = {
   journal: "Journal & goals",
   support: "Help & Support",
   privacy: "Privacy & Data",
+  terms: "Terms and Conditions",
 };
 export function PrimaryPanels({
   panel,
@@ -81,10 +83,10 @@ export function PrimaryPanels({
         ))}
       </View>
     );
-  if (panel === "privacy")
+  if (panel === "privacy" || panel === "terms")
     return (
       <View style={{ gap: 14 }}>
-        <LegalContent />
+        <LegalContent terms={panel === "terms"} />
       </View>
     );
   if (panel === "support") return <SupportContent onClose={onClose} />;

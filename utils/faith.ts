@@ -1,3 +1,4 @@
+import dailyReadings from '@/data/daily-verses.json';
 import catalog from '@/data/verses.json';
 import topicData from '@/data/guidance.json';
 import { addDays, dateKey, parseDate } from './cycle';
@@ -40,27 +41,12 @@ export function christianDays(year: number): Record<string, ChristianDay> {
 export function holidayFor(day: string): ChristianDay | undefined {
   return christianDays(parseDate(day).getFullYear())[day];
 }
-// A year-round reading schedule using the existing offline KJV catalog.
-const monthlyVerseSchedule = [
-  ['proverbs-3-5', 'james-1-5', 'psalm-119-105', 'micah-6-8'],
-  ['1-corinthians-13-4', 'ephesians-4-32', 'john-13-34', 'romans-12-18'],
-  ['matthew-6-33', 'psalm-46-1', 'matthew-11-28', 'proverbs-4-23'],
-  ['john-11-25', 'john-3-16', 'john-14-27', 'colossians-3-2'],
-  ['acts-1-8', 'james-1-19', 'micah-6-8', 'ephesians-4-32'],
-  ['1-peter-5-7', 'philippians-4-6', 'john-14-27', 'psalm-46-1'],
-  ['proverbs-21-5', 'proverbs-3-9', 'proverbs-3-5', 'matthew-6-21'],
-  ['luke-12-15', '1-timothy-6-6', 'hebrews-13-5', 'matthew-6-19'],
-  ['james-1-5', 'psalm-119-105', 'james-1-19', 'proverbs-4-23'],
-  ['romans-12-18', 'ephesians-4-32', 'micah-6-8', '1-corinthians-13-4'],
-  ['philippians-4-6', 'proverbs-3-9', '1-timothy-6-6', 'matthew-6-24'],
-  ['luke-2-11', 'john-3-16', 'john-14-27', 'matthew-11-28'],
-];
+// Reserve February 29 so that all other dates keep their reading every year.
+const monthStarts = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+
 export function dailyVerse(day: string): Verse {
-  const holiday = holidayFor(day);
-  if (holiday) return verses[holiday.verseId];
   const date = parseDate(day);
-  const readings = monthlyVerseSchedule[date.getMonth()];
-  return verses[readings[(date.getDate() - 1) % readings.length]];
+  return dailyReadings[monthStarts[date.getMonth()] + date.getDate() - 1];
 }
 export function parseGuidanceResponse(value: unknown): GuidanceCard[] {
   if (!value || typeof value !== 'object' || !('cards' in value) || !Array.isArray(value.cards) || value.cards.length !== 5) throw new Error('Invalid guidance');

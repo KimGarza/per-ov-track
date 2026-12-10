@@ -22,12 +22,20 @@ test('all prepared topics contain five distinct real catalog verses', () => {
     assert.ok(cards.every(card => card.verse.text && card.verse.reference && card.explanation && card.goal));
   }
 });
-test('daily verse is deterministic and movable holidays use their own Scripture', () => {
+test('daily verses are unique and assigned to calendar dates', () => {
   assert.equal(dailyVerse('2026-10-14').id, dailyVerse('2026-10-14').id);
   assert.equal(dailyVerse('2026-12-25').reference, 'Luke 2:11');
   assert.equal(christianDays(2027)['2027-03-28'].name, 'Easter Sunday');
   assert.equal(christianDays(2028)['2028-04-16'].name, 'Easter Sunday');
-  assert.equal(dailyVerse('2027-03-28').reference, 'John 11:25');
+  const readings = Array.from({ length: 366 }, (_, index) => {
+    const day = new Date(Date.UTC(2028, 0, index + 1)).toISOString().slice(0, 10);
+    return dailyVerse(day);
+  });
+  assert.equal(new Set(readings.map(verse => verse.reference)).size, 366);
+  assert.equal(new Set(readings.map(verse => verse.text)).size, 366);
+  assert.ok(readings.every(verse => verse.translation === 'KJV'));
+  assert.equal(dailyVerse('2027-03-01').id, dailyVerse('2028-03-01').id);
+  assert.notEqual(dailyVerse('2028-02-29').id, dailyVerse('2028-03-01').id);
 });
 test('AI response validation rejects fabricated, duplicate and prototype verse IDs', () => {
   const cards = Object.keys(verses).slice(0, 5).map(verseId => ({ verseId, explanation: 'A reflection', goal: 'One step' }));
