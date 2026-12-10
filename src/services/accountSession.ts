@@ -7,6 +7,7 @@ export async function initializeAccount(idToken: string, acceptTerms = false): P
   catch (error) {
     if (error instanceof ApiError) {
       const failed = (message: string) => Object.assign(new Error(message), { status: error.status, reason: error.reason });
+      if (error.status === 409) throw failed('There was a problem creating your account.');
       if (error.status === 428) throw failed('Agree to the Terms and Conditions on the sign-up screen before creating your account.');
       if (error.status === 403) throw failed('Your account is unavailable. Verify your email or contact support.');
       if (error.status === 401) throw failed('Your sign-in expired. Please sign in again.');

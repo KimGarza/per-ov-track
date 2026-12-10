@@ -11,34 +11,67 @@ export async function hasDeletionRecord(client, sub) {
   return rows.length > 0;
 }
 
-// A durable intent survives Cognito/network failures and DB commit failures.
-export async function requestDeletion(db, sub) {
-  const c = await db.connect();
+async function transaction(db, work) {
+  const client = await db.connect();
   try {
-    await c.query('BEGIN');
-    await lockAccountLifecycle(c, sub);
-    await c.query(
-      "UPDATE users SET account_status='disabled' WHERE cognito_sub=$1",
-      [sub],
-    );
-    await c.query(
-      'INSERT INTO account_deletions(cognito_sub) VALUES($1) ON CONFLICT DO NOTHING',
-      [sub],
-    );
-    await c.query('COMMIT');
-  } catch (e) {
-    await c.query('ROLLBACK');
-    throw e;
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
   } finally {
-    c.release();
+    client.release();
   }
 }
+
+export async function requestDeletion(db, sub, username = null, emailKeyFor) {
+  return transaction(db, async (client) => {
+    const { rows: [identity] } = await client.query(
+      `SELECT u.cognito_sub FROM user_identities i JOIN users u ON u.id=i.user_id
+       WHERE i.provider='cognito' AND i.provider_subject=$1`,
+      [sub],
+    );
+    const accountSub = identity?.cognito_sub ?? sub;
+    await lockAccountLifecycle(client, accountSub);
+    if (await hasDeletionRecord(client, sub)) {
+      if (username) await client.query(
+        'UPDATE account_deletions SET cognito_username=$2 WHERE cognito_sub=$1 AND completed_at IS NULL AND cognito_username IS NULL',
+        [sub, username],
+      );
+      return;
+    }
+
+    const { rows } = await client.query(
+      `SELECT i.provider_subject,i.cognito_username FROM users u JOIN user_identities i ON i.user_id=u.id
+       WHERE u.cognito_sub=$1 AND i.provider='cognito' ORDER BY i.provider_subject`,
+      [accountSub],
+    );
+    const subjects = [...new Set([accountSub, sub, ...rows.map(row => row.provider_subject)])];
+    const usernames = new Map(rows.map(row => [row.provider_subject, row.cognito_username]));
+    if (username) usernames.set(sub, username);
+    const { rows: [account] } = await client.query(
+      "UPDATE users SET account_status='disabled' WHERE cognito_sub=$1 RETURNING email,email_verified",
+      [accountSub],
+    );
+    const emailKey = account?.email_verified && account.email && emailKeyFor ? emailKeyFor(account.email) : null;
+    await client.query(
+      `INSERT INTO account_deletions(cognito_sub,account_sub,cognito_username,email_key)
+       SELECT subject,$1,username,$4 FROM unnest($2::text[],$3::text[]) AS subjects(subject,username)
+       ON CONFLICT(cognito_sub) DO NOTHING`,
+      [accountSub, subjects, subjects.map(subject => usernames.get(subject) ?? null), emailKey],
+    );
+  });
+}
+
 export async function claimPendingDeletion(db) {
   const { rows } = await db.query(
     `UPDATE account_deletions SET retry_at=NOW()+INTERVAL '5 minutes'
      WHERE cognito_sub=(
        SELECT cognito_sub FROM account_deletions
        WHERE completed_at IS NULL AND retry_at<=NOW()
+         AND (account_sub IS NULL OR account_sub=cognito_sub)
        ORDER BY retry_at,requested_at,cognito_sub LIMIT 1 FOR UPDATE SKIP LOCKED
      ) RETURNING cognito_sub`,
   );
@@ -46,30 +79,37 @@ export async function claimPendingDeletion(db) {
 }
 
 export async function finishDeletion(db, sub, deleteIdentity) {
-  const job = (
-    await db.query(
-      'SELECT cognito_sub FROM account_deletions WHERE cognito_sub=$1 AND completed_at IS NULL',
-      [sub],
-    )
-  ).rows[0];
+  const { rows: [job] } = await db.query(
+    'SELECT COALESCE(account_sub,cognito_sub) AS account_sub FROM account_deletions WHERE cognito_sub=$1 AND completed_at IS NULL',
+    [sub],
+  );
   if (!job) return;
-  await deleteIdentity(sub);
-  const c = await db.connect();
-  try {
-    await c.query('BEGIN');
-    await lockAccountLifecycle(c, sub);
-    await c.query('DELETE FROM support_messages WHERE cognito_sub=$1', [sub]);
-    await c.query('DELETE FROM users WHERE cognito_sub=$1', [sub]);
-    // Block still-valid gateway JWTs from provisioning the deleted identity again.
-    await c.query(
-      'UPDATE account_deletions SET completed_at=NOW() WHERE cognito_sub=$1 AND completed_at IS NULL',
-      [sub],
+  const { account_sub: accountSub } = job;
+  const { rows } = await db.query(
+    `SELECT cognito_sub,cognito_username FROM account_deletions
+     WHERE (cognito_sub=$1 OR account_sub=$1) AND completed_at IS NULL ORDER BY cognito_sub`,
+    [accountSub],
+  );
+  const subjects = rows.map(row => row.cognito_sub);
+  for (const identity of rows) await deleteIdentity(identity.cognito_sub, identity.cognito_username);
+
+  await transaction(db, async (client) => {
+    await lockAccountLifecycle(client, accountSub);
+    await client.query('DELETE FROM support_messages WHERE cognito_sub=ANY($1::text[])', [subjects]);
+    await client.query('DELETE FROM api_smoke_tests WHERE user_id=ANY($1::text[])', [subjects]);
+    await client.query('DELETE FROM auth_password_resets WHERE subject=ANY($1::text[])', [subjects]);
+    await client.query('DELETE FROM auth_password_reset_cutoffs WHERE cognito_sub=ANY($1::text[])', [subjects]);
+    // Foreign keys remove cycle data, preferences, sync state, identities and
+    // account subscription access. Email-keyed trial history remains independent.
+    const deleted = await client.query('DELETE FROM users WHERE cognito_sub=$1 RETURNING id', [accountSub]);
+    if (deleted.rows.length) await client.query(
+      `INSERT INTO deleted_accounts(account_sub,email_key)
+       SELECT cognito_sub,email_key FROM account_deletions WHERE cognito_sub=$1 AND email_key IS NOT NULL
+       ON CONFLICT(account_sub) DO NOTHING`, [accountSub],
     );
-    await c.query('COMMIT');
-  } catch (e) {
-    await c.query('ROLLBACK');
-    throw e;
-  } finally {
-    c.release();
-  }
+    await client.query(
+      'UPDATE account_deletions SET completed_at=NOW(), cognito_username=NULL, account_sub=NULL, email_key=NULL WHERE cognito_sub=ANY($1::text[]) AND completed_at IS NULL',
+      [subjects],
+    );
+  });
 }

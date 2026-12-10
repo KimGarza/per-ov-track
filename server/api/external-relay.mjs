@@ -32,10 +32,13 @@ async function verifiedIdentity(client, username) {
 
 const isGoogleGmail = (user) => /^google_/i.test(user.Username) &&
   attribute(user, 'email')?.trim().toLowerCase().endsWith('@gmail.com');
-async function recoverableIdentity(client, username) {
+async function recoverableIdentity(client, username, purpose) {
   const user = await verifiedIdentity(client, username);
+  if (purpose === 'signup' && user?.UserStatus === 'EXTERNAL_PROVIDER')
+    return isGoogleGmail(user) || /^signinwithapple_/i.test(user.Username) ? user : null;
+  if (purpose === 'signup') return null;
   if (!user || !['CONFIRMED', 'RESET_REQUIRED'].includes(user.UserStatus) ||
-      (/^(google|signinwithapple)_/i.test(user.Username) && !isGoogleGmail(user))) return null;
+      (/^google_/i.test(user.Username) && !isGoogleGmail(user))) return null;
   return user;
 }
 
@@ -94,7 +97,7 @@ export async function handler(event) {
   }
   if (event.operation === 'recovery-lookup') {
     const client = new CognitoIdentityProviderClient(options);
-    const user = await recoverableIdentity(client, event.email);
+    const user = await recoverableIdentity(client, event.email, event.purpose);
     return user && attribute(user, 'email')?.trim().toLowerCase() === event.email
       ? { username: user.Username, sub: attribute(user, 'sub') }
       : null;
@@ -123,10 +126,26 @@ export async function handler(event) {
   }
   if (event.operation === 'recovery-complete') {
     const client = new CognitoIdentityProviderClient(options);
-    const user = await recoverableIdentity(client, event.username);
+    const user = await recoverableIdentity(client, event.username, event.purpose);
     if (!user || attribute(user, 'sub') !== event.sub ||
         attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
     return setPermanentPassword(client, user.Username, event.password);
+  }
+  if (event.operation === 'list-dev-reset-identities') {
+    if (process.env.APP_ENV !== 'dev' ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME !== 'crimrhyth-dev-external-relay')
+      throw new Error('Dev reset is only available in the dev relay');
+    const client = new CognitoIdentityProviderClient(options);
+    const page = await client.send(new ListUsersCommand({
+      UserPoolId: poolId(), Limit: 25, PaginationToken: event.cursor,
+    }));
+    return {
+      identities: (page.Users ?? []).map(user => ({
+        sub: user.Attributes?.find(item => item.Name === 'sub')?.Value,
+        username: user.Username,
+      })),
+      next: page.PaginationToken ?? null,
+    };
   }
   if (event.operation === 'delete-identity') {
     if (
@@ -134,21 +153,30 @@ export async function handler(event) {
       !/^[a-zA-Z0-9_-]{1,128}$/.test(event.sub)
     )
       throw new Error('Invalid identity');
-    const client = new CognitoIdentityProviderClient(options),
-      identity = await client.send(
-        new ListUsersCommand({
-          UserPoolId: process.env.COGNITO_USER_POOL_ID,
-          Filter: `sub = "${event.sub}"`,
-          Limit: 2,
-        }),
-      );
-    if (!identity.Users?.length) return { deleted: true };
-    if (identity.Users.length !== 1) throw new Error('Identity ambiguous');
+    const client = new CognitoIdentityProviderClient(options);
+    let username = event.username;
+    if (typeof username === 'string' && username) {
+      try {
+        const user = await client.send(new AdminGetUserCommand({ UserPoolId: poolId(), Username: username }));
+        if (attribute(user, 'sub') !== event.sub || user.Username !== username)
+          throw new Error('Deletion identity mismatch');
+      } catch (error) {
+        if (error.name === 'UserNotFoundException') return { deleted: true };
+        throw error;
+      }
+    } else {
+      const identity = await client.send(new ListUsersCommand({
+        UserPoolId: poolId(), Filter: `sub = "${event.sub}"`, Limit: 2,
+      }));
+      if (!identity.Users?.length) return { deleted: true };
+      if (identity.Users.length !== 1) throw new Error('Identity ambiguous');
+      username = identity.Users[0].Username;
+    }
     try {
       await client.send(
         new AdminDeleteUserCommand({
           UserPoolId: process.env.COGNITO_USER_POOL_ID,
-          Username: identity.Users[0].Username,
+          Username: username,
         }),
       );
     } catch (e) {
