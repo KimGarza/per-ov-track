@@ -23,7 +23,6 @@ import {
   AdminDeleteUserCommand,
   ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyMigrations } from './migrate.mjs';
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
@@ -147,20 +146,10 @@ export async function handler(event) {
       relay('support', { message }),
     );
     await compactSync(await rawPool());
-    await cleanPasswordRecovery(await rawPool());
+    const db = await rawPool();
+    await cleanPasswordRecovery(db);
+    await db.query('DELETE FROM auth_session_revocations WHERE expires_at<=NOW()');
     return json(200, result);
-  }
-  // Direct IAM-authorized Lambda invoke only; HTTP requests always have requestContext.
-  if (event?.internalOperation === 'migrate' && !event.requestContext) {
-    try {
-      return json(200, await applyMigrations(await rawPool()));
-    } catch (error) {
-      console.error('Schema migration failed', {
-        code: error.code,
-        name: error.name,
-      });
-      return json(503, { error: 'Migration failed' });
-    }
   }
   const method = event.requestContext?.http?.method;
   const path = event.rawPath ?? '';
@@ -171,9 +160,10 @@ export async function handler(event) {
   if (method === 'GET' && path === '/db-health') {
     try {
       const db = await rawPool();
-      const result = await db.query('SELECT 1 AS connected');
-      return json(result.rows[0]?.connected === 1 ? 200 : 503, {
-        status: result.rows[0]?.connected === 1 ? 'ok' : 'unavailable',
+      const result = await db.query("SELECT current_user = 'crimson_api_runtime' AS restricted");
+      const restricted = result.rows[0]?.restricted === true;
+      return json(restricted ? 200 : 503, {
+        status: restricted ? 'ok' : 'unavailable',
       });
     } catch (error) {
       console.error('Private database health check failed', {
@@ -217,8 +207,10 @@ export async function handler(event) {
       return json(503, { error: 'Password recovery is temporarily unavailable. Please try again.' });
     }
   }
-  const userId = event.requestContext?.authorizer?.jwt?.claims?.sub;
+  const tokenClaims = event.requestContext?.authorizer?.jwt?.claims;
+  const userId = tokenClaims?.sub;
   if (!userId) return json(401, { error: 'Authentication required' });
+  if (tokenClaims.token_use !== 'id') return json(401, { error: 'Invalid session token.' });
   if (!(method === 'DELETE' && path.endsWith('/users/me'))) {
     try {
       if (await hasDeletionRecord(await rawPool(), userId))
@@ -227,34 +219,33 @@ export async function handler(event) {
       return json(503, { error: 'Unable to verify account status.' });
     }
   }
-  const tokenClaims = event.requestContext.authorizer.jwt.claims;
-  if (tokenClaims.token_use !== 'id') return json(401, { error: 'Invalid session token.' });
   const tokenFamily = tokenClaims.origin_jti ?? tokenClaims.jti;
-  if (!tokenFamily && method === 'POST' && path.endsWith('/auth/sign-out'))
-    return json(409, { error: 'This session cannot be revoked by the API.' });
-  if (tokenFamily) {
-    try {
-      const db = await rawPool();
-      if (
-        (
-          await db.query(
-            'SELECT 1 FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()',
-            [tokenFamily],
-          )
-        ).rows.length
-      )
-        return json(401, { error: 'Session ended. Sign in again.' });
-      if (method === 'POST' && path.endsWith('/auth/sign-out')) {
-        // Retain for the maximum Cognito refresh lifetime configured for this client.
-        await db.query(
-          "INSERT INTO auth_session_revocations(token_family,expires_at) VALUES($1,NOW()+INTERVAL '31 days') ON CONFLICT(token_family) DO NOTHING",
-          [tokenFamily],
-        );
-        return json(200, { signedOut: true });
-      }
-    } catch {
-      return json(503, { error: 'Unable to verify your session.' });
+  const authenticatedAt = Number(tokenClaims.auth_time);
+  // A refresh changes iat. The cutoff compares the original authentication time.
+  const authTime = Number.isSafeInteger(authenticatedAt) && authenticatedAt > 0
+    ? authenticatedAt : null;
+  try {
+    const db = await rawPool();
+    const ended = await db.query(
+      `SELECT 1 FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()
+       UNION ALL
+       SELECT 1 FROM auth_password_reset_cutoffs WHERE cognito_sub=$2
+         AND ($3::bigint IS NULL OR $3 <= EXTRACT(EPOCH FROM reset_at))
+       LIMIT 1`,
+      [tokenFamily ?? null, userId, authTime],
+    );
+    if (ended.rows.length) return json(401, { error: 'Session ended. Sign in again.' });
+    if (method === 'POST' && path.endsWith('/auth/sign-out')) {
+      if (!tokenFamily) return json(409, { error: 'This session cannot be revoked by the API.' });
+      // Retain for the maximum Cognito refresh lifetime configured for this client.
+      await db.query(
+        "INSERT INTO auth_session_revocations(token_family,expires_at) VALUES($1,NOW()+INTERVAL '31 days') ON CONFLICT(token_family) DO NOTHING",
+        [tokenFamily],
+      );
+      return json(200, { signedOut: true });
     }
+  } catch {
+    return json(503, { error: 'Unable to verify your session.' });
   }
   let paidDb;
   const pool = async () => paidDb ?? (await rawPool());
@@ -797,10 +788,6 @@ export async function handler(event) {
     return json(404, { error: 'Not found' });
   try {
     const db = await pool();
-    // Development-only smoke test: no user-entered data or private cycle information.
-    await db.query(`CREATE TABLE IF NOT EXISTS api_smoke_tests (
-      id UUID PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`);
     if (method === 'POST') {
       const id = randomUUID();
       await db.query(

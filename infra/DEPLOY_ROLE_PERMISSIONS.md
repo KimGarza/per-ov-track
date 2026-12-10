@@ -33,3 +33,15 @@ The existing Lambda stack now also creates `crimrhyth-<env>-external-relay` and 
 ## Cognito account-linking deployment
 
 The Cognito base stack attaches a pre-sign-up Lambda named `crimrhyth-<env>-account-linker` and creates `crimrhyth-<env>-account-linker-role`. The deployment role needs permission to manage that function and its Cognito invocation permission, manage the named execution role and policy attachments, and pass that role to Lambda. The function's Cognito policy scopes account lookup and linking to the environment's user pool.
+
+## Database credential split
+
+The workflow creates the `crimrhyth-<env>-database-migrator` CloudFormation stack before deploying the API. It uses `CAPABILITY_NAMED_IAM` and does not pass a CloudFormation service role.
+
+- Extend existing CloudFormation stack/change-set grants to `arn:aws:cloudformation:us-east-1:<account>:stack/crimrhyth-<env>-database-migrator/*` if they're scoped by stack name.
+- Extend existing Lambda provisioning grants to `arn:aws:lambda:us-east-1:<account>:function:crimrhyth-<env>-database-migrator`. The workflow also calls `lambda:GetFunction` and `lambda:InvokeFunction` on that ARN.
+- Extend existing Lambda role lifecycle grants to `arn:aws:iam::<account>:role/crimrhyth-<env>-database-migrator-role`. Include `iam:PassRole` on that role with `iam:PassedToService` set to `lambda.amazonaws.com`.
+- Extend existing Secrets Manager provisioning grants to `arn:aws:secretsmanager:us-east-1:<account>:secret:crimrhyth/<env>/database-runtime-*`. The template generates the password on creation. Compare `CreateSecret`, `DescribeSecret`, `UpdateSecret`, `TagResource`, and `UntagResource` with what's already granted. The GitHub deployment workflow does not call `GetSecretValue` for this password.
+- The Lambda reuses the existing private subnets and security group. Keep the current Lambda VPC provisioning and artifact-read permissions in place.
+
+On deployment, the private migration Lambda reads the master and runtime secrets, applies migrations, configures the runtime login and verifies that it can connect without schema creation privileges. The API Lambda then switches to the runtime secret. Existing runtime credentials are generated in AWS, with no manual secret value to enter.

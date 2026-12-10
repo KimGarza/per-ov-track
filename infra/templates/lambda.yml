@@ -119,7 +119,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [secretsmanager:GetSecretValue]
-                Resource: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseSecretArn'}
+                Resource: !ImportValue {Fn::Sub: 'crimrhyth-${env}-RuntimeDatabaseSecretArn'}
   ApiFunction:
     Type: AWS::Lambda::Function
     Properties:
@@ -149,7 +149,7 @@ Resources:
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
           DB_HOST: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseEndpoint'}
           DB_NAME: !Sub 'crimrhyth_${env}'
-          DB_SECRET_ARN: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseSecretArn'}
+          DB_SECRET_ARN: !ImportValue {Fn::Sub: 'crimrhyth-${env}-RuntimeDatabaseSecretArn'}
   SupportRetrySchedule:
     Type: AWS::Events::Rule
     Properties:
