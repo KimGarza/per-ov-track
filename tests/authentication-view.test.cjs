@@ -109,7 +109,7 @@ test("signup shows email/password confirmation and both social choices, without 
 test("signin, verification and password recovery expose the appropriate dedicated controls", () => {
   for (const [mode, count, action] of [
     ["signin", 2, "Forgot password?"],
-    ["verify", 2, "Resend verification code"],
+    ["verify", 2, "Verify email"],
     ["forgot", 1, "Send verification code"],
     ["reset", 3, "Save new password"],
   ]) {
