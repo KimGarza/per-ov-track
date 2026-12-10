@@ -109,13 +109,20 @@ test("signup shows email/password confirmation and both social choices, without 
 test("signin, verification and password recovery expose the appropriate dedicated controls", () => {
   for (const [mode, count, action] of [
     ["signin", 2, "Forgot password?"],
-    ["verify", 2, "Resend verification code"],
+    ["verify", 2, "Verify email"],
     ["forgot", 1, "Send verification code"],
     ["reset", 3, "Save new password"],
   ]) {
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
     assert.ok(html.includes(action), mode);
+    if (mode === "verify" || mode === "reset") {
+      const code = html.indexOf('aria-label="Verification code"');
+      const resend = html.indexOf('Resend verification code');
+      const submit = html.lastIndexOf(action);
+      assert.ok(code >= 0 && code < resend && resend < submit, mode);
+    }
+    if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
     if (mode === "reset") assert.match(html, /aria-label="New password"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }

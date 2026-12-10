@@ -9,6 +9,10 @@ const deny = () => ({ status: 400, body: { error: resetMessage } });
 const success = (body) => ({ status: 200, body });
 const limited = () => ({ status: 429, body: { error: 'Too many requests. Please try again later.' } });
 
+export const validNewPassword = (password) =>
+  typeof password === 'string' && password.length >= 8 && password.length <= 256 &&
+  /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+
 async function withinLimit(db, key, maximum, seconds) {
   const { rows } = await db.query(
     `INSERT INTO auth_recovery_limits(key,hits,expires_at)
@@ -41,8 +45,7 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
   if (action === 'complete') {
     if (typeof body.grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.grant)) return deny();
     const password = body.password;
-    if (typeof password !== 'string' || password.length < 8 || password.length > 256 ||
-        !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password))
+    if (!validNewPassword(password))
       return { status: 422, body: { error: 'Your password does not meet the requirements.' } };
 
     const client = await db.connect();

@@ -39,7 +39,13 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
         JSON.stringify('file:///fixture/index.mjs'),
       )
       .replace('export async function handler', 'async function handler');
+    const passwordSetup = [];
     const context = {
+      relayFixture: async (operation, payload) => {
+        if (operation !== 'add-google-password') throw new Error('Unexpected relay operation');
+        passwordSetup.push(payload);
+        return { updated: true };
+      },
       ...accounts,
       ...deletion,
       ...access,
@@ -60,7 +66,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     };
     vm.createContext(context);
     vm.runInContext(
-      source + '\nrawPool=async()=>fixtureDb;globalThis.invoke=handler;',
+      source + '\nrawPool=async()=>fixtureDb;relay=relayFixture;globalThis.invoke=handler;',
       context,
     );
     const invoke = (method, route, claims = {}, body = {}) =>
@@ -83,6 +89,21 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           },
         },
       });
+    const auth_time = Math.floor(Date.now() / 1000);
+    const googleClaims = { sub: 'google-sub', email: 'person@gmail.com', 'cognito:username': 'Google_person', auth_time };
+    const password = 'StrongPassword!123';
+    for (const claims of [
+      { ...googleClaims, token_use: 'access' },
+      { ...googleClaims, auth_time: auth_time - 301 },
+      { ...googleClaims, email_verified: 'false' },
+      { ...googleClaims, 'cognito:username': 'native-user' },
+    ]) {
+      assert.ok([401,403].includes((await invoke('POST', '/auth/add-google-password', claims, { password })).statusCode));
+    }
+    assert.equal((await invoke('POST', '/auth/add-google-password', googleClaims, { password: 'weak' })).statusCode, 422);
+    assert.equal(passwordSetup.length, 0);
+    assert.equal((await invoke('POST', '/auth/add-google-password', googleClaims, { password, sub: 'ignored' })).statusCode, 200);
+    assert.deepEqual(passwordSetup.map(payload => payload.sub), ['google-sub']);
     const incomplete = await invoke('POST', '/users/me/sync', {sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'}, {});
     assert.equal(incomplete.statusCode, 200);
     assert.equal(JSON.parse(incomplete.body).termsAccepted, false);

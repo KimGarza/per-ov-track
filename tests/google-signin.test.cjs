@@ -78,7 +78,12 @@ function fixture({ failAccount = false, cancel = false } = {}) {
             },
           };
         if (name.endsWith('/cognito'))
-          return { emailSignIn: async () => session };
+          return {
+            emailSignIn: async () => session,
+            AuthenticationError: class extends Error {
+              constructor(code, message) { super(message); this.code = code; }
+            },
+          };
         if (name.endsWith('/offlineAccess'))
           return { clearOffline: async () => {} };
         if (name.endsWith('/billing'))
@@ -124,7 +129,7 @@ test('both signin methods fail safely when account service is unavailable; cance
       method === 'google'
         ? app.context.signIn('Google')
         : app.context.signInWithEmail('a@example.test', 'Good!123'),
-      /Crimson Rhythm account/,
+      /couldn’t open your account/,
     );
     assert.equal(app.saved.length, 0);
   }
