@@ -367,7 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const url = `${logoutEndpoint}?client_id=${encodeURIComponent(clientId)}&logout_uri=${encodeURIComponent(returnUri)}`;
     if (Platform.OS === 'web') window.location.assign(url);
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
-  }, [session, profile]);
+  }, [session]);
   const value = useMemo(
     () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
     [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
