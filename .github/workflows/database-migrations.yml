@@ -1,0 +1,47 @@
+name: Apply Database Migrations
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      bucket:
+        required: true
+        type: string
+      key:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Apply pending SQL migrations through the private runner
+        shell: bash
+        env:
+          TARGET_ENV: ${{ inputs.target }}
+          BUCKET: ${{ inputs.bucket }}
+          KEY: ${{ inputs.key }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_ENV" in dev|stage|prod) ;; *) exit 1 ;; esac
+          function="crimrhyth-$TARGET_ENV-database-migrator"
+          aws lambda update-function-code --function-name "$function" --s3-bucket "$BUCKET" --s3-key "$KEY" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$function"
+          aws lambda invoke --function-name "$function" \
+            --cli-read-timeout 150 --cli-binary-format raw-in-base64-out \
+            --payload '{"internalOperation":"migrate"}' \
+            "$RUNNER_TEMP/migration-response.json" > "$RUNNER_TEMP/migration-metadata.json"
+          jq -e '.FunctionError == null' "$RUNNER_TEMP/migration-metadata.json" >/dev/null
+          jq -e '.statusCode == 200' "$RUNNER_TEMP/migration-response.json" >/dev/null
+          jq -r '.body | fromjson | "Applied migrations: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/migration-response.json"
