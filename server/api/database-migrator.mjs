@@ -21,13 +21,8 @@ function passwordVerifier(password) {
 }
 
 export async function handler(event) {
-  const resetDevUsers = event?.internalOperation === 'reset-current-dev-users';
-  if (event?.requestContext || (event?.internalOperation !== 'migrate' && !resetDevUsers)) {
+  if (event?.internalOperation !== 'migrate' || event.requestContext) {
     return { statusCode: 403, body: JSON.stringify({ error: 'Migration invocation required' }) };
-  }
-
-  if (resetDevUsers && (process.env.DB_NAME !== 'crimrhyth_dev' || event.confirmation !== 'DELETE DEV USERS')) {
-    return { statusCode: 403, body: JSON.stringify({ error: 'Dev database and reset confirmation required' }) };
   }
 
   let adminPool;
@@ -53,10 +48,6 @@ export async function handler(event) {
     };
 
     adminPool = new pg.Pool({ ...connection, user: admin.username, password: admin.password });
-    if (resetDevUsers) {
-      await adminPool.query(readFileSync(new URL('./migrations/manual_reset_current_dev_users.sql', import.meta.url), 'utf8'));
-      return { statusCode: 200, body: JSON.stringify({ reset: true }) };
-    }
     const migrations = await applyMigrations(adminPool);
     // Supply a SCRAM verifier so PostgreSQL never receives a plaintext password in SQL.
     await adminPool.query(`ALTER ROLE crimson_api_runtime LOGIN PASSWORD '${passwordVerifier(runtime.password)}'`);
@@ -78,7 +69,7 @@ export async function handler(event) {
     console.error('Schema migration or runtime credential check failed', {
       name: error.name, code: error.code,
     });
-    return { statusCode: 503, body: JSON.stringify({ error: resetDevUsers ? 'Dev user reset failed. Check migration Lambda logs.' : 'Database preparation failed' }) };
+    return { statusCode: 503, body: JSON.stringify({ error: 'Database preparation failed' }) };
   } finally {
     await Promise.all([adminPool?.end(), runtimePool?.end()]);
   }
