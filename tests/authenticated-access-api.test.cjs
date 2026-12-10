@@ -89,6 +89,15 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           },
         },
       });
+    const reset = { internalOperation: 'dev-account-reset', action: 'enqueue', source: 'database', confirmation: 'DELETE ALL DEV USERS' };
+    assert.equal((await context.invoke(reset)).statusCode, 403);
+    Object.assign(context.process.env, {
+      APP_ENV: 'dev', DB_NAME: 'crimrhyth_dev', AWS_LAMBDA_FUNCTION_NAME: 'crimrhyth-dev-api-handler',
+    });
+    assert.equal((await context.invoke({ ...reset, confirmation: 'incorrect' })).statusCode, 400);
+    assert.equal((await context.invoke({ ...reset, requestContext: { http: { method: 'POST' } } })).statusCode, 401);
+    assert.equal((await context.invoke({ ...reset, action: 'preview' })).statusCode, 200);
+    context.process.env.APP_ENV = 'prod';
     const auth_time = Math.floor(Date.now() / 1000);
     const googleClaims = { sub: 'google-sub', email: 'person@gmail.com', 'cognito:username': 'Google_person', auth_time };
     const password = 'StrongPassword!123';

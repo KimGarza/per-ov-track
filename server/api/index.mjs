@@ -93,9 +93,9 @@ async function relay(operation, payload) {
   if (result.FunctionError) throw new Error('External service unavailable');
   return JSON.parse(new TextDecoder().decode(result.Payload));
 }
-async function deleteIdentity(sub) {
+async function deleteIdentity(sub, username) {
   if (process.env.EXTERNAL_RELAY_NAME) {
-    await relay('delete-identity', { sub });
+    await relay('delete-identity', { sub, username });
     return;
   }
   const identity = await cognito.send(
@@ -122,6 +122,42 @@ export async function handler(event) {
       headers: { 'cache-control': 'no-store' },
       body: '',
     };
+  }
+  if (event?.internalOperation === 'dev-account-reset' && !event.requestContext) {
+    if (process.env.APP_ENV !== 'dev' || process.env.DB_NAME !== 'crimrhyth_dev' ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME !== 'crimrhyth-dev-api-handler')
+      return json(403, { error: 'Dev reset unavailable' });
+    const { action, source, cursor } = event;
+    if (!['preview', 'enqueue'].includes(action) || !['pool', 'database'].includes(source) ||
+        (cursor != null && (typeof cursor !== 'string' || cursor.length > 4096)) ||
+        (action === 'enqueue' && event.confirmation !== 'DELETE ALL DEV USERS'))
+      return json(400, { error: 'Invalid dev reset request' });
+
+    try {
+      const db = await rawPool();
+      let identities;
+      let next;
+      if (source === 'pool') {
+        ({ identities, next } = await relay('list-dev-reset-identities', { cursor: cursor ?? undefined }));
+      } else {
+        const { rows } = await db.query(
+          'SELECT cognito_sub AS sub FROM users WHERE cognito_sub>$1 ORDER BY cognito_sub LIMIT 25',
+          [cursor ?? ''],
+        );
+        identities = rows;
+        next = rows.length === 25 ? rows.at(-1).sub : null;
+      }
+      if (action === 'enqueue') {
+        for (const identity of identities) {
+          if (!identity.sub) throw new Error('Missing dev identity subject');
+          await requestDeletion(db, identity.sub, identity.username ?? null);
+        }
+      }
+      return json(200, { count: identities.length, next });
+    } catch (error) {
+      console.error('Dev reset batch unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Dev reset batch unavailable' });
+    }
   }
   if (
     event?.internalOperation === 'deletion-maintenance' &&
@@ -542,7 +578,9 @@ export async function handler(event) {
     let db;
     try {
       db = await rawPool();
-      await requestDeletion(db, userId);
+      await requestDeletion(
+        db, userId, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
+      );
     } catch (error) {
       console.error('Account deletion request failed', { name: error.name });
       return json(503, { error: 'Deletion could not be confirmed. Try again.' });
