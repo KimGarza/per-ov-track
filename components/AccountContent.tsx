@@ -1,15 +1,13 @@
 import { userError } from "@/src/services/diagnostics";
 import { apiDelete, ApiError } from "@/src/services/api";
-import { refreshSession } from "@/src/services/auth";
+import { hasRecentAuthentication } from "@/src/services/auth";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { removeAccountStore } from "@/src/services/sync/engine";
 import { ActionButton } from "@/components/ActionButton";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/src/providers/AuthProvider";
-import {
-  confirmPasswordReset,
-  requestPasswordReset,
-} from "@/src/services/cognito";
+import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
+import { AuthenticationError } from "@/src/services/cognito";
 import { passwordRequirements, validPassword } from "@/utils/authValidation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
@@ -43,12 +41,15 @@ export function AccountContent({
     panel: "privacy" | "account-options" | "password" | "delete-account",
   ) => void;
 }) {
-  const { profile, session, signOut } = useAuth();
+  const { profile, session, reauthenticate, signOut } = useAuth();
   const { theme, styles: g } = useAppTheme();
+  const [showReauthentication, setShowReauthentication] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState("");
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recovery] = useState(createRecoveryAttempt);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -64,7 +65,7 @@ export function AccountContent({
       setChooser(false);
     } catch (error) {
       setMessage(
-        userError(error, "Could not complete this request. Please try again."),
+        error instanceof AuthenticationError ? error.message : userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
       setBusy(false);
@@ -87,37 +88,41 @@ export function AccountContent({
       );
       return;
     }
+    if (codeSent && !/^\d{8}$/.test(code.trim())) {
+      setPasswordError("Enter the eight-digit code from your email.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
       if (!codeSent) {
-        await requestPasswordReset(profile.email);
+        await requestRecoveryCode(profile.email);
         setCodeSent(true);
         setMessage("Check your email for the verification code.");
       } else {
-        await confirmPasswordReset(profile.email, code, newPassword);
+        await recovery.complete(profile.email, code, newPassword);
         setCodeSent(false);
         setCode("");
         setNewPassword("");
         setConfirmation("");
-        setMessage("Password updated.");
+        await signOut();
       }
     } catch (error) {
       setPasswordError(
-        userError(error, "Could not complete this request. Please try again."),
+        error instanceof AuthenticationError ? error.message : userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
       setBusy(false);
     }
   }
-  const confirmDelete = () => {
+  const confirmDelete = (token: string) => {
     if (Platform.OS === "web") {
       if (
         globalThis.confirm(
           "Permanently delete your account and saved cycle data? This cannot be undone.",
         )
       )
-        void deleteAccount();
+        void deleteAccount(token);
       return;
     }
     Alert.alert(
@@ -129,32 +134,48 @@ export function AccountContent({
           text: "Delete account",
           style: "destructive",
           onPress: () => {
-            void deleteAccount();
+            void deleteAccount(token);
           },
         },
       ],
     );
   };
-  async function deleteAccount() {
+  function beginDeletion() {
     if (!session || !base) {
       setMessage("Connect to the internet to delete your account.");
       return;
     }
+    if (!hasRecentAuthentication(session.idToken)) {
+      setShowReauthentication(true);
+      return;
+    }
+    confirmDelete(session.idToken);
+  }
+
+  async function reauthenticateForDeletion(method: "password" | "Google" | "SignInWithApple") {
     setBusy(true);
     setMessage("");
     try {
-      const current = await refreshSession(session);
-      if (!current) {
-        setMessage("Sign out and sign in again, then return here to delete your account.");
-        return;
+      const token = await reauthenticate(method, reauthPassword);
+      if (token) {
+        setShowReauthentication(false);
+        setReauthPassword("");
+        confirmDelete(token);
       }
-      const result = await apiDelete<{ deleted: boolean; pending?: boolean }>("/users/me", { token: current.idToken });
-      if (result.pending) {
-        setMessage("Your deletion request was accepted and is still processing.");
-        return;
-      }
-      if (!result.deleted) throw new Error("Account deletion was not confirmed.");
-      // Server deletion is confirmed. Local cleanup is best-effort and sign-out always follows.
+    } catch (error) {
+      setMessage(error instanceof AuthenticationError ? error.message : userError(error, "Could not verify your sign-in. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteAccount(token: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await apiDelete<{ deleted: boolean; pending?: boolean }>("/users/me", { token });
+      if (!result.deleted && !result.pending) throw new Error("Account deletion was not confirmed.");
+      // A durable pending deletion already disables account access.
       if (profile?.sub) {
         const sub = profile.sub;
         await removeAccountStore(sub).catch(() => {});
@@ -174,10 +195,12 @@ export function AccountContent({
           );
       }
       await signOut().catch(() => {});
+      if (result.pending && Platform.OS !== "web") Alert.alert("Deletion requested", "Your account is disabled and deletion is still processing.");
       router.replace("/welcome");
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        setMessage("Sign out and sign in again, then return here to delete your account.");
+        setShowReauthentication(true);
+        setMessage("Verify your sign-in to continue deleting this account.");
       } else {
         setMessage(userError(error, "Could not confirm deletion. Try again or contact support."));
       }
@@ -345,16 +368,34 @@ export function AccountContent({
         <View style={{ gap: 16 }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be
-            undone. For security, sign in again if you signed in more than five minutes ago. Deleting your account does not cancel a store subscription;
+            undone. You may be asked to verify your sign-in. Deleting your account does not cancel a store subscription;
             cancel it in Subscription / Billing first.
           </Text>
           <ActionButton
             variant="danger"
             disabled={busy}
-            onPress={confirmDelete}
+            onPress={beginDeletion}
           >
             Delete account
           </ActionButton>
+          {showReauthentication && (
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: theme.colors.text }}>Verify your sign-in to continue.</Text>
+              {profile?.email && (
+                <>
+                  <AuthField label="Password" value={reauthPassword} onChange={setReauthPassword} password disabled={busy} />
+                  <ActionButton disabled={busy || !reauthPassword} onPress={() => void reauthenticateForDeletion("password")}>
+                    Verify password
+                  </ActionButton>
+                </>
+              )}
+              <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("Google")}>Verify with Google</ActionButton>
+              <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("SignInWithApple")}>Verify with Apple</ActionButton>
+              <ActionButton disabled={busy} onPress={() => { setShowReauthentication(false); setReauthPassword(""); }}>
+                Cancel
+              </ActionButton>
+            </View>
+          )}
         </View>
       )}
       {busy && <ActivityIndicator color={theme.colors.primary} />}

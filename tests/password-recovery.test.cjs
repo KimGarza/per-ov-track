@@ -13,6 +13,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const query = db.query.bind(db);
     const emails = [];
     const updates = [];
+    let ambiguous = true;
     const address = 'test@example.test';
     const account = { username: 'native-user', sub: 'native-sub' };
     const validPassword = 'NewPassword!12';
@@ -21,7 +22,11 @@ test('recovery limits requests and requires a verified, single-use grant before 
       db: { query, connect: async () => ({ query, release() {} }) },
       lookup: async (email) => email === address ? account : null,
       send: async (email) => { if (email.deliver) emails.push(email); },
-      setPassword: async (...args) => { updates.push(args); return { updated: true }; },
+      setPassword: async (...args) => {
+        if (ambiguous) throw new Error('Cognito response timed out');
+        updates.push(args);
+        return { updated: true };
+      },
     });
 
     const unknown = await request('start', { email: 'unknown@example.test' });
@@ -46,6 +51,10 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
     assert.equal(updates.length, 0);
     assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0);
+    await assert.rejects(request('complete', { email: address, grant, password: validPassword }), /timed out/);
+    const pending = await query('SELECT reset_at::text AS reset_at FROM auth_password_reset_cutoffs');
+    assert.equal(pending.rows[0].reset_at, 'infinity');
+    ambiguous = false;
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
     const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');
     assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);

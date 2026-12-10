@@ -79,7 +79,8 @@ function render(mode) {
           if (name === "./AuthButton") return load("components/AuthButton.tsx");
           if (name.includes("authValidation"))
             return load("utils/authValidation.ts");
-          if (/services\/(cognito|api|passwordRecovery)$/.test(name)) return {};
+          if (name.endsWith("/passwordRecovery")) return { createRecoveryAttempt: () => ({}) };
+          if (/services\/(cognito|api)$/.test(name)) return {};
           throw Error(name);
         },
       },
