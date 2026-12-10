@@ -89,6 +89,15 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           },
         },
       });
+    const reset = { internalOperation: 'dev-account-reset', action: 'enqueue', source: 'database', confirmation: 'DELETE ALL DEV USERS' };
+    assert.equal((await context.invoke(reset)).statusCode, 403);
+    Object.assign(context.process.env, {
+      APP_ENV: 'dev', DB_NAME: 'crimrhyth_dev', AWS_LAMBDA_FUNCTION_NAME: 'crimrhyth-dev-api-handler',
+    });
+    assert.equal((await context.invoke({ ...reset, confirmation: 'incorrect' })).statusCode, 400);
+    assert.equal((await context.invoke({ ...reset, requestContext: { http: { method: 'POST' } } })).statusCode, 401);
+    assert.equal((await context.invoke({ ...reset, action: 'preview' })).statusCode, 200);
+    context.process.env.APP_ENV = 'prod';
     const auth_time = Math.floor(Date.now() / 1000);
     const googleClaims = { sub: 'google-sub', email: 'person@gmail.com', 'cognito:username': 'Google_person', auth_time };
     const password = 'StrongPassword!123';
@@ -113,6 +122,16 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);
     assert.equal((await invoke('POST', '/db-test')).statusCode, 404);
+    const alias = { sub: 'linked-apple', origin_jti: 'linked-apple-session',
+      'cognito:username': 'SignInWithApple_linked',
+      identities: JSON.stringify([{ providerName: 'SignInWithApple', userId: 'linked-apple-id' }]) };
+    const linkedSignup = await invoke('POST', '/users/me/sync', alias);
+    assert.equal(linkedSignup.statusCode, 200);
+    assert.equal(JSON.parse(linkedSignup.body).user.id, JSON.parse(signup.body).user.id);
+    assert.equal(JSON.parse(linkedSignup.body).termsAccepted, true);
+    const linkedProfile = await invoke('GET', '/users/me', alias);
+    assert.equal(linkedProfile.statusCode, 200);
+    assert.equal(JSON.parse(linkedProfile.body).user.id, JSON.parse(signup.body).user.id);
     // A bulk reset gives many tombstones the same revision.
     const { handleCycleSync } = await import('../server/api/cycle-sync.mjs');
     await db.query(`INSERT INTO cycle_sync_accounts(user_id,revision)
