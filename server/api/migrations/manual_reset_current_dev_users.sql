@@ -1,5 +1,5 @@
--- Run this whole file in one session on the dev database as the migration owner.
--- Kept outside the numbered migrations so deploys never perform this reset.
+-- Invoked manually by the dev reset workflow through the database migrator.
+-- The manual filename keeps it out of automatic numbered migrations.
 BEGIN;
 
 DO $reset$

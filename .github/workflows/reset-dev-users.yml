@@ -1,0 +1,49 @@
+name: Reset Dev Database Users
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type DELETE DEV USERS to permanently delete dev database users and their data'
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: reset-crimson-dev-database-users
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Verify reset confirmation
+        env:
+          RESET_CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [[ "$RESET_CONFIRMATION" != 'DELETE DEV USERS' ]]; then
+            echo "::error::Type DELETE DEV USERS to confirm."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Reset dev database users
+        run: |
+          aws lambda invoke \
+            --function-name crimrhyth-dev-database-migrator \
+            --cli-read-timeout 150 \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"internalOperation":"reset-current-dev-users","confirmation":"DELETE DEV USERS"}' \
+            "$RUNNER_TEMP/dev-reset-response.json" > "$RUNNER_TEMP/dev-reset-metadata.json"
+          jq -e '.StatusCode == 200 and .FunctionError == null' "$RUNNER_TEMP/dev-reset-metadata.json" >/dev/null
+          jq -e '.statusCode == 200 and (.body | fromjson | .reset == true)' "$RUNNER_TEMP/dev-reset-response.json" >/dev/null
+          echo "Dev database user reset completed."
