@@ -188,7 +188,11 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.deepEqual((await db.query('SELECT token_family FROM auth_session_revocations')).rows, [
       { token_family: 'session-one' },
     ]);
-    await db.query("INSERT INTO auth_password_reset_cutoffs VALUES('api-user', TO_TIMESTAMP(2000))");
+    await db.query("INSERT INTO auth_password_reset_cutoffs VALUES('api-user', 'infinity')");
+    assert.equal((await invoke('GET', '/billing/status', {
+      origin_jti: 'pending-reset-session', auth_time: Math.floor(Date.now() / 1000),
+    })).statusCode, 401);
+    await db.query("UPDATE auth_password_reset_cutoffs SET reset_at=TO_TIMESTAMP(2000) WHERE cognito_sub='api-user'");
     for (const auth_time of [undefined, 'invalid', 1999, 2000]) {
       const refreshed = { origin_jti: 'new-session', auth_time, iat: 3000 };
       assert.equal((await invoke('GET', '/billing/status', refreshed)).statusCode, 401);

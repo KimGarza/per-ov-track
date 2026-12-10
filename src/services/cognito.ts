@@ -43,8 +43,6 @@ export const confirmEmailAccount = (email: string, code: string, session?: strin
     Username: normalizeEmail(email), ConfirmationCode: code.trim(), ...(session && { Session: session }),
   });
 export const resendEmailCode = (email: string) => cognitoRequest('ResendConfirmationCode', { Username: normalizeEmail(email) });
-export const requestPasswordReset = (email: string) => cognitoRequest('ForgotPassword', { Username: normalizeEmail(email) });
-export const confirmPasswordReset = (email: string, code: string, password: string) => cognitoRequest('ConfirmForgotPassword', { Username: normalizeEmail(email), ConfirmationCode: code.trim(), Password: password });
 type SignInResult = {
   ChallengeName?: string;
   AuthenticationResult?: { AccessToken: string; IdToken: string; RefreshToken?: string; ExpiresIn: number };

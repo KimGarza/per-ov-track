@@ -32,3 +32,25 @@ export async function completePasswordRecovery(email: string, grant: string, pas
     throw error;
   }
 }
+
+
+export function createRecoveryAttempt() {
+  let verified: { email: string; code: string; grant: string } | undefined;
+  return {
+    clear() { verified = undefined; },
+    async complete(address: string, input: string, password: string) {
+      const email = normalizeEmail(address);
+      const code = input.trim();
+      if (verified?.email !== email || verified.code !== code)
+        verified = { email, code, grant: await verifyRecoveryCode(email, code) };
+      try {
+        await completePasswordRecovery(email, verified.grant, password);
+        verified = undefined;
+      } catch (error) {
+        if (error instanceof AuthenticationError && error.code === 'InvalidResetGrant')
+          verified = undefined;
+        throw error;
+      }
+    },
+  };
+}

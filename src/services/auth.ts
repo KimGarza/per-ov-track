@@ -18,7 +18,7 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
 const storageKey = 'crimson-rhythm-session-v1';
 
 export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number };
-export type Profile = { sub: string; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string };
+export type Profile = { sub: string; auth_time?: number; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string };
 
 export function authConfig() {
   if (!domain || !clientId) throw new Error('Cognito is not configured. Set EXPO_PUBLIC_COGNITO_DOMAIN and EXPO_PUBLIC_COGNITO_CLIENT_ID.');
@@ -40,10 +40,16 @@ export function decodeProfile(idToken: string): Profile {
   } catch { return { sub: '' }; }
 }
 
+export function hasRecentAuthentication(idToken: string) {
+  const authTime = decodeProfile(idToken).auth_time;
+  const now = Math.floor(Date.now() / 1000);
+  return typeof authTime === 'number' && authTime >= now - 300 && authTime <= now + 30;
+}
+
 export function toSession(token: AuthSession.TokenResponse, previous?: Session): Session {
-  if (!token.accessToken || !(token.idToken ?? previous?.idToken)) throw new Error('Cognito did not return the expected tokens.');
+  if (!token.accessToken || !token.idToken) throw new Error('Cognito did not return the expected tokens.');
   return {
-    accessToken: token.accessToken, idToken: token.idToken ?? previous!.idToken,
+    accessToken: token.accessToken, idToken: token.idToken,
     refreshToken: token.refreshToken ?? previous?.refreshToken,
     expiresAt: Math.floor(Date.now() / 1000) + (token.expiresIn ?? 3600),
   };

@@ -51,28 +51,50 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const { rows: [reset] } = await client.query(
+      const findReset = () => client.query(
         'SELECT email_key,username,subject FROM auth_password_resets WHERE grant_digest=$1 AND email_key=$2 AND expires_at>NOW() FOR UPDATE',
         [digest(secret, 'grant', body.grant), emailKey],
       );
+      const { rows: [candidate] } = await findReset();
+      if (!candidate) {
+        await client.query('ROLLBACK');
+        return deny();
+      }
+      await lockAccountLifecycle(client, candidate.subject);
+      if (await hasDeletionRecord(client, candidate.subject)) {
+        await client.query('ROLLBACK');
+        return deny();
+      }
+      // Persist the cutoff before calling a service that can succeed independently.
+      // Retain it even when a timeout leaves the password outcome unknown.
+      await client.query(
+        `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
+         VALUES($1,'infinity')
+         ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
+        [candidate.subject],
+      );
+      await client.query('COMMIT');
+
+      await client.query('BEGIN');
+      const { rows: [reset] } = await findReset();
       if (reset) await lockAccountLifecycle(client, reset.subject);
-      if (!reset || await hasDeletionRecord(client, reset.subject)) {
+      if (!reset || reset.subject !== candidate.subject || await hasDeletionRecord(client, reset.subject)) {
         await client.query('ROLLBACK');
         return deny();
       }
       const result = await setPassword(reset.username, reset.subject, email, password);
+      // A definite response ends the temporary block. If the request throws, the
+      // already-committed block remains in place until a verified retry completes.
+      await client.query(
+        'UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp() WHERE cognito_sub=$1',
+        [reset.subject],
+      );
       if (!result.updated) {
-        await client.query('ROLLBACK');
+        await client.query('COMMIT');
         return result.invalidPassword
           ? { status: 422, body: { error: 'Choose a different password that meets the requirements.' } }
           : deny();
       }
-      await client.query(
-        `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
-         VALUES($1,clock_timestamp())
-         ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
-        [reset.subject],
-      );
       await client.query('DELETE FROM auth_password_resets WHERE email_key=$1', [reset.email_key]);
       await client.query('COMMIT');
       return success({ updated: true });

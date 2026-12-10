@@ -1,6 +1,6 @@
 import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
-import { apiPost } from '@/src/services/api';
+import { apiPost, onSessionRejected } from '@/src/services/api';
 import { reportError } from '@/src/services/diagnostics';
 import { AppState, Platform } from 'react-native';
 import { AuthenticationError, emailSignIn, signInAfterConfirmation } from '@/src/services/cognito';
@@ -20,6 +20,7 @@ import * as WebBrowser from 'expo-web-browser';
 import {
   authConfig,
   invalidateSessions,
+  hasRecentAuthentication,
   decodeProfile,
   loadSession,
   redirectUri,
@@ -49,6 +50,7 @@ type AuthContextValue = {
   addGooglePassword: (email: string, password: string) => Promise<void>;
   signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
   signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: boolean) => Promise<void>;
+  reauthenticate: (method: 'Google' | 'SignInWithApple' | 'password', password?: string) => Promise<string | undefined>;
   signOut: () => Promise<void>;
 };
 const Context = createContext<AuthContextValue | null>(null);
@@ -275,6 +277,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
+  const reauthenticate = useCallback(async (
+    method: 'Google' | 'SignInWithApple' | 'password',
+    password?: string,
+  ) => {
+    const attempt = generation.current;
+    if (!profile?.sub) return;
+    const next = method === 'password'
+      ? await emailSignIn(profile.email ?? '', password ?? '')
+      : await federatedSession(method);
+    if (!next) return;
+    if (attempt !== generation.current || decodeProfile(next.idToken).sub !== profile.sub) {
+      await revokeSession(next, false);
+      throw new AuthenticationError('AccountMismatch', 'Choose the account you are currently signed in to.');
+    }
+    if (!hasRecentAuthentication(next.idToken)) {
+      await revokeSession(next, false);
+      throw new AuthenticationError('SignInTooOld', 'A fresh sign-in is required to delete your account.');
+    }
+    return next.idToken;
+  }, [federatedSession, profile]);
+
+  useEffect(() => {
+    if (!session) return;
+    const attempt = generation.current;
+    return onSessionRejected?.((token) => {
+      if (attempt !== generation.current || token !== session.idToken) return;
+      generation.current++;
+      invalidateSessions();
+      setSession(null);
+      setProfile(null);
+      setTermsAccepted(false);
+      setAccountPending(false);
+      setAccountError('');
+      void saveSession(null).catch(() => {});
+      const sub = decodeProfile(token).sub;
+      if (sub) void clearOffline(sub).catch(() => {});
+    });
+  }, [session]);
+
   const retryAccount = useCallback(async () => {
     if (!session) return;
     const attempt = generation.current;
@@ -332,8 +373,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session, profile]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, signOut }),
-    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, signOut],
+    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
+    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

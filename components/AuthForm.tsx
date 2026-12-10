@@ -1,3 +1,4 @@
+import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalContent } from "./LegalContent";
 import { useAuth } from "@/src/providers/AuthProvider";
@@ -5,8 +6,6 @@ import {
   AuthenticationError,
   confirmEmailAccount,
   createEmailAccount,
-  confirmPasswordReset,
-  requestPasswordReset,
   resendEmailCode,
 } from "@/src/services/cognito";
 import {
@@ -158,6 +157,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const { styles: g, theme } = useAppTheme();
   const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string }>();
   const inFlight = useRef(false);
+  const [recovery] = useState(createRecoveryAttempt);
   const [email, setEmail] = useState(
     typeof params.email === "string" ? params.email : "",
   );
@@ -188,7 +188,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   ) : undefined;
   const confirmError = submitted && choosingPassword && (!confirm || confirm !== password)
     ? confirm ? "Passwords must match." : "Confirm your password." : undefined;
-  const validCode = /^\d{6,8}$/.test(code.trim());
+  const validCode = (mode === "reset" ? /^\d{8}$/ : /^\d{6}$/).test(code.trim());
   const codeError = submitted && needsCode && !validCode ? "Enter the code from your email." : undefined;
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current) return;
@@ -314,11 +314,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
       }
       if (mode === "forgot") {
-        await requestPasswordReset(address);
+        await requestRecoveryCode(address);
         router.push({ pathname: "/reset-password", params: { email: address } });
       }
       if (mode === "reset") {
-        await confirmPasswordReset(address, code, password);
+        await recovery.complete(address, code, password);
         setCode("");
         setPassword("");
         setConfirm("");
@@ -428,7 +428,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     return;
                   }
                   requestCode(async () => {
-                    await requestPasswordReset(email);
+                    await requestRecoveryCode(email);
+                    recovery.clear();
                     setCode("");
                     setSubmitted(false);
                     setMessage(resetDeliveryMessage);

@@ -23,6 +23,13 @@ export class ApiError extends Error {
   }
 }
 
+const rejectedSessions = new Set<(token: string) => void>();
+
+export function onSessionRejected(listener: (token: string) => void) {
+  rejectedSessions.add(listener);
+  return () => { rejectedSessions.delete(listener); };
+}
+
 async function apiRequest<T>(
   path: string,
   options: {
@@ -56,6 +63,8 @@ async function apiRequest<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
+      if (response.status === 401 && options.token)
+        rejectedSessions.forEach(listener => listener(options.token!));
       reportError("api-http", new Error("HTTP failure"), {
         status: response.status,
         requestId: response.headers?.get?.("x-amzn-requestid") ?? undefined,
