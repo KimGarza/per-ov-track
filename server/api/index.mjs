@@ -1,6 +1,6 @@
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
-import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
+import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion, lockAccountLifecycle } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
@@ -26,7 +26,7 @@ import {
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
-import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
+import { cleanPasswordRecovery, handlePasswordRecovery, validNewPassword } from './password-recovery.mjs';
 
 const secrets = new SecretsManagerClient({});
 const emailClient = new SESv2Client({});
@@ -246,6 +246,48 @@ export async function handler(event) {
     }
   } catch {
     return json(503, { error: 'Unable to verify your session.' });
+  }
+  if (method === 'POST' && path.endsWith('/auth/add-google-password')) {
+    const now = Math.floor(Date.now() / 1000);
+    const email = typeof tokenClaims.email === 'string' ? tokenClaims.email.trim().toLowerCase() : '';
+    const username = tokenClaims['cognito:username'];
+    if (typeof username !== 'string' || !/^google_/i.test(username) ||
+        !authTime || authTime > now || now - authTime > 300 ||
+        !verifiedEmail(tokenClaims.email_verified) || !email.endsWith('@gmail.com')) {
+      return json(403, { error: 'A recently verified Google sign-in is required.' });
+    }
+    let input;
+    try {
+      if (event.isBase64Encoded || typeof event.body !== 'string' || event.body.length > 4096)
+        return json(400, { error: 'Invalid password setup request.' });
+      input = JSON.parse(event.body);
+    } catch {
+      return json(400, { error: 'Invalid password setup request.' });
+    }
+    if (!validNewPassword(input?.password)) return json(422, { error: 'Invalid password.' });
+
+    let client;
+    try {
+      client = await (await rawPool()).connect();
+      await client.query('BEGIN');
+      await lockAccountLifecycle(client, userId);
+      if (await hasDeletionRecord(client, userId)) {
+        await client.query('ROLLBACK');
+        return json(403, { error: 'Account is unavailable.' });
+      }
+      const result = await relay('add-google-password', { sub: userId, username, email, password: input.password });
+      await client.query('COMMIT');
+      if (result.updated) return json(200, { updated: true });
+      if (result.invalidPassword) return json(422, { error: 'Invalid password.' });
+      if (result.alreadyHasPassword) return json(409, { error: 'Account already has a password.' });
+      return json(403, { error: 'This Google identity cannot add a password.' });
+    } catch (error) {
+      await client?.query('ROLLBACK').catch(() => {});
+      console.error('Google password setup unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Password setup is temporarily unavailable.' });
+    } finally {
+      client?.release();
+    }
   }
   let paidDb;
   const pool = async () => paidDb ?? (await rawPool());

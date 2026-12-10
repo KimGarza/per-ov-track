@@ -141,7 +141,7 @@ export function AuthErrorNotice({ children }: { children: string }) {
       borderColor: color, borderWidth: 1, borderRadius: theme.radius.sm,
       paddingHorizontal: 10, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 9,
     }}>
-      <View accessible={false} style={{
+      <View aria-hidden style={{
         borderWidth: 1, borderColor: color, borderRadius: 8, width: 16, height: 16,
         alignItems: "center", justifyContent: "center",
       }}>
@@ -154,7 +154,7 @@ export function AuthErrorNotice({ children }: { children: string }) {
 }
 
 export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
+  const { session, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
   const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string }>();
   const inFlight = useRef(false);
@@ -171,6 +171,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [googlePasswordEmail, setGooglePasswordEmail] = useState<string>();
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   if (session) return <Redirect href="/" />;
   const emailError =
@@ -200,8 +201,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
     } catch (e) {
       if (e instanceof AuthenticationError && mode === "signin" && e.code === "PasswordResetRequiredException") {
         router.push({ pathname: "/forgot-password", params: { email: normalizeEmail(email) } });
+      } else if (e instanceof AuthenticationError && mode === "signin" && e.code === "UserNotConfirmedException") {
+        router.push({ pathname: "/verify-email", params: { email: normalizeEmail(email), request: "1" } });
       } else if (e instanceof AuthenticationError && mode === "signin" &&
-          ["NotAuthorizedException", "UserNotFoundException", "UserNotConfirmedException"].includes(e.code)) {
+          ["NotAuthorizedException", "UserNotFoundException"].includes(e.code)) {
         setError("Email or password is incorrect.");
       } else if (e instanceof ApiError && e.status === 429) {
         setError("Too many requests. Please wait before trying again.");
@@ -256,7 +259,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
     void run(async () => {
       const address = normalizeEmail(email);
       if (mode === "signup") {
-        const { Session } = await createEmailAccount(address, password);
+        const signup = await createEmailAccount(address, password).catch((error) => {
+          if (error instanceof AuthenticationError &&
+              error.code === "UsernameExistsException" && address.endsWith("@gmail.com")) {
+            setGooglePasswordEmail(address);
+            setError("Already using Google for this email? Verify your Google account to add a password.");
+            return null;
+          }
+          throw error;
+        });
+        if (!signup) return;
+        const { Session } = signup;
         if (Session) {
           const now = Date.now();
           for (const [key, pending] of pendingConfirmations)
@@ -400,6 +413,30 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   onSubmit={submit}
                 />
               )}
+              {mode === "verify" && verificationRequested && (
+                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
+                  if (!validEmail(normalizeEmail(email))) { setSubmitted(true); return; }
+                  requestVerification();
+                }}>
+                  <Text style={g.linkText}>Resend verification code</Text>
+                </Pressable>
+              )}
+              {mode === "reset" && (
+                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
+                  if (!validEmail(normalizeEmail(email))) {
+                    router.replace({ pathname: "/forgot-password", params: { email } });
+                    return;
+                  }
+                  requestCode(async () => {
+                    await requestPasswordReset(email);
+                    setCode("");
+                    setSubmitted(false);
+                    setMessage(resetDeliveryMessage);
+                  });
+                }}>
+                  <Text style={g.linkText}>Resend verification code</Text>
+                </Pressable>
+              )}
               {needsPassword && (
                 <AuthField
                   label={
@@ -493,41 +530,20 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onPress={submit}
               />
 
+              {mode === "signup" && agreed && googlePasswordEmail === normalizeEmail(email) &&
+                validPassword(password) && password === confirm && (
+                  <AuthButton
+                    label="Verify with Google to add password"
+                    disabled={busy}
+                    onPress={() => void run(() => addGooglePassword(googlePasswordEmail, password))}
+                  />
+              )}
+
               {busy && (
                 <ActivityIndicator
                   color={theme.colors.rose}
                   accessibilityLabel="Completing authentication"
                 />
-              )}
-              {mode === "verify" && verificationRequested && (
-                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
-                  if (!validEmail(normalizeEmail(email))) { setSubmitted(true); return; }
-                  requestVerification();
-                }}>
-                  <Text style={g.linkText}>Resend verification code</Text>
-                </Pressable>
-              )}
-              {mode === "reset" && (
-                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
-                  if (!validEmail(normalizeEmail(email))) {
-                    router.replace({ pathname: "/forgot-password", params: { email } });
-                    return;
-                  }
-                  requestCode(async () => {
-                    await requestPasswordReset(email);
-                    setCode("");
-                    setSubmitted(false);
-                    setMessage(resetDeliveryMessage);
-                  });
-                }}>
-                  <Text style={g.linkText}>Resend verification code</Text>
-                </Pressable>
-              )}
-              {mode === "signin" && (
-                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction}
-                  onPress={() => router.push({ pathname: "/verify-email", params: { email, request: "1" } })}>
-                  <Text style={g.linkText}>Resend email verification code</Text>
-                </Pressable>
               )}
               {mode === "signin" && (
                 <Pressable
@@ -557,15 +573,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         label="Google"
                         provider="google"
                         disabled={busy}
-                        onPress={() => {
-                          void run(() =>
-                            signIn(
-                              "Google",
-                              mode === "signup" ? "signup" : "login",
-                              false,
-                            ),
-                          );
-                        }}
+                        onPress={() => void run(() => signIn("Google"))}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -573,15 +581,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         label="Apple"
                         provider="apple"
                         disabled={busy}
-                        onPress={() => {
-                          void run(() =>
-                            signIn(
-                              "SignInWithApple",
-                              mode === "signup" ? "signup" : "login",
-                              false,
-                            ),
-                          );
-                        }}
+                        onPress={() => void run(() => signIn("SignInWithApple"))}
                       />
                     </View>
                   </View>

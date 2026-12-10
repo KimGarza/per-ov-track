@@ -18,15 +18,37 @@ const options = {
 };
 const poolId = () => process.env.COGNITO_USER_POOL_ID;
 const attribute = (user, name) => user.UserAttributes?.find((item) => item.Name === name)?.Value;
-async function recoverableIdentity(client, username) {
+async function verifiedIdentity(client, username) {
   try {
     const user = await client.send(new AdminGetUserCommand({ UserPoolId: poolId(), Username: username }));
-    if (!user.Enabled || !['CONFIRMED', 'RESET_REQUIRED'].includes(user.UserStatus) ||
-        !user.Username || /^(google|signinwithapple)_/i.test(user.Username) ||
-        attribute(user, 'email_verified') !== 'true' || !attribute(user, 'sub')) return null;
+    if (!user.Enabled || !user.Username || attribute(user, 'email_verified') !== 'true' ||
+        !attribute(user, 'sub')) return null;
     return user;
   } catch (error) {
     if (error.name === 'UserNotFoundException') return null;
+    throw error;
+  }
+}
+
+const isGoogleGmail = (user) => /^google_/i.test(user.Username) &&
+  attribute(user, 'email')?.trim().toLowerCase().endsWith('@gmail.com');
+async function recoverableIdentity(client, username) {
+  const user = await verifiedIdentity(client, username);
+  if (!user || !['CONFIRMED', 'RESET_REQUIRED'].includes(user.UserStatus) ||
+      (/^(google|signinwithapple)_/i.test(user.Username) && !isGoogleGmail(user))) return null;
+  return user;
+}
+
+async function setPermanentPassword(client, username, password) {
+  try {
+    await client.send(new AdminSetUserPasswordCommand({
+      UserPoolId: poolId(), Username: username, Password: password, Permanent: true,
+    }));
+    return { updated: true };
+  } catch (error) {
+    if (['InvalidPasswordException', 'PasswordHistoryPolicyViolationException'].includes(error.name))
+      return { invalidPassword: true };
+    if (error.name === 'UserNotFoundException') return { updated: false };
     throw error;
   }
 }
@@ -91,22 +113,20 @@ export async function handler(event) {
     }));
     return { sent: true };
   }
+  if (event.operation === 'add-google-password') {
+    const client = new CognitoIdentityProviderClient(options);
+    const user = await verifiedIdentity(client, event.username);
+    if (!user || !isGoogleGmail(user) || attribute(user, 'sub') !== event.sub ||
+        attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
+    if (user.UserStatus !== 'EXTERNAL_PROVIDER') return { alreadyHasPassword: true };
+    return setPermanentPassword(client, user.Username, event.password);
+  }
   if (event.operation === 'recovery-complete') {
     const client = new CognitoIdentityProviderClient(options);
     const user = await recoverableIdentity(client, event.username);
     if (!user || attribute(user, 'sub') !== event.sub ||
         attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
-    try {
-      await client.send(new AdminSetUserPasswordCommand({
-        UserPoolId: poolId(), Username: user.Username, Password: event.password, Permanent: true,
-      }));
-      return { updated: true };
-    } catch (error) {
-      if (['InvalidPasswordException', 'PasswordHistoryPolicyViolationException'].includes(error.name))
-        return { invalidPassword: true };
-      if (error.name === 'UserNotFoundException') return { updated: false };
-      throw error;
-    }
+    return setPermanentPassword(client, user.Username, event.password);
   }
   if (event.operation === 'delete-identity') {
     if (

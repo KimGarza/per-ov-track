@@ -116,6 +116,13 @@ test("signin, verification and password recovery expose the appropriate dedicate
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
     assert.ok(html.includes(action), mode);
+    if (mode === "verify" || mode === "reset") {
+      const code = html.indexOf('aria-label="Verification code"');
+      const resend = html.indexOf('Resend verification code');
+      const submit = html.lastIndexOf(action);
+      assert.ok(code >= 0 && code < resend && resend < submit, mode);
+    }
+    if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
     if (mode === "reset") assert.match(html, /aria-label="New password"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }
