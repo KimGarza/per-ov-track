@@ -1,0 +1,35 @@
+name: Reset Dev Accounts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type DELETE ALL DEV USERS to permanently clear dev accounts
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: crimson-dev-account-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.ref_name == 'dev' && inputs.confirmation == 'DELETE ALL DEV USERS'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Reset the dev account data and Cognito identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          printf '%s\n' 'DELETE ALL DEV USERS' | node scripts/reset-dev-accounts.mjs "$account" --apply

@@ -1,3 +1,4 @@
+import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalContent } from "./LegalContent";
@@ -385,6 +386,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         ? "Enter the code from your email and choose a new password."
                         : "Choose how you want to sign-in."}
               </Text>
+              {social && <DevAccountReset />}
               {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>

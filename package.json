@@ -41,6 +41,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "dev:reset-bridge": "node scripts/dev-reset-bridge.mjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",

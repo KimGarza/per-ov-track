@@ -29,3 +29,30 @@ This removes account data through the same cascade as individual deletion.
 Schema, shared reference data, deletion tombstones, and hashed free-access
 windows remain. Run the preview again to check what remains after the queue has
 drained. The reset does not stop concurrent registrations.
+
+### Reset from the local web app
+
+Start the app on `http://localhost:8081`. In another terminal using AWS
+credentials authorized to invoke the dev API Lambda, run
+`npm run dev:reset-bridge -- <AWS_ACCOUNT_ID>`. On the welcome, sign-in, or
+sign-up screen, hold Ctrl and press Space three times. Select **Delete all dev
+users** to preview the counts and type **DELETE ALL DEV USERS** to apply.
+The bridge binds to loopback, accepts only the configured local web origin, and
+keeps AWS credentials in the terminal process. Stop the bridge when finished.
+
+The **Reset Dev Accounts** workflow also supports a manual run on `dev` with
+the same typed confirmation. Account wipes are separate from deploys and SQL
+migrations.
+
+### Deploy backend changes
+
+**Deploy API** runs for backend changes. It calls **Apply Database Migrations**
+before publishing either the API or external relay code. The private migrator
+applies only pending SQL. Backend-only changes do not start **Deploy
+Environment Infra**. Changes to infrastructure templates still use the infra
+workflow to create or update the stacks, including bootstrap for new environments.
+
+The API and database workflows use the environment's existing AWS role. That
+role needs `lambda:UpdateFunctionCode` and `lambda:GetFunctionConfiguration` on
+the API, relay, and migrator functions, and `lambda:InvokeFunction` on the
+migrator and API health check. The workflows do not add IAM permissions.

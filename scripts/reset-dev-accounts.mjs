@@ -70,7 +70,12 @@ try {
       if (!result.processed) break;
       processed += result.processed;
     }
-    console.log(`Processed ${processed} deletion jobs. Deferred jobs remain in the existing retry queue.`);
+    const remainingUsers = scan('preview', 'database');
+    const remainingIdentities = scan('preview', 'pool');
+    console.log(`Processed ${processed} deletion jobs. Remaining dev app users: ${remainingUsers}. Remaining dev Cognito identities: ${remainingIdentities}.`);
+    if (remainingUsers || remainingIdentities) {
+      console.log('Reset is still pending. The scheduled worker retries deferred jobs. Re-run the preview to verify completion.');
+    }
   }
 } finally {
   rmSync(directory, { recursive: true, force: true });

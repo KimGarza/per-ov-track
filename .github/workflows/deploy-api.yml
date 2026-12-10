@@ -1,0 +1,104 @@
+name: Deploy API
+
+on:
+  push:
+    branches: [dev, stage, prod]
+    paths:
+      - 'server/api/**'
+      - 'scripts/package-api.sh'
+      - 'scripts/verify-api-artifact.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: crimson-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: contains(fromJSON('["dev","stage","prod"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    outputs:
+      bucket: ${{ steps.artifact.outputs.bucket }}
+      key: ${{ steps.artifact.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for a simultaneous infrastructure deployment
+        id: changes
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            infra:
+              - 'infra/**'
+      - name: Configure AWS credentials
+        if: steps.changes.outputs.infra != 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Package and upload API code
+        if: steps.changes.outputs.infra != 'true'
+        id: artifact
+        shell: bash
+        env:
+          TARGET_ENV: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          bucket="crimrhyth-$TARGET_ENV-$account-artifacts"
+          key="lambda/api-$GITHUB_SHA.zip"
+          npm ci --prefix server/api --omit=dev --no-audit --no-fund
+          curl --fail --silent --show-error --location https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem --output server/api/rds-ca.pem
+          bash scripts/package-api.sh "$RUNNER_TEMP/crimson-api.zip"
+          aws s3 cp "$RUNNER_TEMP/crimson-api.zip" "s3://$bucket/$key" --only-show-errors
+          echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+  database:
+    needs: package
+    if: needs.package.outputs.key != ''
+    uses: ./.github/workflows/database-migrations.yml
+    with:
+      target: ${{ github.ref_name }}
+      bucket: ${{ needs.package.outputs.bucket }}
+      key: ${{ needs.package.outputs.key }}
+
+  deploy:
+    needs: [package, database]
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Publish code to the existing API and relay
+        shell: bash
+        env:
+          TARGET_ENV: ${{ github.ref_name }}
+          BUCKET: ${{ needs.package.outputs.bucket }}
+          KEY: ${{ needs.package.outputs.key }}
+        run: |
+          set -euo pipefail
+          for name in external-relay api-handler; do
+            function="crimrhyth-$TARGET_ENV-$name"
+            aws lambda update-function-code --function-name "$function" --s3-bucket "$BUCKET" --s3-key "$KEY" >/dev/null
+            aws lambda wait function-updated-v2 --function-name "$function"
+          done
+      - name: Verify restricted database connection
+        shell: bash
+        env:
+          TARGET_ENV: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          aws lambda invoke --function-name "crimrhyth-$TARGET_ENV-api-handler" \
+            --cli-binary-format raw-in-base64-out \
+            --payload '{"requestContext":{"http":{"method":"GET"}},"rawPath":"/db-health"}' \
+            "$RUNNER_TEMP/db-health.json" > "$RUNNER_TEMP/db-health-metadata.json"
+          jq -e '.FunctionError == null' "$RUNNER_TEMP/db-health-metadata.json" >/dev/null
+          jq -e '.statusCode == 200 and (.body | fromjson | .status == "ok")' "$RUNNER_TEMP/db-health.json" >/dev/null
