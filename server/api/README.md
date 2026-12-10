@@ -32,13 +32,13 @@ drained. The reset does not stop concurrent registrations.
 
 ### Reset from the local web app
 
-Start the app on `http://localhost:8081`. In another terminal using AWS
-credentials authorized to invoke the dev API Lambda, run
-`npm run dev:reset-bridge -- <AWS_ACCOUNT_ID>`. On the welcome, sign-in, or
-sign-up screen, hold Ctrl and press Space three times. Select **Delete all dev
-users** to preview the counts and type **DELETE ALL DEV USERS** to apply.
-The bridge binds to loopback, accepts only the configured local web origin, and
-keeps AWS credentials in the terminal process. Stop the bridge when finished.
+Start or restart Expo from a terminal with AWS credentials authorized to invoke
+the dev API Lambda. In the local web app, hold Ctrl and press Space three times
+on the welcome, sign-in, or sign-up screen. Select **Delete all dev users** to
+preview, then type **DELETE ALL DEV USERS** to apply. Expo handles the reset
+request on the same local origin. The AWS CLI uses the terminal credentials and
+calls only the dev API. Set `CRIMSON_DEV_RESET_AWS_ACCOUNT_ID` in the terminal to
+require a particular AWS account.
 
 The **Reset Dev Accounts** workflow also supports a manual run on `dev` with
 the same typed confirmation. Account wipes are separate from deploys and SQL

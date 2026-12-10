@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
-const [accountId, mode] = process.argv.slice(2);
-if (!/^\d{12}$/.test(accountId ?? '') || (mode && mode !== '--apply')) {
-  throw new Error('Usage: node scripts/reset-dev-accounts.mjs <AWS_ACCOUNT_ID> [--apply]');
+const [accountTarget, mode] = process.argv.slice(2);
+if (!(accountTarget === '--current-account' || /^\d{12}$/.test(accountTarget ?? '')) || (mode && mode !== '--apply')) {
+  throw new Error('Usage: node scripts/reset-dev-accounts.mjs <AWS_ACCOUNT_ID|--current-account> [--apply]');
 }
 const region = 'us-east-1';
-const functionArn = `arn:aws:lambda:${region}:${accountId}:function:crimrhyth-dev-api-handler`;
+let functionArn;
 const directory = mkdtempSync(join(tmpdir(), 'crimson-dev-reset-'));
 
 function aws(args) {
@@ -48,10 +48,13 @@ function scan(action, source, confirmation) {
 
 try {
   const caller = aws(['sts', 'get-caller-identity']);
-  if (caller.Account !== accountId) throw new Error('AWS credentials do not match the requested account');
+  const accountId = accountTarget === '--current-account' ? caller.Account : accountTarget;
+  if (!/^\d{12}$/.test(accountId ?? '') || caller.Account !== accountId)
+    throw new Error('AWS credentials do not match the requested account');
+  functionArn = `arn:aws:lambda:${region}:${accountId}:function:crimrhyth-dev-api-handler`;
   const appCount = scan('preview', 'database');
   const identityCount = scan('preview', 'pool');
-  console.log(`Dev app users: ${appCount}. Dev Cognito identities: ${identityCount}. Counts can overlap.`);
+  console.log(`AWS account ${accountId} (dev). Dev app users: ${appCount}. Dev Cognito identities: ${identityCount}. Counts can overlap.`);
   if (mode === '--apply') {
     const input = createInterface({ input: process.stdin, output: process.stdout });
     let confirmation;

@@ -36,7 +36,7 @@ export function DevAccountReset() {
     setBusy(true);
     setMessage('');
     try {
-      const response = await fetch('http://127.0.0.1:8788/dev/reset-accounts', {
+      const response = await fetch('/dev/reset-accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Crimson-Dev-Reset': '1' },
         body: JSON.stringify({ action, confirmation: phrase }),
@@ -48,7 +48,7 @@ export function DevAccountReset() {
         setPhrase('');
       }
     } catch {
-      setMessage('Dev reset bridge is unavailable. Start npm run dev:reset-bridge -- <AWS_ACCOUNT_ID> in your local terminal.');
+      setMessage('Restart your local Expo server to load the dev reset.');
     } finally {
       setBusy(false);
     }

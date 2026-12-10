@@ -59,3 +59,57 @@ test('only localhost dev builds reveal the reset after three distinct Ctrl+Space
   keydown(press);
   assert.match(JSON.stringify(app.render()), /Delete all dev users/);
 });
+
+test('same-origin reset only invokes AWS for a verified local request and exact confirmation', async () => {
+  const { Readable } = require('node:stream');
+  const invocations = [];
+  const module = { exports: {} };
+  vm.runInNewContext(readFileSync('scripts/dev-reset-middleware.cjs', 'utf8'), {
+    __dirname: '/project/scripts',
+    module,
+    process: { env: {}, execPath: '/bin/node' },
+    require(name) {
+      if (name !== 'node:child_process') return require(name);
+      return {
+        execFile(executable, args, options, callback) {
+          const invocation = { executable, args, input: undefined };
+          invocations.push(invocation);
+          return { stdin: { on() {}, end(input) { invocation.input = input; callback(null, 'Dev reset response'); } } };
+        },
+      };
+    },
+  });
+
+  async function request(body, overrides = {}) {
+    let response;
+    const stream = Object.assign(Readable.from([JSON.stringify(body)]), {
+      url: '/dev/reset-accounts',
+      method: 'POST',
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: {
+        host: 'localhost:8081',
+        origin: 'http://localhost:8081',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+        'x-crimson-dev-reset': '1',
+      },
+      ...overrides,
+    });
+    await module.exports.devResetMiddleware(stream, {
+      writeHead(status) { response = { status }; },
+      end(payload) { response.body = JSON.parse(payload); },
+    }, () => { response = { forwarded: true }; });
+    return response;
+  }
+
+  assert.equal((await request({ action: 'preview' }, { url: '/welcome' })).forwarded, true);
+  assert.equal((await request({ action: 'preview' }, { socket: { remoteAddress: '10.0.0.2' } })).status, 403);
+  assert.equal((await request({ action: 'preview' }, { headers: { host: 'localhost:8081', origin: 'http://elsewhere.test' } })).status, 403);
+  assert.equal((await request({ action: 'apply', confirmation: 'wrong' })).status, 400);
+  assert.equal(invocations.length, 0);
+  assert.equal((await request({ action: 'preview' })).status, 200);
+  assert.deepEqual(Array.from(invocations[0].args), ['/project/scripts/reset-dev-accounts.mjs', '--current-account']);
+  assert.equal((await request({ action: 'apply', confirmation: 'DELETE ALL DEV USERS' })).status, 200);
+  assert.equal(invocations[1].args.at(-1), '--apply');
+  assert.equal(invocations[1].input, 'DELETE ALL DEV USERS\n');
+});
