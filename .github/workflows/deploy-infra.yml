@@ -675,45 +675,12 @@ jobs:
           fi
           echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
 
-      - name: Deploy routing when changed or missing
+      - name: Reconcile and verify API routing
         shell: bash
         env:
           FILES_CHANGED: ${{ steps.filter.outputs['routing'] }}
           TARGET_ENV: ${{ matrix.environment }}
-        run: |
-          set -euo pipefail
-          STACK="crimrhyth-$TARGET_ENV-routing"
-          if aws cloudformation describe-stacks --stack-name "$STACK" --region us-east-1 --query 'Stacks[0].StackStatus' --output text > "$RUNNER_TEMP/routing-status" 2> "$RUNNER_TEMP/routing-error"; then
-            STATUS=$(cat "$RUNNER_TEMP/routing-status")
-            if [[ "$STATUS" != "CREATE_COMPLETE" && "$STATUS" != "UPDATE_COMPLETE" && "$STATUS" != "UPDATE_ROLLBACK_COMPLETE" ]]; then
-              echo "::error::$STACK is in status $STATUS; resolve it before deployment."
-              exit 1
-            fi
-            if [[ "$FILES_CHANGED" != "true" ]]; then
-              echo "SKIP $STACK: already exists and no matching files changed."
-              exit 0
-            fi
-          elif ! grep -q 'does not exist' "$RUNNER_TEMP/routing-error"; then
-            cat "$RUNNER_TEMP/routing-error"
-            exit 1
-          fi
-          if ! aws cloudformation list-exports --region us-east-1 --query "Exports[?Name=='crimrhyth-$TARGET_ENV-ApiFunctionArn'].Name" --output text | grep -Fxq "crimrhyth-$TARGET_ENV-ApiFunctionArn"; then
-            echo "::notice::SKIP $STACK: Lambda export crimrhyth-$TARGET_ENV-ApiFunctionArn is missing. Deploy Lambda first."
-            exit 0
-          fi
-          ENV_DIR="infra/overrides/$TARGET_ENV"
-          jq -n --slurpfile global "$ENV_DIR/global.json" \
-            '$global[0].Parameters | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/routing-params.json"
-          
-          mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/routing-params.json")
-          echo "Deploying $STACK using infra/templates/routing.yml"
-          aws cloudformation deploy \
-            --template-file infra/templates/routing.yml \
-            --stack-name "$STACK" \
-            --parameter-overrides "${parameters[@]}" \
-            --capabilities CAPABILITY_NAMED_IAM \
-            --region us-east-1 \
-            --no-fail-on-empty-changeset
+        run: bash infra/scripts/deploy-routing.sh
 
       - name: Verify public API health when routing exists
         shell: bash
