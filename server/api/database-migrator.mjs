@@ -27,6 +27,7 @@ export async function handler(event) {
 
   let adminPool;
   let runtimePool;
+  let step = 'read database credentials';
   try {
     const [admin, runtime] = await Promise.all([
       readCredential(process.env.DB_SECRET_ARN),
@@ -48,10 +49,13 @@ export async function handler(event) {
     };
 
     adminPool = new pg.Pool({ ...connection, user: admin.username, password: admin.password });
+    step = 'apply migrations';
     const migrations = await applyMigrations(adminPool);
+    step = 'configure runtime database login';
     // Supply a SCRAM verifier so PostgreSQL never receives a plaintext password in SQL.
     await adminPool.query(`ALTER ROLE crimson_api_runtime LOGIN PASSWORD '${passwordVerifier(runtime.password)}'`);
 
+    step = 'verify runtime database permissions';
     runtimePool = new pg.Pool({ ...connection, user: runtime.username, password: runtime.password });
     const { rows: [permissions] } = await runtimePool.query(`
       SELECT current_user AS username,
@@ -67,7 +71,13 @@ export async function handler(event) {
     return { statusCode: 200, body: JSON.stringify(migrations) };
   } catch (error) {
     console.error('Schema migration or runtime credential check failed', {
-      name: error.name, code: error.code,
+      step,
+      name: error.name,
+      code: error.code,
+      migration: error.migrationFilename,
+      schema: error.schema,
+      table: error.table,
+      constraint: error.constraint,
     });
     return { statusCode: 503, body: JSON.stringify({ error: 'Database preparation failed' }) };
   } finally {
