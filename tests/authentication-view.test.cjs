@@ -59,6 +59,7 @@ function render(mode) {
                 },
               }),
             };
+          if (name === "./DevAccountReset") return { DevAccountReset: () => null };
           if (name.endsWith("/ThemeProvider"))
             return {
               useAppTheme: () => ({
