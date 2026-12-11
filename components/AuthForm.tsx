@@ -1,3 +1,4 @@
+import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalContent } from "./LegalContent";
@@ -618,6 +619,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   )}
                 </>
               )}
+              {social && <DevAccountReset />}
             </View>
           </View>
         </ScrollView>

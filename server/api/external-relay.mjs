@@ -132,6 +132,18 @@ export async function handler(event) {
         attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
     return setPermanentPassword(client, user.Username, event.password);
   }
+  if (event.operation === 'list-dev-reset-subjects') {
+    if (process.env.APP_ENV !== 'dev' ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME !== 'crimrhyth-dev-external-relay')
+      throw new Error('Dev reset is only available in the dev relay');
+    const client = new CognitoIdentityProviderClient(options);
+    const page = await client.send(new ListUsersCommand({
+      UserPoolId: poolId(), Limit: 25, PaginationToken: event.cursor ?? undefined,
+    }));
+    const subjects = (page.Users ?? []).map(user => user.Attributes?.find(item => item.Name === 'sub')?.Value);
+    if (subjects.some(sub => !sub)) throw new Error('Cognito profile is missing its subject');
+    return { subjects, next: page.PaginationToken ?? null };
+  }
   if (event.operation === 'delete-identity') {
     if (
       typeof event.sub !== 'string' ||

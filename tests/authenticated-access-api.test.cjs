@@ -40,8 +40,14 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       )
       .replace('export async function handler', 'async function handler');
     let hasNativePassword = false;
+    const poolSubjects = new Set();
     const context = {
       relayFixture: async (operation, { sub, username }) => {
+        if (operation === 'list-dev-reset-subjects') return { subjects: [...poolSubjects], next: null };
+        if (operation === 'delete-identity') {
+          poolSubjects.delete(sub);
+          return { deleted: true };
+        }
         assert.equal(operation, 'cognito-sign-in-profile');
         assert.equal(sub, 'google-first');
         assert.equal(username, 'Google_person');
@@ -210,6 +216,39 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.equal((await invoke('GET', '/billing/status', otherSession)).statusCode, 403);
     assert.equal((await invoke('GET', '/billing/status', { ...otherSession, token_use: 'access' })).statusCode, 401);
     assert.equal((await db.query("SELECT id FROM users WHERE cognito_sub='api-user'")).rows.length, 0);
+
+    const reset = (event) => context.invoke({ internalOperation: 'dev-account-reset', ...event });
+    assert.equal((await reset({ action: 'scan', source: 'database' })).statusCode, 403);
+    Object.assign(context.process.env, {
+      APP_ENV: 'dev',
+      DB_NAME: 'crimrhyth_dev',
+      AWS_LAMBDA_FUNCTION_NAME: 'crimrhyth-dev-api-handler',
+      EXTERNAL_RELAY_NAME: 'fixture-relay',
+    });
+    assert.equal((await reset({ action: 'delete', sub: 'incomplete-user' })).statusCode, 400);
+    const confirmation = 'DELETE ALL DEV USERS';
+    assert.equal((await reset({
+      action: 'delete', sub: 'incomplete-user', confirmation,
+      requestContext: { http: { method: 'POST' } },
+    })).statusCode, 401);
+
+    await db.query("INSERT INTO user_identities(provider,provider_subject,user_id) VALUES('cognito','google-alias',$1)", [account]);
+    for (const sub of ['google-first', 'google-alias', 'cognito-only']) poolSubjects.add(sub);
+    const database = JSON.parse((await reset({ action: 'scan', source: 'database' })).body);
+    assert.deepEqual(database.subjects.sort(), ['google-first', 'incomplete-user']);
+    assert.ok(database.linkedSubjects.includes('google-alias'));
+    for (const sub of database.subjects) {
+      assert.equal((await reset({ action: 'delete', sub, confirmation })).statusCode, 200);
+    }
+    const remainingPool = JSON.parse((await reset({ action: 'scan', source: 'pool' })).body);
+    assert.deepEqual(remainingPool.subjects, ['cognito-only']);
+    assert.equal((await reset({ action: 'delete', sub: 'cognito-only', confirmation })).statusCode, 200);
+    poolSubjects.add('cognito-only');
+    assert.equal((await reset({ action: 'delete', sub: 'cognito-only', confirmation })).statusCode, 200);
+    assert.equal(poolSubjects.size, 0);
+    assert.equal((await db.query('SELECT * FROM users')).rows.length, 0);
+    assert.equal((await db.query('SELECT * FROM account_sign_in_methods')).rows.length, 0);
+    assert.equal((await db.query("SELECT * FROM account_deletions WHERE completed_at IS NULL")).rows.length, 0);
   } finally {
     await db.close();
   }
