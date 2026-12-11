@@ -33,17 +33,20 @@ test('first Google password attaches to the existing Cognito subject and cannot 
     process: { env: { COGNITO_USER_POOL_ID: 'test-pool' } },
   });
   const request = {
-    operation: 'add-google-password', username: user.Username, sub: attributes.sub,
+    operation: 'recovery-complete', purpose: 'signup', username: user.Username, sub: attributes.sub,
     email: attributes.email, password: 'StrongPassword!123',
   };
   assert.equal((await handler({ ...request, sub: 'wrong-sub' })).updated, false);
   assert.equal((await handler({ ...request, email: 'other@gmail.com' })).updated, false);
   assert.equal((await handler({ operation: 'recovery-lookup', email: attributes.email })), null);
   assert.equal(writes.length, 0);
+  const profileRequest = { operation: 'cognito-sign-in-profile', username: user.Username, sub: attributes.sub };
+  assert.equal((await handler(profileRequest)).hasNativePassword, false);
   assert.equal((await handler(request)).updated, true);
   assert.equal(writes[0].Username, user.Username);
   assert.equal(writes[0].Permanent, true);
-  assert.equal((await handler(request)).alreadyHasPassword, true);
+  assert.equal((await handler(request)).updated, false);
   assert.equal(writes.length, 1);
+  assert.equal((await handler(profileRequest)).hasNativePassword, true);
   assert.equal((await handler({ operation: 'recovery-lookup', email: attributes.email })).sub, attributes.sub);
 });
