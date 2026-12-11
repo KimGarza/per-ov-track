@@ -29,6 +29,8 @@ async function withinLimit(db, key, maximum, seconds) {
 export async function cleanPasswordRecovery(db) {
   await db.query('DELETE FROM auth_password_resets WHERE expires_at<=NOW()');
   await db.query('DELETE FROM auth_recovery_limits WHERE expires_at<=NOW()');
+  // An old Lambda invocation can still finish during a rolling deployment.
+  await db.query("UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp()+INTERVAL '1 minute' WHERE reset_at='infinity'");
   // Outlive the 30-day refresh window and any ID token issued at its end.
   await db.query("DELETE FROM auth_password_reset_cutoffs WHERE reset_at<=NOW()-INTERVAL '31 days'");
 }
@@ -52,12 +54,12 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const findReset = () => client.query(
+      const findReset = (lock = false) => client.query(
         `SELECT r.email_key,r.username,r.subject,COALESCE(u.cognito_sub,r.subject) AS account_sub
          FROM auth_password_resets r
          LEFT JOIN user_identities i ON i.provider='cognito' AND i.provider_subject=r.subject
          LEFT JOIN users u ON u.id=i.user_id
-         WHERE r.grant_digest=$1 AND r.email_key=$2 AND r.purpose=$3 AND r.expires_at>NOW() FOR UPDATE OF r`,
+         WHERE r.grant_digest=$1 AND r.email_key=$2 AND r.purpose=$3 AND r.expires_at>NOW()${lock ? ' FOR UPDATE OF r' : ''}`,
         [digest(secret, 'grant', body.grant), emailKey, purpose],
       );
       const { rows: [candidate] } = await findReset();
@@ -66,34 +68,38 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
         return deny();
       }
       await lockAccountLifecycle(client, candidate.account_sub);
-      if (await hasDeletionRecord(client, candidate.subject) || await hasDeletionRecord(client, candidate.account_sub)) {
+      const lockedReset = async () => {
+        const { rows: [reset] } = await findReset(true);
+        if (!reset || reset.subject !== candidate.subject || reset.account_sub !== candidate.account_sub ||
+            await hasDeletionRecord(client, reset.subject) || await hasDeletionRecord(client, reset.account_sub)) return null;
+        return reset;
+      };
+      let reset = await lockedReset();
+      if (!reset) {
         await client.query('ROLLBACK');
         return deny();
       }
-      let reset = candidate;
       if (purpose === 'reset') {
-        // Persist the cutoff before calling a service that can succeed independently.
-        // Retain it even when a timeout leaves the password outcome unknown.
+        // The cutoff must survive an API crash and cover the external Lambda's
+        // execution window. Later sign-ins are accepted even after an interruption.
         await client.query(
           `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
-           VALUES($1,'infinity')
-           ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
+           VALUES($1,clock_timestamp()+INTERVAL '1 minute')
+           ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=GREATEST(auth_password_reset_cutoffs.reset_at,EXCLUDED.reset_at)`,
           [candidate.account_sub],
         );
         await client.query('COMMIT');
-
         await client.query('BEGIN');
-        ({ rows: [reset] } = await findReset());
-        if (reset) await lockAccountLifecycle(client, reset.account_sub);
-        if (!reset || reset.subject !== candidate.subject || reset.account_sub !== candidate.account_sub ||
-            await hasDeletionRecord(client, reset.subject) || await hasDeletionRecord(client, reset.account_sub)) {
+        await lockAccountLifecycle(client, candidate.account_sub);
+        reset = await lockedReset();
+        if (!reset) {
           await client.query('ROLLBACK');
           return deny();
         }
       }
       const result = await setPassword(reset.username, reset.subject, email, password, purpose);
-      // A definite response ends the temporary block. If the request throws, the
-      // already-committed block remains in place until a verified retry completes.
+      // A definite response ends the temporary block. A thrown error leaves
+      // the bounded cutoff in place, preserving revocation of earlier sessions.
       if (purpose === 'reset') {
         await client.query(
           'UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp() WHERE cognito_sub=$1',
@@ -124,13 +130,16 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
     if (!identity) return success({ requested: false });
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
     const codeDigest = digest(secret, 'code', [emailKey, code]);
-    await db.query(
+    const { rows } = await db.query(
       `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at,purpose)
        VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
        ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
-         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at`,
+         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at
+       WHERE auth_password_resets.grant_digest IS NULL OR auth_password_resets.expires_at<=NOW()
+       RETURNING 1`,
       [emailKey, identity.username, identity.sub, codeDigest, purpose],
     );
+    if (!rows.length) return limited();
     try {
       await send({ email, code, deliver: true, purpose });
     } catch (error) {
