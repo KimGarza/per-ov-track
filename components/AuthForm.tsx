@@ -26,18 +26,20 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AuthButton } from "./AuthButton";
+import { AuthErrorNotice, AuthField } from "./AuthFields";
+import { PasswordReset, resetUnavailableMessage } from "./PasswordReset";
+
+export { AuthErrorNotice, AuthField } from "./AuthFields";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
 type Mode = "signin" | "signup" | "verify" | "forgot" | "reset";
 // Cognito signup sessions are short-lived and stay in memory across auth screens.
 const pendingConfirmations = new Map<string, { session: string; expiresAt: number }>();
-const resetUnavailableMessage = "Check your email address, or use Google or Apple if you signed up that way.";
 const titles = {
   signin: "Hello lovely <3",
   signup: "Create your account",
@@ -45,114 +47,6 @@ const titles = {
   forgot: "Forgot your password?",
   reset: "Choose a new password",
 };
-export function AuthField({
-  label,
-  value,
-  onChange,
-  password = false,
-  error,
-  code = false,
-  disabled = false,
-  onSubmit,
-  showErrorText = true,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  password?: boolean;
-  error?: string;
-  code?: boolean;
-  disabled?: boolean;
-  onSubmit?: () => void;
-  showErrorText?: boolean;
-}) {
-  const { styles: g, theme } = useAppTheme();
-  const [visible, setVisible] = useState(false);
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={g.label}>{label}</Text>
-      <View
-        style={[
-          g.fieldFrame,
-          focused && g.fieldFocused,
-          !!error && g.fieldError,
-        ]}
-      >
-        <TextInput
-          accessibilityLabel={label}
-          accessibilityHint={error}
-          value={value}
-          onChangeText={onChange}
-          editable={!disabled}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          secureTextEntry={password && !visible}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType={
-            code ? "number-pad" : password ? "default" : "email-address"
-          }
-          autoComplete={
-            code
-              ? "one-time-code"
-              : password
-                ? label.includes("Confirm") ||
-                  label.includes("New") ||
-                  label === "Create password"
-                  ? "new-password"
-                  : "current-password"
-                : "email"
-          }
-          onSubmitEditing={onSubmit}
-          returnKeyType={onSubmit ? "done" : "next"}
-          maxLength={code ? 8 : password ? 256 : 254}
-          placeholderTextColor={theme.colors.placeholder}
-          style={g.fieldInput}
-        />
-        {password && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
-            accessibilityState={{ expanded: visible }}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            disabled={disabled}
-            onPress={() => setVisible(!visible)}
-            style={g.fieldAccessory}
-          >
-            <Text style={g.caption}>{visible ? "Hide" : "Show"}</Text>
-          </Pressable>
-        )}
-      </View>
-      {!!error && showErrorText && (
-        <Text accessibilityRole="alert" style={g.errorText}>
-          {error}
-        </Text>
-      )}
-    </View>
-  );
-}
-export function AuthErrorNotice({ children }: { children: string }) {
-  const { styles: g, theme } = useAppTheme();
-  const color = theme.colors.danger;
-  return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{
-      borderColor: color, borderWidth: 1, borderRadius: theme.radius.sm,
-      paddingHorizontal: 10, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 9,
-    }}>
-      <View aria-hidden style={{
-        borderWidth: 1, borderColor: color, borderRadius: 8, width: 16, height: 16,
-        alignItems: "center", justifyContent: "center",
-      }}>
-        <Text style={{ color, fontSize: 11, lineHeight: 13, fontWeight: "700" }}>!</Text>
-      </View>
-      <View style={{ alignSelf: "stretch", width: 1, backgroundColor: color, opacity: 0.45 }} />
-      <Text style={[g.errorText, { flex: 1 }]}>{children}</Text>
-    </View>
-  );
-}
-
 export function AuthForm({ mode }: { mode: Mode }) {
   const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
@@ -165,7 +59,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [code, setCode] = useState("");
-  const [resetCodeVerified, setResetCodeVerified] = useState(false);
   const [verificationRequested, setVerificationRequested] = useState(params.request !== "1");
   const [nextCodeRequest, setNextCodeRequest] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -180,9 +73,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     submitted && !validEmail(normalizeEmail(email))
       ? "Enter a valid email address."
       : undefined;
-  const choosingPassword = mode === "signup" || (mode === "reset" && resetCodeVerified);
+  const choosingPassword = mode === "signup";
   const needsPassword = mode === "signin" || choosingPassword;
-  const needsCode = (mode === "verify" && verificationRequested) || (mode === "reset" && !resetCodeVerified) || signupCodePending;
+  const needsCode = (mode === "verify" && verificationRequested) || signupCodePending;
   const passwordIssues = choosingPassword ? missingPasswordRules(password) : [];
   const passwordError = submitted ? (
     mode === "signin" && !password ? "Enter your password."
@@ -190,7 +83,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   ) : undefined;
   const confirmError = submitted && choosingPassword && (!confirm || confirm !== password)
     ? confirm ? "Passwords must match." : "Confirm your password." : undefined;
-  const validCode = (mode === "reset" || signupCodePending ? /^\d{8}$/ : /^\d{6}$/).test(code.trim());
+  const validCode = (signupCodePending ? /^\d{8}$/ : /^\d{6}$/).test(code.trim());
   const codeError = submitted && needsCode && !validCode ? "Enter the code from your email." : undefined;
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current) return;
@@ -208,11 +101,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
       } else if (e instanceof AuthenticationError && mode === "signin" &&
           ["NotAuthorizedException", "UserNotFoundException"].includes(e.code)) {
         setError("Email or password is incorrect.");
-      } else if (e instanceof AuthenticationError && mode === "reset" && e.code === "InvalidResetGrant") {
-        setResetCodeVerified(false);
-        setCode("");
-        setSubmitted(false);
-        setError(e.message);
       } else if (e instanceof ApiError && e.status === 429) {
         setError("Too many requests. Please wait before trying again.");
       } else {
@@ -339,22 +227,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
         }
         router.push({ pathname: "/reset-password", params: { email: address } });
       }
-      if (mode === "reset") {
-        if (!resetCodeVerified) {
-          await recovery.verify(address, code);
-          setResetCodeVerified(true);
-          setSubmitted(false);
-          return;
-        }
-        await recovery.complete(address, code, password);
-        setCode("");
-        setPassword("");
-        setConfirm("");
-        router.replace({
-          pathname: "/sign-in",
-          params: { email: address, notice: "Password updated. Sign in with your new password." },
-        });
-      }
     });
   }
   const validationNotice = [
@@ -401,7 +273,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 accessibilityRole="header"
                 style={[g.heading, { textAlign: "center", fontSize: 32 }]}
               >
-                {mode === "reset" && !resetCodeVerified ? "Verify your email" : titles[mode]}
+                {mode === "reset" ? "Reset your password" : titles[mode]}
               </Text>
               <Text style={[g.caption, { textAlign: "center" }]}>
                 {mode === "signup"
@@ -411,7 +283,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     : mode === "forgot"
                       ? "Enter your email to request a password reset."
                       : mode === "reset"
-                        ? resetCodeVerified ? "Choose a new password." : "Enter the verification code from your email."
+                        ? ""
                         : "Choose how you want to sign-in."}
               </Text>
               {mode === "signin" && (
@@ -461,35 +333,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <Text style={g.linkText}>Resend verification code</Text>
                 </Pressable>
               )}
-              {mode === "reset" && !resetCodeVerified && (
-                <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
-                  if (!validEmail(normalizeEmail(email))) {
-                    router.replace({ pathname: "/forgot-password", params: { email } });
-                    return;
-                  }
-                  requestCode(async () => {
-                    const { requested } = await requestRecoveryCode(email);
-                    if (!requested) {
-                      router.replace({ pathname: "/forgot-password", params: { email, notice: resetUnavailableMessage } });
-                      return;
-                    }
-                    recovery.clear();
-                    setCode("");
-                    setSubmitted(false);
-                    setMessage("Check your email for your new verification code.");
-                  });
-                }}>
-                  <Text style={g.linkText}>Resend verification code</Text>
-                </Pressable>
-              )}
               {needsPassword && (
                 <AuthField
                   label={
                     mode === "signup"
                       ? "Create password"
-                      : mode === "reset"
-                        ? "New password"
-                        : "Password"
+                      : "Password"
                   }
                   value={password}
                   onChange={setPassword}
@@ -558,7 +407,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   {message}
                 </Text>
               )}
-              <AuthButton
+              {mode === "reset" ? (
+                <PasswordReset email={normalizeEmail(email)} codeInitiallySent
+                  onComplete={() => router.replace({ pathname: "/sign-in", params: {
+                    email: normalizeEmail(email), notice: "Password updated. Sign in with your new password.",
+                  } })}
+                  onUnavailable={() => router.replace({ pathname: "/forgot-password", params: { email } })}
+                />
+              ) : <AuthButton
                 primary
                 disabled={busy}
                 label={
@@ -569,16 +425,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         signin: "Sign in",
                         verify: verificationRequested ? "Verify email" : "Send verification code",
                         forgot: "Send verification code",
-                        reset: resetCodeVerified ? "Save new password" : "Verify code",
                       }[mode]
                 }
                 onPress={submit}
-              />
+              />}
 
               {signupCodePending && (
                 <AuthButton label="Resend verification code" disabled={busy} onPress={() =>
                   requestCode(async () => {
-                    await requestRecoveryCode(email, "signup");
+                    const { requested } = await requestRecoveryCode(email, "signup");
+                    if (!requested) {
+                      setSignupCodePending(false);
+                      recovery.clear();
+                      setCode("");
+                      setError("You already have an account. Sign in.");
+                      return;
+                    }
                     recovery.clear();
                     setCode("");
                     setMessage("Check your email for your verification code.");

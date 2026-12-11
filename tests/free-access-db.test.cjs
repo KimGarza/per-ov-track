@@ -27,6 +27,12 @@ test('verified email gets one 72-hour window, survives deletion, and RLS denies 
   await db.query("DELETE FROM users WHERE cognito_sub='original-sub'");
   assert.equal((await db.query('SELECT * FROM free_access_windows')).rows.length,1);
   const recreated=await verifyAndSaveAccess({...args,userId:'new-sub',email:'KIM@example.test'});
+  const history = await db.query(`SELECT event, email_key, count(*)::int AS count
+    FROM account_lifecycle_history GROUP BY event,email_key ORDER BY event`);
+  assert.deepEqual(history.rows, [
+    { event:'created', email_key:original.email_key, count:2 },
+    { event:'deleted', email_key:original.email_key, count:1 },
+  ]);
   assert.equal(Date.parse(recreated.freeAccessEndsAt),Date.parse(original.expires_at));
   await db.query("UPDATE free_access_windows SET started_at=NOW()-INTERVAL '73 hours',expires_at=NOW()-INTERVAL '1 hour'");
   const expired=await verifyAndSaveAccess({...args,userId:'new-sub'});

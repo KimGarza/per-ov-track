@@ -52,14 +52,18 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const verify = await request('verify', { email: address, code: emails[1].code });
     assert.equal(verify.status, 200);
     const { grant } = verify.body;
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
+    assert.equal((await request('start', { email: address })).status, 429);
+    assert.equal(emails.length, 2);
     assert.equal((await request('verify', { email: address, code: emails[1].code })).status, 400);
     assert.equal((await request('complete', { email: address, grant, password: 'weak' })).status, 422);
     assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
     assert.equal(updates.length, 0);
     assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0);
     await assert.rejects(request('complete', { email: address, grant, password: validPassword }), /timed out/);
-    const pending = await query('SELECT reset_at::text AS reset_at FROM auth_password_reset_cutoffs');
-    assert.equal(pending.rows[0].reset_at, 'infinity');
+    const pending = await query(`SELECT isfinite(reset_at) AND reset_at > NOW()
+      AND reset_at <= NOW()+INTERVAL '1 minute' AS bounded FROM auth_password_reset_cutoffs`);
+    assert.equal(pending.rows[0].bounded, true);
     ambiguous = false;
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
     const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');

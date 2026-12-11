@@ -69,9 +69,5 @@ export async function deliverSupport(db, send) {
   await db.query(
     "DELETE FROM support_messages WHERE created_at<NOW()-INTERVAL '90 days'",
   );
-  await db.query('DELETE FROM auth_session_revocations WHERE expires_at<NOW()');
-  await db.query(
-    "DELETE FROM account_deletions WHERE completed_at<NOW()-INTERVAL '31 days'",
-  );
   return { processed: messages.rows.length };
 }

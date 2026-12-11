@@ -77,7 +77,8 @@ function render(mode) {
                   "Privacy policy · Terms of Use",
                 ),
             };
-          if (name === "./AuthButton") return load("components/AuthButton.tsx");
+          if (["./AuthButton", "./AuthFields", "./PasswordReset"].includes(name))
+            return load(`components/${name.slice(2)}.tsx`);
           if (name.includes("authValidation"))
             return load("utils/authValidation.ts");
           if (name.endsWith("/passwordRecovery")) return { createRecoveryAttempt: () => ({}) };

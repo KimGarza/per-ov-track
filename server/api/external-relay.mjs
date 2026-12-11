@@ -106,14 +106,21 @@ export async function handler(event) {
     if (!event.deliver) return { sent: false };
     if (typeof event.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(event.email) ||
         !/^\d{8}$/.test(event.code)) throw new Error('Invalid recovery delivery');
-    await new SESv2Client(options).send(new SendEmailCommand({
-      FromEmailAddress: process.env.SUPPORT_SENDER_EMAIL,
-      Destination: { ToAddresses: [event.email] },
-      Content: { Simple: {
-        Subject: { Data: event.purpose === 'signup' ? 'Crimson Rhythm sign-up verification code' : 'Crimson Rhythm password reset code' },
-        Body: { Text: { Data: `Your verification code is ${event.code}. It expires in 10 minutes. If you did not request it, ignore this email.` } },
-      } },
-    }));
+    try {
+      await new SESv2Client(options).send(new SendEmailCommand({
+        FromEmailAddress: process.env.SUPPORT_SENDER_EMAIL,
+        Destination: { ToAddresses: [event.email] },
+        Content: { Simple: {
+          Subject: { Data: event.purpose === 'signup' ? 'Crimson Rhythm sign-up verification code' : 'Crimson Rhythm password reset code' },
+          Body: { Text: { Data: `Your verification code is ${event.code}. It expires in 10 minutes. If you did not request it, ignore this email.` } },
+        } },
+      }));
+    } catch (error) {
+      console.error('Recovery email rejected', {
+        name: error.name, status: error.$metadata?.httpStatusCode, requestId: error.$metadata?.requestId,
+      });
+      return { sent: false };
+    }
     return { sent: true };
   }
   if (event.operation === 'cognito-sign-in-profile') {
