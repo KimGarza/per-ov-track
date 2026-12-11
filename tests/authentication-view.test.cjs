@@ -113,7 +113,7 @@ test("signin, verification and password recovery expose the appropriate dedicate
     ["signin", 2, "Forgot password?"],
     ["verify", 2, "Verify email"],
     ["forgot", 1, "Send verification code"],
-    ["reset", 3, "Save new password"],
+    ["reset", 1, "Verify code"],
   ]) {
     const html = render(mode);
     assert.equal((html.match(/<input\b/g) || []).length, count, mode);
@@ -125,7 +125,7 @@ test("signin, verification and password recovery expose the appropriate dedicate
       assert.ok(code >= 0 && code < resend && resend < submit, mode);
     }
     if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
-    if (mode === "reset") assert.match(html, /aria-label="New password"/);
+    if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New password|Confirm password)"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
   }
 });
