@@ -116,13 +116,14 @@ export async function handler(event) {
     }));
     return { sent: true };
   }
-  if (event.operation === 'add-google-password') {
+  if (event.operation === 'cognito-sign-in-profile') {
     const client = new CognitoIdentityProviderClient(options);
     const user = await verifiedIdentity(client, event.username);
-    if (!user || !isGoogleGmail(user) || attribute(user, 'sub') !== event.sub ||
-        attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
-    if (user.UserStatus !== 'EXTERNAL_PROVIDER') return { alreadyHasPassword: true };
-    return setPermanentPassword(client, user.Username, event.password);
+    if (!user || attribute(user, 'sub') !== event.sub) return null;
+    return {
+      hasNativePassword: ['CONFIRMED', 'RESET_REQUIRED'].includes(user.UserStatus),
+      identities: attribute(user, 'identities'),
+    };
   }
   if (event.operation === 'recovery-complete') {
     const client = new CognitoIdentityProviderClient(options);
