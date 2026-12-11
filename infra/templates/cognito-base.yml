@@ -107,13 +107,16 @@ Resources:
                 if (attribute(user, 'email')?.trim().toLowerCase() !== email) continue;
                 matches.push(user);
               }
-              if (matches.length > 1) throw new Error('An existing account needs help linking. Contact support.');
               token = page.PaginationToken;
             } while (token);
-            const target = matches[0];
-            if (!target) return event;
-            if (target.UserStatus === 'EXTERNAL_PROVIDER' && target.Enabled === true && isVerified(attribute(target, 'email_verified'))) return event;
-            if (!nativeAccount(target) || !isVerified(attribute(target, 'email_verified')))
+            if (!matches.length) return event;
+            const local = matches.filter(nativeAccount);
+            if (local.length > 1) throw new Error('An existing account needs help linking. Contact support.');
+            const target = local[0];
+            if (!target && matches.every(user => user.Enabled === true &&
+                /^(google|signinwithapple)_/i.test(user.Username ?? '') &&
+                isVerified(attribute(user, 'email_verified')))) return event;
+            if (!target || !isVerified(attribute(target, 'email_verified')))
               throw new Error('Sign in with your original method or contact support to link this account.');
 
             // Keep the existing Cognito subject as the app's identity. Cognito
