@@ -6,9 +6,7 @@ import { removeAccountStore } from "@/src/services/sync/engine";
 import { ActionButton } from "@/components/ActionButton";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/src/providers/AuthProvider";
-import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { AuthenticationError } from "@/src/services/cognito";
-import { passwordRequirements, validPassword } from "@/utils/authValidation";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -21,7 +19,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { AuthErrorNotice, AuthField } from "./AuthForm";
+import { AuthField } from "./AuthFields";
+import { PasswordReset } from "./PasswordReset";
 
 export const avatarChoices = [
   { id: "flower", icon: "✿" },
@@ -47,13 +46,7 @@ export function AccountContent({
   const [reauthPassword, setReauthPassword] = useState("");
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
-  const [passwordError, setPasswordError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recovery] = useState(createRecoveryAttempt);
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState("");
-  const [confirmation, setConfirmation] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   const { store, write } = useSync();
   const avatar = (store ? visible(store, "avatar")?.id : "flower") ?? "flower";
@@ -65,50 +58,6 @@ export function AccountContent({
       setChooser(false);
     } catch (error) {
       setMessage(
-        error instanceof AuthenticationError ? error.message : userError(error, "Could not complete this request. Please try again."),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function passwordAction() {
-    setPasswordError("");
-    if (!profile?.email) {
-      setPasswordError("No email address is available for password recovery.");
-      return;
-    }
-    if (
-      codeSent &&
-      (!validPassword(newPassword) || newPassword !== confirmation)
-    ) {
-      setPasswordError(
-        newPassword !== confirmation
-          ? "Passwords must match."
-          : passwordRequirements,
-      );
-      return;
-    }
-    if (codeSent && !/^\d{8}$/.test(code.trim())) {
-      setPasswordError("Enter the eight-digit code from your email.");
-      return;
-    }
-    setBusy(true);
-    setMessage("");
-    try {
-      if (!codeSent) {
-        await requestRecoveryCode(profile.email);
-        setCodeSent(true);
-        setMessage("Check your email for the verification code.");
-      } else {
-        await recovery.complete(profile.email, code, newPassword);
-        setCodeSent(false);
-        setCode("");
-        setNewPassword("");
-        setConfirmation("");
-        await signOut();
-      }
-    } catch (error) {
-      setPasswordError(
         error instanceof AuthenticationError ? error.message : userError(error, "Could not complete this request. Please try again."),
       );
     } finally {
@@ -323,50 +272,7 @@ export function AccountContent({
         </>
       )}
       {section === "password" && (
-        <View style={{ gap: 12 }}>
-          <Text style={{ color: theme.colors.muted }}>
-            Password recovery for email sign-in. Google and Apple passwords are
-            managed by those providers.
-          </Text>
-          {!!passwordError && <AuthErrorNotice>{passwordError}</AuthErrorNotice>}
-          {codeSent && (
-            <>
-              <AuthField
-                label="Verification code"
-                value={code}
-                onChange={setCode}
-                code
-                disabled={busy}
-              />
-              <AuthField
-                label="New password"
-                value={newPassword}
-                onChange={setNewPassword}
-                password
-                disabled={busy}
-              />
-              <AuthField
-                label="Confirm password"
-                value={confirmation}
-                onChange={setConfirmation}
-                password
-                disabled={busy}
-              />
-              <Text style={{ color: theme.colors.muted }}>
-                {passwordRequirements}
-              </Text>
-            </>
-          )}
-          <ActionButton
-            variant="primary"
-            disabled={busy}
-            onPress={() => {
-              void passwordAction();
-            }}
-          >
-            {codeSent ? "Confirm new password" : "Send reset code"}
-          </ActionButton>
-        </View>
+        <PasswordReset email={profile?.email ?? ""} onComplete={signOut} />
       )}
       {section === "delete-account" && (
         <View style={{ gap: 16 }}>
