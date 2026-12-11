@@ -123,6 +123,42 @@ export async function handler(event) {
       body: '',
     };
   }
+  if (event?.internalOperation === 'dev-account-reset' && !event.requestContext) {
+    if (process.env.APP_ENV !== 'dev' || process.env.DB_NAME !== 'crimrhyth_dev' ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME !== 'crimrhyth-dev-api-handler')
+      return json(403, { error: 'Dev reset unavailable' });
+    const { action, source, cursor, sub, confirmation } = event;
+    if (!(action === 'scan' && ['database', 'pool'].includes(source) &&
+          (cursor == null || (typeof cursor === 'string' && cursor.length <= 4096))) &&
+        !(action === 'delete' && typeof sub === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(sub) &&
+          confirmation === 'DELETE ALL DEV USERS'))
+      return json(400, { error: 'Invalid dev reset request' });
+    try {
+      const db = await rawPool();
+      if (action === 'delete') {
+        await requestDeletion(db, sub, null, { reopenCompleted: true });
+        // Resolve by stable subject so missing or stale usernames cannot block cleanup.
+        await finishDeletion(db, sub, (subject) => deleteIdentity(subject, null));
+        return json(200, { deleted: true });
+      }
+      if (source === 'pool') return json(200, await relay('list-dev-reset-subjects', { cursor }));
+      const { rows } = await db.query(
+        `SELECT u.cognito_sub AS sub, ARRAY(
+          SELECT i.provider_subject FROM user_identities i WHERE i.user_id=u.id AND i.provider='cognito'
+        ) AS linked_subjects
+        FROM users u WHERE u.cognito_sub>$1 ORDER BY u.cognito_sub LIMIT 25`,
+        [cursor ?? ''],
+      );
+      return json(200, {
+        subjects: rows.map(row => row.sub),
+        linkedSubjects: rows.flatMap(row => row.linked_subjects),
+        next: rows.length === 25 ? rows.at(-1).sub : null,
+      });
+    } catch (error) {
+      console.error('Dev account reset failed', { action, source, name: error.name, code: error.code });
+      return json(503, { error: 'Dev account reset temporarily unavailable' });
+    }
+  }
   if (
     event?.internalOperation === 'deletion-maintenance' &&
     !event.requestContext
