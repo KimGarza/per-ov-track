@@ -80,7 +80,7 @@ test('linked provider claims preserve the native user and billing identity', asy
  try {
   const dir=path.join(__dirname,'../server/api/migrations');
   for(const name of fs.readdirSync(dir).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
-  const claims={sub:'existing-native-sub',email:'user@gmail.com',email_verified:true};
+  const claims={sub:'existing-native-sub',email:'user@gmail.com',email_verified:true,'cognito:username':'native-user'};
   const client={query:db.query.bind(db)};
   await db.query('BEGIN');
   const baseline=await provisionAccount(client,claims);
@@ -92,7 +92,7 @@ test('linked provider claims preserve the native user and billing identity', asy
   const addMethod = async (sub, providerName, userId) => {
     await db.query('BEGIN');
     const result = await provisionAccount(client, {
-      ...claims, sub, identities: [{ providerName, userId }],
+      ...claims, sub, 'cognito:username': providerName + '_source', identities: [{ providerName, userId }],
     });
     await db.query('COMMIT');
     return result;
@@ -104,7 +104,44 @@ test('linked provider claims preserve the native user and billing identity', asy
   assert.equal(linked.user.id,baseline.user.id);
   assert.equal(linked.user.billing_id,baseline.user.billing_id);
   assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count,1);
-  assert.equal((await db.query("SELECT count(*) AS count FROM user_identities WHERE user_id=$1",[baseline.user.id])).rows[0].count,5);
+  assert.deepEqual(
+    (await db.query('SELECT provider FROM account_sign_in_methods WHERE user_id=$1 ORDER BY provider', [baseline.user.id])).rows.map(row => row.provider),
+    ['apple', 'google', 'native'],
+  );
+  await db.query('BEGIN');
+  await assert.rejects(provisionAccount(client, {...claims, sub:'other-native-sub'}), { code: 'ACCOUNT_LINK_CONFLICT' });
+  await db.query('ROLLBACK');
+  await assert.rejects(db.query("INSERT INTO users(id, cognito_sub, email) VALUES(gen_random_uuid(), 'duplicate', ' USER@GMAIL.COM ')"), { code: '23505' });
   assert.equal((await db.query('SELECT diary FROM cycle_day_entries WHERE user_id=$1',[baseline.user.id])).rows[0].diary,'existing note');
+ }finally{await db.close();}
+});
+
+test('social-first accounts keep their ID after verified native enrollment', async () => {
+ const {provisionAccount}=await import('../server/api/accounts.mjs');
+ const db=new PGlite();
+ try {
+  const dir=path.join(__dirname,'../server/api/migrations');
+  for(const name of fs.readdirSync(dir).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
+  const client={query:db.query.bind(db)};
+  for (const providerName of ['Google', 'SignInWithApple']) {
+    const claims = {
+      sub: providerName + '-pool-sub', email: providerName.toLowerCase() + '@gmail.com', email_verified: true,
+      'cognito:username': providerName + '_source',
+      identities: [{providerName, userId: providerName + '-provider-sub'}],
+    };
+    await db.query('BEGIN');
+    const first = await provisionAccount(client, claims);
+    assert.equal((await db.query('SELECT count(*) AS count FROM account_sign_in_methods WHERE user_id=$1', [first.user.id])).rows[0].count, 1);
+    await db.query("INSERT INTO cycle_day_entries(id,user_id,entry_date,diary) VALUES(gen_random_uuid(),$1,'2026-11-01','existing note')", [first.user.id]);
+    await db.query('COMMIT');
+    await db.query('BEGIN');
+    const linked = await provisionAccount(client, claims, {hasNativePassword:true});
+    assert.equal(linked.created,false);
+    assert.equal(linked.user.id,first.user.id);
+    assert.equal((await db.query("SELECT count(*) AS count FROM account_sign_in_methods WHERE user_id=$1", [first.user.id])).rows[0].count, 2);
+    assert.equal((await db.query('SELECT diary FROM cycle_day_entries WHERE user_id=$1', [linked.user.id])).rows[0].diary, 'existing note');
+    await db.query('COMMIT');
+  }
+  assert.equal((await db.query('SELECT count(*) AS count FROM users')).rows[0].count, 2);
  }finally{await db.close();}
 });

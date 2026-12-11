@@ -51,8 +51,33 @@ export async function accountForEmail(client, email) {
   return rows[0];
 }
 
+function signInMethods(claims, methods, hasNativePassword) {
+  methods = [...methods];
+  const username = claims['cognito:username'];
+  if (hasNativePassword || (typeof username === 'string' &&
+      username && !/^(google|signinwithapple)_/i.test(username))) {
+    methods.push({ provider: 'native', subject: claims.sub });
+  }
+  return methods;
+}
+
+// The account row must already be resolved and locked in this transaction.
+async function saveSignInMethod(client, userId, provider, subject) {
+  const { rows: [method] } = await client.query(
+    `INSERT INTO account_sign_in_methods(user_id,provider,provider_subject) VALUES($1,$2,$3)
+     ON CONFLICT DO NOTHING RETURNING user_id`, [userId, provider, subject],
+  );
+  if (method) return;
+  const { rows } = await client.query(
+    `SELECT 1 FROM account_sign_in_methods WHERE user_id=$1 AND provider=$2 AND provider_subject=$3`,
+    [userId, provider, subject],
+  );
+  if (!rows.length)
+    throw Object.assign(new Error('Sign-in method already belongs to another account or is already linked'), { code: 'ACCOUNT_LINK_CONFLICT' });
+}
+
 // Called within a transaction, only with verified gateway claims.
-export async function provisionAccount(client, claims) {
+export async function provisionAccount(client, claims, { hasNativePassword = false } = {}) {
   const sub = claims.sub;
   if (!sub) throw new Error('Identity missing');
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : null;
@@ -63,8 +88,16 @@ export async function provisionAccount(client, claims) {
   let user = await accountForSubject(client, sub);
   if (!user && email && verifiedEmail(claims.email_verified)) {
     user = await accountForEmail(client, email);
-    if (user && (!user.email_verified || !canLinkEmail(claims, email, identities)))
-      throw Object.assign(new Error('Existing account verification required'), { code: 'ACCOUNT_LINK_CONFLICT' });
+    if (user) {
+      const { rows } = await client.query(
+        `SELECT provider FROM account_sign_in_methods WHERE user_id=$1`, [user.id],
+      );
+      const googleOnly = rows.length === 1 && rows[0].provider === 'google';
+      if (!user.email_verified || !canLinkEmail(claims, email, identities) ||
+          (googleOnly && !email.endsWith('@gmail.com'))) {
+        throw Object.assign(new Error('Existing account verification required'), { code: 'ACCOUNT_LINK_CONFLICT' });
+      }
+    }
   }
 
   const accountSub = user?.cognito_sub ?? sub;
@@ -94,17 +127,21 @@ export async function provisionAccount(client, claims) {
     if (!user) throw new Error('Account unavailable');
   }
 
-  for (const { provider, subject } of [{ provider: 'cognito', subject: sub }, ...identities]) {
-    const { rows: [linked] } = await client.query(
-      `INSERT INTO user_identities(provider,provider_subject,user_id,cognito_username) VALUES($1,$2,$3,$4)
-       ON CONFLICT(provider,provider_subject) DO UPDATE SET
+  // Cognito subjects route sessions and deletion to the account. A subject
+  // can represent several methods when Cognito links providers to one profile.
+  const { rows: [linked] } = await client.query(
+    `INSERT INTO user_identities(provider,provider_subject,user_id,cognito_username)
+     VALUES('cognito',$1,$2,$3)
+     ON CONFLICT(provider,provider_subject) DO UPDATE SET
        cognito_username=COALESCE(EXCLUDED.cognito_username,user_identities.cognito_username)
-       WHERE user_identities.user_id=EXCLUDED.user_id RETURNING user_id`,
-      [provider, subject, user.id, provider === 'cognito' && typeof claims['cognito:username'] === 'string'
-        ? claims['cognito:username'] : null],
-    );
-    if (linked?.user_id !== user.id)
-      throw Object.assign(new Error('Identity already belongs to another account'), { code: 'ACCOUNT_LINK_CONFLICT' });
+     WHERE user_identities.user_id=EXCLUDED.user_id RETURNING user_id`,
+    [sub, user.id, claims['cognito:username'] ?? null],
+  );
+  if (!linked)
+    throw Object.assign(new Error('Identity already belongs to another account'), { code: 'ACCOUNT_LINK_CONFLICT' });
+  if (verifiedEmail(claims.email_verified) && email) {
+    for (const { provider, subject } of signInMethods(claims, identities, hasNativePassword))
+      await saveSignInMethod(client, user.id, provider, subject);
   }
   return { user, created };
 }
