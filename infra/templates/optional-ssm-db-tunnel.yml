@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Optional private Session Manager tunnel for DBeaver. Deploy on demand; remove when finished.
+Description: Private Session Manager tunnel host for PostgreSQL.
 Parameters:
   env:
     Type: String
@@ -23,6 +23,46 @@ Resources:
     Properties:
       GroupDescription: Private SSM database tunnel - no inbound rules
       VpcId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-VpcId'}
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationSecurityGroupId: !Ref SystemsManagerEndpointGroup
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          DestinationSecurityGroupId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseGroupId'}
+  SystemsManagerEndpointGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTPS to Systems Manager endpoints from the tunnel host
+      VpcId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-VpcId'}
+  SystemsManagerEndpointIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SystemsManagerEndpointGroup
+      SourceSecurityGroupId: !Ref TunnelGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+  SystemsManagerEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.ssm'
+      VpcId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-VpcId'}
+      SubnetIds: [!ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetAId'}]
+      SecurityGroupIds: [!Ref SystemsManagerEndpointGroup]
+      PrivateDnsEnabled: true
+  SystemsManagerMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.ssmmessages'
+      VpcId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-VpcId'}
+      SubnetIds: [!ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetAId'}]
+      SecurityGroupIds: [!Ref SystemsManagerEndpointGroup]
+      PrivateDnsEnabled: true
   TunnelDatabaseIngress:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:
@@ -33,12 +73,16 @@ Resources:
       ToPort: 5432
   TunnelHost:
     Type: AWS::EC2::Instance
+    DependsOn: [SystemsManagerEndpoint, SystemsManagerMessagesEndpoint, SystemsManagerEndpointIngress]
     Properties:
       ImageId: !Ref LatestAmiId
       InstanceType: t3.nano
       IamInstanceProfile: !Ref TunnelProfile
-      SubnetId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetAId'}
-      SecurityGroupIds: [!Ref TunnelGroup]
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: false
+          SubnetId: !ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetAId'}
+          GroupSet: [!Ref TunnelGroup]
       Tags: [{Key: Name, Value: !Sub 'crimrhyth-${env}-ssm-tunnel'}]
 Outputs:
   InstanceId: {Value: !Ref TunnelHost}

@@ -1,0 +1,58 @@
+name: Deploy Dev Database Tunnel
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'infra/templates/optional-ssm-db-tunnel.yml'
+      - '.github/workflows/deploy-dev-db-tunnel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-dev-db-tunnel
+  cancel-in-progress: false
+
+jobs:
+  deploy-tunnel:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 25
+    env:
+      STACK_NAME: crimrhyth-dev-ssm-tunnel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Deploy private tunnel infrastructure
+        run: |
+          aws cloudformation deploy \
+            --stack-name "$STACK_NAME" \
+            --template-file infra/templates/optional-ssm-db-tunnel.yml \
+            --parameter-overrides env=dev \
+            --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset
+      - name: Verify tunnel host is online in Systems Manager
+        run: |
+          instance_id=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue | [0]" --output text)
+          [[ "$instance_id" == i-* ]]
+          for attempt in {1..30}; do
+            status=$(aws ssm describe-instance-information \
+              --filters "Key=InstanceIds,Values=$instance_id" \
+              --query 'InstanceInformationList[0].PingStatus' --output text)
+            if [[ "$status" == Online ]]; then
+              echo "Tunnel host is online in Systems Manager."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Tunnel host did not come online in Systems Manager."
+          exit 1
