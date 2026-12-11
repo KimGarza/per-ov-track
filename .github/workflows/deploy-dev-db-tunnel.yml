@@ -37,12 +37,17 @@ jobs:
             --filters 'Name=name,Values=al2023-ami-2023.*-kernel-6.1-x86_64' 'Name=state,Values=available' \
             --query 'sort_by(Images, &CreationDate)[-1].ImageId' --output text)
           [[ "$ami_id" == ami-* ]]
-          aws cloudformation deploy \
+          if ! aws cloudformation deploy \
             --stack-name "$STACK_NAME" \
             --template-file infra/templates/optional-ssm-db-tunnel.yml \
             --parameter-overrides env=dev LatestAmiId="$ami_id" \
             --capabilities CAPABILITY_IAM \
-            --no-fail-on-empty-changeset
+            --no-fail-on-empty-changeset; then
+            aws cloudformation describe-stack-events --stack-name "$STACK_NAME" \
+              --query 'StackEvents[?contains(ResourceStatus, `_FAILED`)].[LogicalResourceId,ResourceStatusReason]' \
+              --output table || true
+            exit 1
+          fi
       - name: Verify tunnel host is online in Systems Manager
         run: |
           instance_id=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
