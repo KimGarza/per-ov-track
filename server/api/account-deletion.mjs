@@ -26,7 +26,7 @@ async function transaction(db, work) {
   }
 }
 
-export async function requestDeletion(db, sub, username = null) {
+export async function requestDeletion(db, sub, username = null, { reopenCompleted = false } = {}) {
   return transaction(db, async (client) => {
     const { rows: [identity] } = await client.query(
       `SELECT u.cognito_sub FROM user_identities i JOIN users u ON u.id=i.user_id
@@ -35,7 +35,7 @@ export async function requestDeletion(db, sub, username = null) {
     );
     const accountSub = identity?.cognito_sub ?? sub;
     await lockAccountLifecycle(client, accountSub);
-    if (await hasDeletionRecord(client, sub)) {
+    if (!reopenCompleted && await hasDeletionRecord(client, sub)) {
       if (username) await client.query(
         'UPDATE account_deletions SET cognito_username=$2 WHERE cognito_sub=$1 AND completed_at IS NULL AND cognito_username IS NULL',
         [sub, username],
@@ -58,8 +58,11 @@ export async function requestDeletion(db, sub, username = null) {
     await client.query(
       `INSERT INTO account_deletions(cognito_sub,account_sub,cognito_username)
        SELECT subject,$1,username FROM unnest($2::text[],$3::text[]) AS subjects(subject,username)
-       ON CONFLICT(cognito_sub) DO NOTHING`,
-      [accountSub, subjects, subjects.map(subject => usernames.get(subject) ?? null)],
+       ON CONFLICT(cognito_sub) DO UPDATE SET
+         completed_at=NULL, account_sub=EXCLUDED.account_sub, cognito_username=EXCLUDED.cognito_username,
+         requested_at=NOW(), retry_at=NOW()
+       WHERE $4 AND account_deletions.completed_at IS NOT NULL`,
+      [accountSub, subjects, subjects.map(subject => usernames.get(subject) ?? null), reopenCompleted],
     );
   });
 }
