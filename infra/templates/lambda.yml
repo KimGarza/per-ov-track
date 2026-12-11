@@ -46,7 +46,10 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [ses:SendEmail]
-                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/crimsonrhythm.app'
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: support@crimsonrhythm.app
               - Effect: Allow
                 Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers, cognito-idp:AdminGetUser, cognito-idp:AdminSetUserPassword]
                 Resource: !Sub

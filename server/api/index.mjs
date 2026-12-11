@@ -226,11 +226,8 @@ export async function handler(event) {
         db: await rawPool(), secret: await freeAccessKey(),
         lookup: (email, purpose) => relay('recovery-lookup', { email, purpose }),
         send: async (message) => {
-          await new LambdaClient({ maxAttempts: 1 }).send(new InvokeCommand({
-            FunctionName: process.env.EXTERNAL_RELAY_NAME,
-            InvocationType: 'Event',
-            Payload: Buffer.from(JSON.stringify({ operation: 'recovery-email', ...message })),
-          }));
+          const { sent } = await relay('recovery-email', message);
+          if (!sent) throw new Error('Recovery email was not accepted');
         },
         setPassword: (username, sub, email, password, purpose) =>
           relay('recovery-complete', { username, sub, email, password, purpose }),

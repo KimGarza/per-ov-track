@@ -14,6 +14,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const emails = [];
     const updates = [];
     let ambiguous = true;
+    let deliveryFailure = false;
     const address = 'test@example.test';
     const account = { username: 'native-user', sub: 'native-sub' };
     const validPassword = 'NewPassword!12';
@@ -21,7 +22,10 @@ test('recovery limits requests and requires a verified, single-use grant before 
       action, body, ip: '198.51.100.1', secret: 'recovery-only-test-secret-length-over-32',
       db: { query, connect: async () => ({ query, release() {} }) },
       lookup: async (email) => email === address ? account : null,
-      send: async (email) => { if (email.deliver) emails.push(email); },
+      send: async (email) => {
+        if (deliveryFailure) throw new Error('SES rejected recovery email');
+        emails.push(email);
+      },
       setPassword: async (...args) => {
         if (ambiguous) throw new Error('Cognito response timed out');
         updates.push(args);
@@ -30,8 +34,10 @@ test('recovery limits requests and requires a verified, single-use grant before 
     });
 
     const unknown = await request('start', { email: 'unknown@example.test' });
-    assert.deepEqual(unknown, await request('start', { email: '  TEST@EXAMPLE.TEST ' }));
-    assert.deepEqual(unknown, await request('start', { email: address }));
+    assert.deepEqual(unknown, { status: 200, body: { requested: false } });
+    assert.equal(emails.length, 0);
+    assert.deepEqual(await request('start', { email: '  TEST@EXAMPLE.TEST ' }), { status: 200, body: { requested: true } });
+    assert.equal((await request('start', { email: address })).status, 429);
     assert.equal(emails.length, 1);
 
     const code = emails[0].code;
@@ -64,6 +70,11 @@ test('recovery limits requests and requires a verified, single-use grant before 
     await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
     await cleanPasswordRecovery({ query });
     assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
+    deliveryFailure = true;
+    await assert.rejects(request('start', { email: address }), /SES rejected/);
+    assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
+    deliveryFailure = false;
     await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
     await request('start', { email: address, purpose: 'signup' });
     const signupCode = emails.at(-1).code;

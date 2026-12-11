@@ -119,9 +119,9 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
 
   if (action === 'start') {
     if (!await withinLimit(db, digest(secret, 'cooldown', email), 1, 60) ||
-        !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return purpose === 'signup' ? limited() : success({ requested: true });
+        !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return limited();
     const identity = await lookup(email, purpose);
-    if (purpose === 'signup' && !identity) return success({ requested: false });
+    if (!identity) return success({ requested: false });
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
     const codeDigest = digest(secret, 'code', [emailKey, code]);
     await db.query(
@@ -129,9 +129,17 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
        VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
        ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
          code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at`,
-      [emailKey, identity?.username ?? null, identity?.sub ?? null, codeDigest, purpose],
+      [emailKey, identity.username, identity.sub, codeDigest, purpose],
     );
-    await send({ email, code, deliver: Boolean(identity), ...(purpose === 'signup' && { purpose }) });
+    try {
+      await send({ email, code, deliver: true, purpose });
+    } catch (error) {
+      await db.query(
+        'DELETE FROM auth_password_resets WHERE email_key=$1 AND code_digest=$2 AND grant_digest IS NULL',
+        [emailKey, codeDigest],
+      );
+      throw error;
+    }
     return success({ requested: true });
   }
 
