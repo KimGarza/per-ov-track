@@ -37,7 +37,7 @@ import { useAppTheme } from "./ThemeProvider";
 type Mode = "signin" | "signup" | "verify" | "forgot" | "reset";
 // Cognito signup sessions are short-lived and stay in memory across auth screens.
 const pendingConfirmations = new Map<string, { session: string; expiresAt: number }>();
-const resetDeliveryMessage = "If an account exists for this email, we’ll send a code.";
+const resetUnavailableMessage = "Check your email address, or use Google or Apple if you signed up that way.";
 const titles = {
   signin: "Hello lovely <3",
   signup: "Create your account",
@@ -165,6 +165,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [code, setCode] = useState("");
+  const [resetCodeVerified, setResetCodeVerified] = useState(false);
   const [verificationRequested, setVerificationRequested] = useState(params.request !== "1");
   const [nextCodeRequest, setNextCodeRequest] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -179,9 +180,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     submitted && !validEmail(normalizeEmail(email))
       ? "Enter a valid email address."
       : undefined;
-  const choosingPassword = mode === "signup" || mode === "reset";
+  const choosingPassword = mode === "signup" || (mode === "reset" && resetCodeVerified);
   const needsPassword = mode === "signin" || choosingPassword;
-  const needsCode = (mode === "verify" && verificationRequested) || mode === "reset" || signupCodePending;
+  const needsCode = (mode === "verify" && verificationRequested) || (mode === "reset" && !resetCodeVerified) || signupCodePending;
   const passwordIssues = choosingPassword ? missingPasswordRules(password) : [];
   const passwordError = submitted ? (
     mode === "signin" && !password ? "Enter your password."
@@ -207,6 +208,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
       } else if (e instanceof AuthenticationError && mode === "signin" &&
           ["NotAuthorizedException", "UserNotFoundException"].includes(e.code)) {
         setError("Email or password is incorrect.");
+      } else if (e instanceof AuthenticationError && mode === "reset" && e.code === "InvalidResetGrant") {
+        setResetCodeVerified(false);
+        setCode("");
+        setSubmitted(false);
+        setError(e.message);
       } else if (e instanceof ApiError && e.status === 429) {
         setError("Too many requests. Please wait before trying again.");
       } else {
@@ -326,10 +332,20 @@ export function AuthForm({ mode }: { mode: Mode }) {
         });
       }
       if (mode === "forgot") {
-        await requestRecoveryCode(address);
+        const { requested } = await requestRecoveryCode(address);
+        if (!requested) {
+          setError(resetUnavailableMessage);
+          return;
+        }
         router.push({ pathname: "/reset-password", params: { email: address } });
       }
       if (mode === "reset") {
+        if (!resetCodeVerified) {
+          await recovery.verify(address, code);
+          setResetCodeVerified(true);
+          setSubmitted(false);
+          return;
+        }
         await recovery.complete(address, code, password);
         setCode("");
         setPassword("");
@@ -385,7 +401,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 accessibilityRole="header"
                 style={[g.heading, { textAlign: "center", fontSize: 32 }]}
               >
-                {titles[mode]}
+                {mode === "reset" && !resetCodeVerified ? "Verify your email" : titles[mode]}
               </Text>
               <Text style={[g.caption, { textAlign: "center" }]}>
                 {mode === "signup"
@@ -395,7 +411,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     : mode === "forgot"
                       ? "Enter your email to request a password reset."
                       : mode === "reset"
-                        ? "Enter the code from your email and choose a new password."
+                        ? resetCodeVerified ? "Choose a new password." : "Enter the verification code from your email."
                         : "Choose how you want to sign-in."}
               </Text>
               {mode === "signin" && (
@@ -445,18 +461,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <Text style={g.linkText}>Resend verification code</Text>
                 </Pressable>
               )}
-              {mode === "reset" && (
+              {mode === "reset" && !resetCodeVerified && (
                 <Pressable accessibilityRole="button" disabled={busy} style={g.textAction} onPress={() => {
                   if (!validEmail(normalizeEmail(email))) {
                     router.replace({ pathname: "/forgot-password", params: { email } });
                     return;
                   }
                   requestCode(async () => {
-                    await requestRecoveryCode(email);
+                    const { requested } = await requestRecoveryCode(email);
+                    if (!requested) {
+                      router.replace({ pathname: "/forgot-password", params: { email, notice: resetUnavailableMessage } });
+                      return;
+                    }
                     recovery.clear();
                     setCode("");
                     setSubmitted(false);
-                    setMessage(resetDeliveryMessage);
+                    setMessage("Check your email for your new verification code.");
                   });
                 }}>
                   <Text style={g.linkText}>Resend verification code</Text>
@@ -549,7 +569,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         signin: "Sign in",
                         verify: verificationRequested ? "Verify email" : "Send verification code",
                         forgot: "Send verification code",
-                        reset: "Save new password",
+                        reset: resetCodeVerified ? "Save new password" : "Verify code",
                       }[mode]
                 }
                 onPress={submit}
