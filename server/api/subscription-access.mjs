@@ -1,4 +1,4 @@
-import { provisionAccount, freeAccessFor } from './accounts.mjs';
+import { provisionAccount, accountForSubject, accountForEmail, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { fetchBillingStatus } from './billing.mjs';
 
 // Origin is only a development scope check, not proof of an authentic browser/app.
@@ -30,23 +30,23 @@ export async function verifyAndSaveAccess({
   freeAccessKey,
   emailVerified = false,
   identities,
+  username,
   billingVerifier,
 }) {
   if (!['dev', 'stage', 'prod'].includes(environment))
     throw new Error('Billing environment not configured');
   if (developmentBrowser && environment !== 'dev')
     throw new Error('Development access forbidden');
-  const claims = { sub: userId, email, email_verified: emailVerified, identities };
+  const claims = { sub: userId, email, email_verified: emailVerified, identities, 'cognito:username': username };
   const setup = await db.connect();
   let billingId;
   let verificationOrder;
   try {
-    const { rows } = await setup.query(
-      `SELECT COALESCE((SELECT billing_id FROM users WHERE cognito_sub=$1),$1) AS billing_id,
-              nextval('subscription_verification_order') AS verification_order`,
-      [userId],
-    );
-    billingId = rows[0].billing_id;
+    const existing = (await accountForSubject(setup, userId)) ??
+      (verifiedEmail(emailVerified) && typeof email === 'string' && email.trim()
+        ? await accountForEmail(setup, email.trim().toLowerCase()) : null);
+    const { rows } = await setup.query("SELECT nextval('subscription_verification_order') AS verification_order");
+    billingId = existing?.billing_id ?? userId;
     verificationOrder = rows[0].verification_order;
   } finally {
     setup.release();

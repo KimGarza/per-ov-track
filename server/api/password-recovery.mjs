@@ -42,6 +42,7 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
   if (email.length > 254 || !emailPattern.test(email))
     return { status: 400, body: { error: 'Enter a valid email address.' } };
   const emailKey = digest(secret, 'email', email);
+  const purpose = body.purpose === 'signup' ? 'signup' : 'reset';
   if (action === 'complete') {
     if (typeof body.grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.grant)) return deny();
     const password = body.password;
@@ -52,43 +53,53 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
     try {
       await client.query('BEGIN');
       const findReset = () => client.query(
-        'SELECT email_key,username,subject FROM auth_password_resets WHERE grant_digest=$1 AND email_key=$2 AND expires_at>NOW() FOR UPDATE',
-        [digest(secret, 'grant', body.grant), emailKey],
+        `SELECT r.email_key,r.username,r.subject,COALESCE(u.cognito_sub,r.subject) AS account_sub
+         FROM auth_password_resets r
+         LEFT JOIN user_identities i ON i.provider='cognito' AND i.provider_subject=r.subject
+         LEFT JOIN users u ON u.id=i.user_id
+         WHERE r.grant_digest=$1 AND r.email_key=$2 AND r.purpose=$3 AND r.expires_at>NOW() FOR UPDATE OF r`,
+        [digest(secret, 'grant', body.grant), emailKey, purpose],
       );
       const { rows: [candidate] } = await findReset();
       if (!candidate) {
         await client.query('ROLLBACK');
         return deny();
       }
-      await lockAccountLifecycle(client, candidate.subject);
-      if (await hasDeletionRecord(client, candidate.subject)) {
+      await lockAccountLifecycle(client, candidate.account_sub);
+      if (await hasDeletionRecord(client, candidate.subject) || await hasDeletionRecord(client, candidate.account_sub)) {
         await client.query('ROLLBACK');
         return deny();
       }
-      // Persist the cutoff before calling a service that can succeed independently.
-      // Retain it even when a timeout leaves the password outcome unknown.
-      await client.query(
-        `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
-         VALUES($1,'infinity')
-         ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
-        [candidate.subject],
-      );
-      await client.query('COMMIT');
+      let reset = candidate;
+      if (purpose === 'reset') {
+        // Persist the cutoff before calling a service that can succeed independently.
+        // Retain it even when a timeout leaves the password outcome unknown.
+        await client.query(
+          `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
+           VALUES($1,'infinity')
+           ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=EXCLUDED.reset_at`,
+          [candidate.account_sub],
+        );
+        await client.query('COMMIT');
 
-      await client.query('BEGIN');
-      const { rows: [reset] } = await findReset();
-      if (reset) await lockAccountLifecycle(client, reset.subject);
-      if (!reset || reset.subject !== candidate.subject || await hasDeletionRecord(client, reset.subject)) {
-        await client.query('ROLLBACK');
-        return deny();
+        await client.query('BEGIN');
+        ({ rows: [reset] } = await findReset());
+        if (reset) await lockAccountLifecycle(client, reset.account_sub);
+        if (!reset || reset.subject !== candidate.subject || reset.account_sub !== candidate.account_sub ||
+            await hasDeletionRecord(client, reset.subject) || await hasDeletionRecord(client, reset.account_sub)) {
+          await client.query('ROLLBACK');
+          return deny();
+        }
       }
-      const result = await setPassword(reset.username, reset.subject, email, password);
+      const result = await setPassword(reset.username, reset.subject, email, password, purpose);
       // A definite response ends the temporary block. If the request throws, the
       // already-committed block remains in place until a verified retry completes.
-      await client.query(
-        'UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp() WHERE cognito_sub=$1',
-        [reset.subject],
-      );
+      if (purpose === 'reset') {
+        await client.query(
+          'UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp() WHERE cognito_sub=$1',
+          [reset.account_sub],
+        );
+      }
       if (!result.updated) {
         await client.query('COMMIT');
         return result.invalidPassword
@@ -108,18 +119,19 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
 
   if (action === 'start') {
     if (!await withinLimit(db, digest(secret, 'cooldown', email), 1, 60) ||
-        !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return success({ requested: true });
-    const identity = await lookup(email);
+        !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return purpose === 'signup' ? limited() : success({ requested: true });
+    const identity = await lookup(email, purpose);
+    if (purpose === 'signup' && !identity) return success({ requested: false });
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
     const codeDigest = digest(secret, 'code', [emailKey, code]);
     await db.query(
-      `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at)
-       VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes')
+      `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at,purpose)
+       VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
        ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
-         code_digest=EXCLUDED.code_digest,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at`,
-      [emailKey, identity?.username ?? null, identity?.sub ?? null, codeDigest],
+         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at`,
+      [emailKey, identity?.username ?? null, identity?.sub ?? null, codeDigest, purpose],
     );
-    await send({ email, code, deliver: Boolean(identity) });
+    await send({ email, code, deliver: Boolean(identity), ...(purpose === 'signup' && { purpose }) });
     return success({ requested: true });
   }
 
@@ -131,8 +143,8 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
        attempts=attempts+1,
        grant_digest=CASE WHEN code_digest=$2 AND subject IS NOT NULL THEN $3 ELSE NULL END,
        expires_at=CASE WHEN code_digest=$2 AND subject IS NOT NULL THEN NOW()+INTERVAL '10 minutes' ELSE expires_at END
-     WHERE email_key=$1 AND expires_at>NOW() AND attempts<5 AND grant_digest IS NULL
-     RETURNING grant_digest`, [emailKey, codeDigest, digest(secret, 'grant', grant)],
+     WHERE email_key=$1 AND purpose=$4 AND expires_at>NOW() AND attempts<5 AND grant_digest IS NULL
+     RETURNING grant_digest`, [emailKey, codeDigest, digest(secret, 'grant', grant), purpose],
   );
   return result?.grant_digest ? success({ grant }) : deny();
 }

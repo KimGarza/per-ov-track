@@ -153,9 +153,9 @@ export function AuthErrorNotice({ children }: { children: string }) {
 }
 
 export function AuthForm({ mode }: { mode: Mode }) {
-  const { session, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail } = useAuth();
+  const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
-  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string }>();
+  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string; purpose?: string }>();
   const inFlight = useRef(false);
   const [recovery] = useState(createRecoveryAttempt);
   const [email, setEmail] = useState(
@@ -171,7 +171,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
-  const [googlePasswordEmail, setGooglePasswordEmail] = useState<string>();
+  const [signupCodePending, setSignupCodePending] = useState(false);
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   if (session) return <Redirect href="/" />;
   const emailError =
@@ -180,7 +180,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       : undefined;
   const choosingPassword = mode === "signup" || mode === "reset";
   const needsPassword = mode === "signin" || choosingPassword;
-  const needsCode = (mode === "verify" && verificationRequested) || mode === "reset";
+  const needsCode = (mode === "verify" && verificationRequested) || mode === "reset" || signupCodePending;
   const passwordIssues = choosingPassword ? missingPasswordRules(password) : [];
   const passwordError = submitted ? (
     mode === "signin" && !password ? "Enter your password."
@@ -188,7 +188,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   ) : undefined;
   const confirmError = submitted && choosingPassword && (!confirm || confirm !== password)
     ? confirm ? "Passwords must match." : "Confirm your password." : undefined;
-  const validCode = (mode === "reset" ? /^\d{8}$/ : /^\d{6}$/).test(code.trim());
+  const validCode = (mode === "reset" || signupCodePending ? /^\d{8}$/ : /^\d{6}$/).test(code.trim());
   const codeError = submitted && needsCode && !validCode ? "Enter the code from your email." : undefined;
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current) return;
@@ -259,11 +259,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
     void run(async () => {
       const address = normalizeEmail(email);
       if (mode === "signup") {
-        const signup = await createEmailAccount(address, password).catch((error) => {
+        if (signupCodePending) {
+          await recovery.complete(address, code, password, "signup");
+          await signInWithEmail(address, password, agreed);
+          return;
+        }
+        const signup = await createEmailAccount(address, password).catch(async (error) => {
           if (error instanceof AuthenticationError &&
-              error.code === "UsernameExistsException" && address.endsWith("@gmail.com")) {
-            setGooglePasswordEmail(address);
-            setError("Already using Google for this email? Verify your Google account to add a password.");
+              error.code === "UsernameExistsException") {
+            const result = await requestRecoveryCode(address, "signup");
+            if (result.requested) {
+              setSignupCodePending(true);
+              setSubmitted(false);
+              setMessage("Check your email for your verification code.");
+            } else {
+              setError("You already have an account. Sign in.");
+            }
             return null;
           }
           throw error;
@@ -399,7 +410,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <AuthField
                   label="Email"
                   value={email}
-                  onChange={setEmail}
+                  onChange={(address) => {
+                  if (signupCodePending) {
+                    recovery.clear();
+                    setSignupCodePending(false);
+                    setCode("");
+                  }
+                  setEmail(address);
+                }}
                   error={emailError}
                   showErrorText={false}
                   disabled={busy}
@@ -526,7 +544,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   busy
                     ? "Please wait…"
                     : {
-                        signup: "Create account",
+                        signup: signupCodePending ? "Verify email" : "Create account",
                         signin: "Sign in",
                         verify: verificationRequested ? "Verify email" : "Send verification code",
                         forgot: "Send verification code",
@@ -536,13 +554,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onPress={submit}
               />
 
-              {mode === "signup" && agreed && googlePasswordEmail === normalizeEmail(email) &&
-                validPassword(password) && password === confirm && (
-                  <AuthButton
-                    label="Verify with Google to add password"
-                    disabled={busy}
-                    onPress={() => void run(() => addGooglePassword(googlePasswordEmail, password))}
-                  />
+              {signupCodePending && (
+                <AuthButton label="Resend verification code" disabled={busy} onPress={() =>
+                  requestCode(async () => {
+                    await requestRecoveryCode(email, "signup");
+                    recovery.clear();
+                    setCode("");
+                    setMessage("Check your email for your verification code.");
+                  })
+                } />
               )}
 
               {busy && (

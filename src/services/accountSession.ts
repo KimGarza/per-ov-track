@@ -1,6 +1,6 @@
 import { apiPost, ApiError } from './api';
 export const TERMS_VERSION = '2026-12-02';
-export type AccountResult = { user: { id: string }; created: boolean; termsAccepted: boolean };
+export type AccountResult = { user: { id: string; account_subject?: string }; created: boolean; termsAccepted: boolean };
 export async function initializeAccount(idToken: string, acceptTerms = false): Promise<AccountResult> {
   let result: AccountResult;
   try { result = await apiPost<AccountResult>('/users/me/sync', { termsAccepted: acceptTerms, termsVersion: TERMS_VERSION }, { token: idToken, timeoutMs: 15000 }); }

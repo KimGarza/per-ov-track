@@ -85,12 +85,14 @@ test('a new social account can sign up, while ambiguous and unverified matches f
     [native(email), native(email, { Username: 'second' })],
     [native(email, { Attributes: [{ Name: 'email', Value: email }] })],
     [native(email, { Enabled: false })],
-    [native(email, { Username: 'signinwithapple_existing', UserStatus: 'EXTERNAL_PROVIDER' })],
   ]) {
     const { handler, calls } = setup([{ Users: users }]);
     await assert.rejects(handler(event), /link/i);
     assert.equal(calls.length, 1);
   }
+  const social = setup([{ Users: [native(email, { Username: 'signinwithapple_existing', UserStatus: 'EXTERNAL_PROVIDER' })] }]);
+  assert.equal(await social.handler(event), event);
+  assert.equal(social.calls.length, 1);
   const failure = setup([{ Users: [native(email)] }], new Error('Link unavailable'));
   await assert.rejects(failure.handler(event), /Link unavailable/);
 });

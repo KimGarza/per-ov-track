@@ -17,7 +17,7 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
     : 'crimsonrhythm://auth/callback';
 const storageKey = 'crimson-rhythm-session-v1';
 
-export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number };
+export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string };
 export type Profile = { sub: string; auth_time?: number; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string };
 
 export function authConfig() {
@@ -51,6 +51,7 @@ export function toSession(token: AuthSession.TokenResponse, previous?: Session):
   return {
     accessToken: token.accessToken, idToken: token.idToken,
     refreshToken: token.refreshToken ?? previous?.refreshToken,
+    accountSubject: previous?.accountSubject,
     expiresAt: Math.floor(Date.now() / 1000) + (token.expiresIn ?? 3600),
   };
 }

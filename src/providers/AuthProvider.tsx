@@ -1,6 +1,6 @@
 import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
-import { apiPost, onSessionRejected } from '@/src/services/api';
+import { apiGet, apiPost, onSessionRejected } from '@/src/services/api';
 import { reportError } from '@/src/services/diagnostics';
 import { AppState, Platform } from 'react-native';
 import { AuthenticationError, emailSignIn, signInAfterConfirmation } from '@/src/services/cognito';
@@ -37,6 +37,11 @@ function accountStatus(error: unknown) {
 }
 
 WebBrowser.maybeCompleteAuthSession();
+function sessionProfile(session: Session): Profile {
+  const profile = decodeProfile(session.idToken);
+  return session.accountSubject ? { ...profile, sub: session.accountSubject } : profile;
+}
+
 type AuthContextValue = {
   ready: boolean;
   termsAccepted: boolean;
@@ -47,7 +52,6 @@ type AuthContextValue = {
   session: Session | null;
   profile: Profile | null;
   signIn: (provider: 'Google' | 'SignInWithApple') => Promise<void>;
-  addGooglePassword: (email: string, password: string) => Promise<void>;
   signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
   signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: boolean) => Promise<void>;
   reauthenticate: (method: 'Google' | 'SignInWithApple' | 'password', password?: string) => Promise<string | undefined>;
@@ -74,13 +78,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isCurrent = () => active && attempt === generation.current;
     (async () => {
       const stored = await loadSession();
-      const current = stored ? await refreshSession(stored) : null;
+      let current = stored ? await refreshSession(stored) : null;
       if (!isCurrent()) return;
       if (current) {
         const sub = decodeProfile(current.idToken).sub;
         try {
           const result = await initializeAccount(current.idToken);
-          if (isCurrent()) setTermsAccepted(result.termsAccepted);
+          if (!isCurrent()) return;
+          if (result.user.account_subject && current.accountSubject !== result.user.account_subject) {
+            current = { ...current, accountSubject: result.user.account_subject };
+            await saveSession(current).catch(() => {});
+          }
+          setTermsAccepted(result.termsAccepted);
         } catch (error) {
           if (!isCurrent()) return;
           const status = accountStatus(error);
@@ -107,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (isCurrent()) {
         setSession(current);
-        setProfile(current ? decodeProfile(current.idToken) : null);
+        setProfile(current ? sessionProfile(current) : null);
       }
     })().catch(() => {}).finally(() => {
       if (active) setReady(true);
@@ -130,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         result = await initializeAccount(next.idToken, acceptedTerms);
       } catch (error) {
         reportError('auth.account-initialization', error);
+        if (accountStatus(error) === 409) throw new AuthenticationError('AccountConflict', 'There was a problem creating your account.');
         if (accountStatus(error) === 403) throw new AuthenticationError('AccountUnavailable', 'This account is unavailable. Contact support if you need help.');
         throw new AuthenticationError('AccountInitializationFailed', 'You signed in, but we couldn’t open your account. Please try again.');
       }
@@ -137,9 +147,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await revokeSession(next, false);
         return;
       }
+      if (result.user.account_subject) next = { ...next, accountSubject: result.user.account_subject };
       await saveSession(next);
       if (attempt !== generation.current) return;
-      setProfile(decodeProfile(next.idToken));
+      setProfile(sessionProfile(next));
       setSession(next);
       setTermsAccepted(result.termsAccepted);
       setAccountPending(false);
@@ -205,29 +216,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = await federatedSession(provider);
     if (next) await finishSignIn(next, attempt);
   }, [federatedSession, finishSignIn]);
-  const addGooglePassword = useCallback(async (email: string, password: string) => {
-    const attempt = ++generation.current;
-    const next = await federatedSession('Google');
-    if (!next) return;
-    try {
-      if (attempt !== generation.current) return;
-      if (decodeProfile(next.idToken).email?.trim().toLowerCase() !== email)
-        throw new AuthenticationError('GoogleAccountMismatch', 'Choose the Google account that matches the email you entered.');
-      try {
-        await apiPost('/auth/add-google-password', { password }, { token: next.idToken });
-      } catch (error) {
-        const status = accountStatus(error);
-        if (status === 409) throw new AuthenticationError('PasswordAlreadySet', 'This account already has a password. Sign in or reset your password.');
-        if (status === 422) throw new AuthenticationError('InvalidPasswordException', 'Choose a different password that meets the requirements.');
-        if (status === 403) throw new AuthenticationError('GoogleVerificationFailed', 'This Google account could not be verified for password setup.');
-        throw new AuthenticationError('PasswordSetupUnavailable', 'Could not add a password right now. You can still sign in with Google.');
-      }
-      await finishSignIn(next, attempt, true);
-    } catch (error) {
-      await revokeSession(next, false);
-      throw error;
-    }
-  }, [federatedSession, finishSignIn]);
 
   useEffect(() => {
     if (!session) return;
@@ -254,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         setSession(next);
-        setProfile(next ? decodeProfile(next.idToken) : null);
+        setProfile(next ? sessionProfile(next) : null);
         if (!next) {
           setTermsAccepted(false);
           setAccountPending(false);
@@ -287,7 +275,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ? await emailSignIn(profile.email ?? '', password ?? '')
       : await federatedSession(method);
     if (!next) return;
-    if (attempt !== generation.current || decodeProfile(next.idToken).sub !== profile.sub) {
+    const tokenSubject = decodeProfile(next.idToken).sub;
+    const accountSubject = tokenSubject === profile.sub ? tokenSubject :
+      (await apiGet<{ user: { account_subject?: string } }>('/users/me', { token: next.idToken })
+        .catch(() => undefined))?.user.account_subject;
+    if (attempt !== generation.current || accountSubject !== profile.sub) {
       await revokeSession(next, false);
       throw new AuthenticationError('AccountMismatch', 'Choose the account you are currently signed in to.');
     }
@@ -325,7 +317,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!current) throw Object.assign(new Error('Sign in again to check your account.'), { status: 401 });
       const result = await initializeAccount(current.idToken);
       if (attempt !== generation.current) return;
-      setSession(current); setTermsAccepted(result.termsAccepted); setAccountPending(false);
+      const resolved = { ...current, accountSubject: result.user.account_subject ?? current.accountSubject };
+      await saveSession(resolved).catch(() => {});
+      if (attempt !== generation.current) return;
+      setSession(resolved); setProfile(sessionProfile(resolved)); setTermsAccepted(result.termsAccepted); setAccountPending(false);
     } catch (error) {
       if (attempt !== generation.current) return;
       if (accountStatus(error) === 401) {
@@ -352,7 +347,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const previous = session;
     setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false); setAccountError('');
     await saveSession(null).catch(() => reportError("auth.logout-storage", new Error("Could not remove the stored session")));
-    if (profile?.sub) await clearOffline(profile.sub).catch(() => {});
+    const tokenSubject = session ? decodeProfile(session.idToken).sub : undefined;
+    if (tokenSubject) await clearOffline(tokenSubject).catch(() => {});
     await clearBillingIdentity().catch(() => {});
     if (session)
       await apiPost('/auth/sign-out', {}, { token: session.idToken }).catch(
@@ -371,10 +367,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const url = `${logoutEndpoint}?client_id=${encodeURIComponent(clientId)}&logout_uri=${encodeURIComponent(returnUri)}`;
     if (Platform.OS === 'web') window.location.assign(url);
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
-  }, [session, profile]);
+  }, [session]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
-    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, addGooglePassword, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
+    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
+    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
