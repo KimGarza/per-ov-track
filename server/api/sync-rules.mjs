@@ -1,3 +1,13 @@
+export function journalOnly(value) {
+  if (!value) return null;
+  const { mood, symptoms, notes, diary, diaryStyle, reflection } = value;
+  const journal = Object.fromEntries(
+    Object.entries({ mood, symptoms, notes, diary, ...(diary ? { diaryStyle } : {}), reflection })
+      .filter(([, field]) => field !== undefined && field !== null && field !== ""),
+  );
+  return Object.keys(journal).length ? journal : null;
+}
+
 // Shared semantic comparison. No platform dependencies and no user-facing conflict workflow.
 export const canonical = (v) =>
   Array.isArray(v)

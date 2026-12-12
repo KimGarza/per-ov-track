@@ -39,7 +39,7 @@ export function JournalIconButton({ onPress }: { onPress: () => void }) {
     </Pressable>
   );
 }
-export function JournalBook({ onClose }: { onClose: () => void }) {
+export function JournalBook({ onClose, initialDay }: { onClose: () => void; initialDay?: string }) {
   const { theme, styles: g } = useAppTheme();
   const { data, saveDiary, ready } = useCycleData();
   const today = useToday();
@@ -48,7 +48,7 @@ export function JournalBook({ onClose }: { onClose: () => void }) {
     setOverlay(true);
     return () => setOverlay(false);
   }, [setOverlay]);
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initialDay ?? today);
   const draft = useRecordDraft(
     "diary:" + day,
     {
@@ -76,7 +76,13 @@ export function JournalBook({ onClose }: { onClose: () => void }) {
   }, [turn]);
   const future = day > today;
   const persist = async () => {
-    if (future) return;
+    if (future || !draft.dirty) return;
+    const savedEntry = data.diary?.[day] ?? "";
+    const savedFormat = data.diaryStyles?.[day] ?? defaultDiaryStyle;
+    if (entry === savedEntry && JSON.stringify(format) === JSON.stringify(savedFormat)) {
+      await draft.clear();
+      return;
+    }
     if (!ready) throw new Error("Wait for your diary to load.");
     draft.assertUnchanged();
     await saveDiary(day, entry, format);

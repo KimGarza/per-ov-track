@@ -195,3 +195,27 @@ export function cycleTimeline(
   }
   return result;
 }
+
+export function cycleViewRange(data: CycleData, settings: CycleOnboarding, today: string, focus: Date) {
+  const key = dateKey(focus);
+  const { starts } = cycleContext(data, settings, today);
+  const firstLog = [...new Set([
+    ...Object.keys(data.days), ...Object.keys(data.observations ?? {}), ...Object.keys(data.journal),
+  ])].sort().find(day => day <= today);
+  // A first check-in can orient the view without becoming a confirmed period start.
+  const estimatedStart = !starts.length && firstLog ? firstLog : undefined;
+  const forecastSettings = estimatedStart ? { ...settings, lastPeriodStart: estimatedStart, lastPeriodApproximate: true } : settings;
+  const timeline = cycleTimeline(data, forecastSettings, today, focus);
+  const boundaries = [...new Set([
+    ...starts, ...(estimatedStart ? [estimatedStart] : []),
+    ...timeline.projectedStarts.filter(day => day > today),
+  ])].sort();
+  const start = boundaries.findLast(day => day <= key) ?? boundaries.find(day => day.slice(0, 7) === key.slice(0, 7));
+  if (!start) return null;
+  const previous = boundaries.findLast(day => day < start);
+  const next = boundaries.find(day => day > start);
+  const expected = !!next && !starts.includes(next);
+  const through = next ? addDays(next, -1) : today > start ? today : start;
+  const boundedEnd = daysBetween(start, through) > 120 ? addDays(start, 120) : through;
+  return { start, through: boundedEnd, previous, next, expected, estimatedStart, forecastSettings };
+}

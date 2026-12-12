@@ -377,9 +377,23 @@ export async function handler(event) {
   }
   if (isPaidRoute(path)) {
     try {
-      if (!(await verifyAccess()).active)
+      const db = await rawPool();
+      const environment = process.env.APP_ENV;
+      if (!verifiedEmail(claims.email_verified) || !['dev', 'stage', 'prod'].includes(environment))
+        throw new Error('Cannot verify access');
+      const cached = await db.query(
+        `SELECT 1 FROM subscription_access a JOIN users u ON u.id=a.user_id
+         WHERE u.cognito_sub=$1 AND a.active AND a.verified_until>NOW() AND a.expires_at>NOW()
+           AND (NOT a.is_sandbox OR $2 IN ('dev','stage'))
+           AND (a.access_kind='subscription' OR (a.access_kind='free' AND EXISTS (
+             SELECT 1 FROM user_free_access x JOIN free_access_windows w USING(email_key)
+             WHERE x.user_id=u.id AND w.expires_at>NOW()
+           )))`,
+        [userId, environment],
+      );
+      if (!cached.rows.length && !(await verifyAccess()).active)
         return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
-      paidDb = entitledPool(await rawPool(), userId, process.env.APP_ENV);
+      paidDb = entitledPool(db, userId, environment);
     } catch {
       return json(503, {
         error: 'Subscription verification unavailable. Please try again.',

@@ -20,13 +20,28 @@ export function CycleSettings() {
         ),
       predictionsEnabled: onboarding.predictionsEnabled !== false,
   };
-  const draft = useRecordDraft("cycle-settings", saved, ready);
-  const changed = JSON.stringify({ ...saved, ...draft.value }) !== JSON.stringify(saved);
+  const savedFields = {
+    cycleLength: String(saved.cycleLength),
+    periodLength: String(saved.periodLength),
+    ovulationDay: String(saved.ovulationDay),
+  };
+  const draft = useRecordDraft("cycle-settings", savedFields, ready);
+  const fieldText = (key: keyof typeof savedFields) => {
+    const value = draft.value[key];
+    return value == null ? "" : String(value);
+  };
+  const changed = (Object.keys(savedFields) as (keyof typeof savedFields)[]).some(key => fieldText(key) !== savedFields[key]);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   if (!ready)
     return <Text style={g.body}>Loading your saved cycle settings…</Text>;
-  const save = async (v = { ...saved, ...draft.value }, predictionsOnly = false) => {
+  const save = async (predictionsOnly = false) => {
+    const v = {
+      cycleLength: Number(fieldText("cycleLength")),
+      periodLength: Number(fieldText("periodLength")),
+      ovulationDay: Number(fieldText("ovulationDay")),
+      predictionsEnabled: saved.predictionsEnabled,
+    };
     setMessage("");
     if (!predictionsOnly && (
       !Number.isInteger(v.cycleLength) ||
@@ -48,7 +63,7 @@ export function CycleSettings() {
     setBusy(true);
     try {
       if (predictionsOnly) {
-        await patchCycleSettings({ predictionsEnabled: v.predictionsEnabled });
+        await patchCycleSettings({ predictionsEnabled: !saved.predictionsEnabled });
         return;
       }
       await patchCycleSettings({
@@ -58,7 +73,7 @@ export function CycleSettings() {
         periodLengthKnown: true,
         useCustomLengths: v.cycleLength !== saved.cycleLength || v.periodLength !== saved.periodLength || v.ovulationDay !== saved.ovulationDay ? true : onboarding.useCustomLengths,
       });
-      await draft.clear();
+      await draft.clear({ cycleLength: String(v.cycleLength), periodLength: String(v.periodLength), ovulationDay: String(v.ovulationDay) });
       setMessage("Cycle settings saved.");
     } catch (error) {
       setMessage(userError(error));
@@ -83,7 +98,7 @@ export function CycleSettings() {
             accessibilityState={{ checked: predictions, disabled: toggleDisabled }}
             disabled={toggleDisabled}
             onPress={() => {
-              void save({ ...saved, ...draft.value, predictionsEnabled: !predictions }, true);
+              void save(true);
             }}
             style={{ minHeight: 44, justifyContent: "center", opacity: toggleDisabled ? 0.5 : 1 }}
           >
@@ -107,13 +122,11 @@ export function CycleSettings() {
               accessibilityLabel={label}
               keyboardType="number-pad"
               maxLength={2}
-              value={
-                Number.isNaN(draft.value[key]) ? "" : String(draft.value[key])
-              }
+              value={fieldText(key)}
               onChangeText={(text) => {
                 draft.setValue((p) => ({
                   ...p,
-                  [key]: /^\d{1,2}$/.test(text) ? Number(text) : NaN,
+                  [key]: text.replace(/\D/g, ""),
                 }));
                 setMessage("");
               }}

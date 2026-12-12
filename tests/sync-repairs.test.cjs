@@ -488,3 +488,34 @@ test("a changed clinical marking stays coherent without overwriting an independe
   assert.equal(r.value.mucus, "stretchy");
   assert.equal(r.value.notes, "other device");
 });
+
+test("a cycle-only reset keeps an offline diary edit and removes its old cycle marking", async () => {
+  const f = engine(), day = "day:2026-12-01";
+  let s = await f.e.load("one");
+  s.documents[day] = { value: { kind: "menstrual", diary: "old" }, revision: 1 };
+  s.cursor = 1;
+  f.records.set("one", JSON.stringify(s));
+  await f.e.edit("one", { [day]: { kind: "menstrual", diary: "offline entry" } });
+  await f.e.saveDraft("one", "diary:2026-12-01", { entry: "saved draft" }, {});
+  let result = { diary: "old", notes: "added on another device" };
+  let revision = 2;
+  f.setHandler(async (_, options) => {
+    if (options.method === "GET") return response({
+      changes: [{ key: day, value: result, revision }],
+      resets: [{ generation: 1, revision: 2, from: null, through: null, mode: "cycle" }],
+      cursor: revision, boundary: revision, generation: 1, more: false,
+    });
+    const op = JSON.parse(options.body);
+    assert.equal(op.value.kind, undefined);
+    assert.equal(op.value.diary, "offline entry");
+    assert.equal(op.value.notes, "added on another device");
+    assert.equal(op.generation, 1);
+    result = op.value;
+    return response({ value: result, revision: ++revision });
+  });
+  s = await f.e.synchronize("one", "https://test", "token");
+  assert.equal(s.pending.length, 0);
+  assert.equal(s.drafts["diary:2026-12-01"].value.entry, "saved draft");
+  assert.equal(f.e.visible(s, day).kind, undefined);
+  assert.equal(f.e.visible(s, day).diary, "offline entry");
+});

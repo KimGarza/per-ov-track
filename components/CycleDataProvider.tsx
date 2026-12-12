@@ -275,18 +275,26 @@ function useCycleState() {
     [sync],
   );
   const resetCycleData = useCallback(
-    async (range: { scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) => {
+    async (range: ({ scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) & { mode?: "all" | "cycle" }) => {
       await sync.reset(range);
     },
     [sync],
   );
   const blockedChanges = useMemo(() => store ? blockedCycleKeys(store) : [], [store]);
+  const blockedJournalDays = useMemo(() => [...new Set(
+    store?.pending.filter(operation => operation.blocked && operation.key.startsWith("day:") &&
+      ["diary", "diaryStyle"].some(field =>
+        JSON.stringify(operation.value?.[field] ?? null) !== JSON.stringify(operation.base?.[field] ?? null),
+      ),
+    ).map(operation => operation.key.slice(4)) ?? [],
+  )], [store]);
   const syncStatus = sync.status === "synced" ? "saved" : sync.status;
   return {
     data,
     onboarding,
     syncStatus,
     blockedChanges,
+    blockedJournalDays,
     syncNow: sync.retry,
     resetCycleData,
     saveOnboarding,
