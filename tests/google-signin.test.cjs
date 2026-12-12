@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-function fixture({ failAccount = false, cancel = false } = {}) {
+function fixture({ failAccount = false, cancel = false, prompt, exchangeError } = {}) {
   const requests = [],
     saved = [],
     initialized = [],
@@ -22,6 +22,7 @@ function fixture({ failAccount = false, cancel = false } = {}) {
     }
     async makeAuthUrlAsync() {}
     async promptAsync() {
+      if (prompt) return prompt();
       return cancel
         ? { type: 'dismiss' }
         : { type: 'success', params: { code: 'authorization-code' } };
@@ -51,6 +52,8 @@ function fixture({ failAccount = false, cancel = false } = {}) {
     ).outputText,
     {
       exports,
+      process: { env: {} },
+      window: { location: { hostname: 'localhost', origin: 'http://localhost:8081', assign() {} } },
       require: (name) => {
         if (name === 'react') return fakeReact;
         if (name === 'react/jsx-runtime') return { jsx: (_, props) => props };
@@ -63,6 +66,7 @@ function fixture({ failAccount = false, cancel = false } = {}) {
             ResponseType: { Code: 'code' },
             exchangeCodeAsync: async (options) => {
               exchanges.push(options);
+              if (exchangeError) throw exchangeError;
               return {};
             },
           };
@@ -98,6 +102,7 @@ function fixture({ failAccount = false, cancel = false } = {}) {
             saveSession: async (value) => saved.push(value),
             decodeProfile: () => ({ sub: 'user' }),
             revokeSession: async () => {},
+            invalidateSessions() {},
           };
         throw Error(name);
       },
@@ -119,6 +124,7 @@ test('Google signin requests account choice, exchanges PKCE code and initializes
   assert.equal(app.requests[0].options.extraParams.prompt, 'select_account');
   assert.equal(app.requests[0].options.usePKCE, true);
   assert.equal(app.exchanges[0].extraParams.code_verifier, 'verifier');
+  assert.equal(app.exchanges[0].redirectUri, app.requests[0].options.redirectUri);
   assert.deepEqual(app.initialized, ['id-token']);
   assert.equal(app.saved.length, 1);
 });
@@ -137,4 +143,34 @@ test('both signin methods fail safely when account service is unavailable; cance
   await canceled.context.signIn('Google');
   assert.equal(canceled.exchanges.length, 0);
   assert.equal(canceled.saved.length, 0);
+});
+
+test('Google rejects an OAuth error and ignores a callback without a code', async () => {
+  const rejected = fixture({ prompt: async () => ({ type: 'error', error: { code: 'state_mismatch' } }) });
+  await assert.rejects(rejected.context.signIn('Google'), { code: 'ProviderAuthorizationFailed' });
+  const missingCode = fixture({ prompt: async () => ({ type: 'success', params: {} }) });
+  await missingCode.context.signIn('Google');
+  for (const app of [rejected, missingCode]) {
+    assert.deepEqual(app.exchanges, []);
+    assert.deepEqual(app.initialized, []);
+    assert.deepEqual(app.saved, []);
+  }
+});
+test('a failed Google token exchange never initializes or saves a session', async () => {
+  const app = fixture({ exchangeError: Error('exchange failed') });
+  await assert.rejects(app.context.signIn('Google'), /exchange failed/);
+  assert.equal(app.exchanges.length, 1);
+  assert.deepEqual(app.initialized, []);
+  assert.deepEqual(app.saved, []);
+});
+test('a Google callback arriving after sign-out cannot save a session', async () => {
+  let finishPrompt;
+  const app = fixture({ prompt: () => new Promise(resolve => { finishPrompt = resolve; }) });
+  const signingIn = app.context.signIn('Google');
+  await Promise.resolve();
+  await app.context.signOut();
+  finishPrompt({ type: 'success', params: { code: 'authorization-code' } });
+  await signingIn;
+  assert.deepEqual(app.initialized, []);
+  assert.deepEqual(app.saved, [null]);
 });
