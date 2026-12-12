@@ -8,6 +8,7 @@ import {
   MonthNavigation,
 } from "@/components/CalendarGrid";
 import { CalendarSwipeArea } from "@/components/CalendarSwipeArea";
+import { CalendarSyncNotice } from "@/components/CalendarSyncNotice";
 import { useCycleData } from "@/components/CycleDataProvider";
 import {
   DailyVerseReference,
@@ -74,7 +75,7 @@ export default function HomeScreen() {
       router.setParams({ panel: undefined });
     }
   }, [panel, openPanel]);
-  const { data, ready, error, retry, onboarding } = useCycleData();
+  const { data, ready, error, retry, onboarding, blockedChanges } = useCycleData();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({
@@ -283,6 +284,7 @@ export default function HomeScreen() {
           ) : (
             <>
               <FreeAccessNotice />
+              <CalendarSyncNotice keys={blockedChanges} onReviewDay={openDay} onReviewSettings={() => openPanel("settings")} />
               {expanded && (
                 <View style={[g.card, s.optionsPanel]}>
                   <View style={s.optionsInner}>

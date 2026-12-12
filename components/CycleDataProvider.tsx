@@ -5,7 +5,7 @@ import {
   useCallback,
   type PropsWithChildren,
 } from "react";
-import { type Store } from "@/src/services/sync/engine";
+import { blockedCycleKeys, type Store } from "@/src/services/sync/engine";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import {
   applyRemote,
@@ -280,11 +280,13 @@ function useCycleState() {
     },
     [sync],
   );
+  const blockedChanges = useMemo(() => store ? blockedCycleKeys(store) : [], [store]);
   const syncStatus = sync.status === "synced" ? "saved" : sync.status;
   return {
     data,
     onboarding,
     syncStatus,
+    blockedChanges,
     syncNow: sync.retry,
     resetCycleData,
     saveOnboarding,

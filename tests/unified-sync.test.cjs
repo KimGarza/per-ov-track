@@ -291,3 +291,100 @@ test("one reset clears nonconsecutive months and leaves records between them", a
     await f.db.close();
   }
 });
+
+test("deleting days clears direct and batch replay values while keeping other entries", async () => {
+  const f = await fixture();
+  try {
+    const operations = ["2026-11-01", "2026-11-02", "2026-11-03"].map((date) =>
+      f.put("day:" + date, { diary: "Saved diary for " + date }),
+    );
+    const batch = { id: randomUUID(), version: 1, action: "batch", operations };
+    const original = await f.invoke("POST", batch);
+    assert.equal(original.status, 200);
+    assert.equal((await f.invoke("POST", f.put(operations[0].key, null,
+      operations[0].value, original.results[0].revision))).status, 200);
+    const cleared = await f.invoke("POST", {
+      id: randomUUID(), version: 1, action: "reset", generation: 0,
+      baseRevision: (await f.invoke("GET", {})).boundary,
+      range: { scope: "from", from: "2026-11-02", through: "2026-11-02" },
+    });
+    assert.equal(cleared.status, 200);
+
+    const replay = (await f.invoke("POST", batch)).results;
+    assert.deepEqual(replay.map(x => x.revision), original.results.map(x => x.revision));
+    assert.deepEqual(replay.map(x => x.value), [null, null, operations[2].value]);
+    assert.equal((await f.invoke("POST", operations[0])).value, null);
+    assert.equal((await f.invoke("POST", operations[1])).value, null);
+
+    // Simulate a pre-fix grouped receipt then run the migration over it.
+    const reinserted = await f.invoke("POST", f.put(operations[0].key, { diary: "New diary" }, null, 0, cleared.generation));
+    assert.equal(reinserted.status, 200);
+    await f.db.query("UPDATE sync_receipts SET result=$2::jsonb WHERE operation_id=$1",
+      [batch.id, JSON.stringify({ batch: true, results: original.results })]);
+    await f.db.exec(fs.readFileSync(path.join(__dirname, "../server/api/migrations/023_scrub_cleared_batch_receipts.sql"), "utf8"));
+    assert.deepEqual((await f.invoke("POST", batch)).results.map(x => x.value),
+      [null, null, operations[2].value]);
+    assert.equal((await f.invoke("POST", f.put(operations[0].key, { diary: "New diary" }, null, 0, cleared.generation))).status, 200);
+    assert.equal((await f.db.query("SELECT value FROM sync_documents WHERE user_id=$1 AND key=$2",
+      [f.uid, operations[0].key])).rows[0].value.diary, "New diary");
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("large multilingual diary histories complete delta sync, snapshot restore, and export across byte-bounded pages", async () => {
+  const f = await fixture();
+  const count = 115;
+  const diary = "界".repeat(20000);
+  try {
+    await f.invoke("GET", {});
+    await f.db.query("DELETE FROM sync_changes WHERE user_id=$1", [f.uid]);
+    await f.db.query("DELETE FROM sync_documents WHERE user_id=$1", [f.uid]);
+    await f.db.query(`INSERT INTO sync_documents(user_id,key,value,revision)
+      SELECT $1,'day:'||to_char(date '2025-01-01'+n,'YYYY-MM-DD'),jsonb_build_object('diary',$2::text),n
+      FROM generate_series(1,$3::int) AS n`, [f.uid, diary, count]);
+    await f.db.query(`INSERT INTO sync_changes(user_id,revision,key,value,generation)
+      SELECT user_id,revision,key,value,0 FROM sync_documents WHERE user_id=$1`, [f.uid]);
+    await f.db.query("UPDATE sync_accounts SET revision=$2 WHERE user_id=$1", [f.uid, count]);
+
+    async function collect(getPage) {
+      const keys = [];
+      let cursor;
+      let pages = 0;
+      do {
+        assert.ok(++pages < 20, "Pagination must make forward progress");
+        const { rows, next, envelope } = await getPage(cursor);
+        assert.ok(Buffer.byteLength(JSON.stringify({ body: JSON.stringify(envelope) })) < 4 * 1024 * 1024);
+        for (const row of rows) {
+          assert.equal(row.value.diary, diary);
+          keys.push(row.key);
+        }
+        cursor = next;
+      } while (cursor);
+      assert.ok(pages > 1);
+      assert.equal(keys.length, count);
+      assert.equal(new Set(keys).size, count);
+      return keys;
+    }
+    const delta = await collect(async (cursor) => {
+      const page = await f.invoke("GET", cursor ?? {});
+      assert.equal(page.status, 200);
+      return { rows: page.changes, next: page.more && { cursor: page.cursor, boundary: page.boundary }, envelope: page };
+    });
+    const snapshot = await collect(async (cursor) => {
+      const page = await f.invoke("GET", { snapshot: "1", ...cursor });
+      assert.equal(page.status, 200);
+      return { rows: page.documents, next: page.more && { after: page.after, boundary: page.boundary }, envelope: page };
+    });
+    const { exportAccountPage } = await import("../server/api/account-export.mjs");
+    const exported = await collect(async (cursor) => {
+      const { status, body } = await exportAccountPage(f.db, "one", cursor);
+      assert.equal(status, 200);
+      return { rows: body.documents, next: body.nextCursor, envelope: body };
+    });
+    assert.deepEqual(snapshot, delta);
+    assert.deepEqual(exported, delta);
+  } finally {
+    await f.db.close();
+  }
+});

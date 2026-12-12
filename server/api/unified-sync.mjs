@@ -1,3 +1,5 @@
+import { boundedPage } from './response-page.mjs';
+import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
 import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
 import { createHash } from "node:crypto";
 import { isCalendarDate as date, parseMonthReset, parseResetRange } from "./reset-range.mjs";
@@ -346,15 +348,15 @@ export async function handleUnifiedSync(db, sub, method, input) {
             [uid, after],
           )
         ).rows;
-        const documents = rows
-          .slice(0, 200)
-          .map((x) => ({ ...x, revision: Number(x.revision) }));
+        const { items: documents, more } = boundedPage(
+          rows.map((row) => ({ ...row, revision: Number(row.revision) })),
+        );
         await c.query("COMMIT");
         return json(200, {
           documents,
           boundary,
           after: documents.at(-1)?.key ?? after,
-          more: rows.length > 200,
+          more,
         });
       }
       if (Number(input.cursor ?? 0) < Number(state.floor_revision)) {
@@ -384,11 +386,11 @@ export async function handleUnifiedSync(db, sub, method, input) {
           [uid, cursor, boundary],
         )
       ).rows;
-      const changes = rows.slice(0, 200).map((x) => ({
-        ...x,
-        revision: Number(x.revision),
-        generation: Number(x.generation),
-      }));
+      const { items: changes, more } = boundedPage(rows.map((row) => ({
+        ...row,
+        revision: Number(row.revision),
+        generation: Number(row.generation),
+      })));
       const resets = (
         await c.query(
           'SELECT generation,revision,from_date AS "from",through_date AS "through" FROM sync_resets WHERE user_id=$1 AND generation>$2 ORDER BY generation',
@@ -401,8 +403,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
         resets,
         generation,
         boundary,
-        cursor: rows.length > 200 ? changes.at(-1).revision : boundary,
-        more: rows.length > 200,
+        cursor: more ? changes.at(-1).revision : boundary,
+        more,
       });
     }
     const id = input.id;
@@ -492,20 +494,17 @@ export async function handleUnifiedSync(db, sub, method, input) {
           [uid],
         )
       ).rows;
-      for (const { key } of docs)
-        if (
-          all || (key.startsWith("day:") && includesDate(key.slice(4)))
-        ) {
-          await c.query(
-            "UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=$2",
-            [uid, key],
-          );
-          await c.query(
-            "UPDATE sync_receipts SET result=jsonb_set(result,'{value}','null'::jsonb) WHERE user_id=$1 AND result->>'key'=$2",
-            [uid, key],
-          );
-          await append(c, uid, key, null, nextGeneration);
-        }
+      const clearedKeys = docs.map(({ key }) => key).filter(
+        (key) => all || (key.startsWith("day:") && includesDate(key.slice(4))),
+      );
+      if (clearedKeys.length) {
+        await c.query(
+          "UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=ANY($2::text[])",
+          [uid, clearedKeys],
+        );
+        await scrubSyncReceipts(c, uid, clearedKeys);
+        for (const key of clearedKeys) await append(c, uid, key, null, nextGeneration);
+      }
       // Retire legacy caches too. Old clients cannot write after unified initialization.
       if (all) {
         await c.query("DELETE FROM cycle_day_entries WHERE user_id=$1", [uid]);
@@ -637,10 +636,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
           "UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=$2",
           [uid, key],
         );
-        await c.query(
-          "UPDATE sync_receipts SET result=jsonb_set(result,'{value}','null'::jsonb) WHERE user_id=$1 AND result->>'key'=$2",
-          [uid, key],
-        );
+        await scrubSyncReceipts(c, uid, [key]);
       }
       if (
         key.startsWith("day:") &&

@@ -341,6 +341,21 @@ test("invalid queued records do not prevent unrelated changes and stay preserved
   assert.equal(s.pending.length, 1);
   assert.equal(s.pending[0].blocked, "invalid-document");
   assert.equal(f.e.visible(s, "theme").name, "grace");
+  assert.deepEqual(Array.from(f.e.blockedCycleKeys(s)), ["day:2026-12-01"]);
+  assert.equal(f.e.visible(s, "day:2026-12-01").bad, true);
+
+  await f.e.edit("one", { "day:2026-12-01": { notes: "Corrected" } });
+  f.setHandler(async (_, options) => {
+    if (options.method === "GET") return emptyPull();
+    const operation = JSON.parse(options.body);
+    assert.equal(operation.base, null);
+    assert.equal(operation.value.notes, "Corrected");
+    return response({ value: operation.value, revision: 2 });
+  });
+  const repaired = await f.e.synchronize("one", "https://test", "token");
+  assert.deepEqual(Array.from(f.e.blockedCycleKeys(repaired)), []);
+  assert.equal(repaired.pending.length, 0);
+  assert.equal(f.e.visible(repaired, "day:2026-12-01").notes, "Corrected");
 });
 test("legacy cloud choice cannot roll back a newer downloaded revision", async () => {
   const f = engine(),
