@@ -308,7 +308,7 @@ export function AccountContent({
           )}
         </View>
       )}
-      {busy && <ActivityIndicator color={theme.colors.primary} />}
+      {busy && <ActivityIndicator color={theme.colors.primaryAction} />}
       {!!message && (
         <Text
           accessibilityLiveRegion="polite"

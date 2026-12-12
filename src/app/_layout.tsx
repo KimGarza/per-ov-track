@@ -107,7 +107,7 @@ function RootLayoutNav() {
   if (!ready)
     return (
       <View style={[defaultStyles.screen, { justifyContent: "center" }]}>
-        <ActivityIndicator color={defaultTheme.colors.primary} />
+        <ActivityIndicator color={defaultTheme.colors.primaryAction} />
       </View>
     );
 

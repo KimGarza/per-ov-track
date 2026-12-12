@@ -25,7 +25,7 @@ export function TutorialTip({ account, tip, children }: { account: string; tip: 
   }, [account, tip]);
 
   if (!visible) return null;
-  const color = theme.colors.primary;
+  const color = theme.colors.primaryAction;
   return (
     <View pointerEvents="none" style={{ position: "absolute", zIndex: 2, right: 8, bottom: "100%", paddingBottom: 4 }}>
       <View style={{ backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: color, borderRadius: theme.radius.sm, paddingHorizontal: 10, paddingVertical: 4 }}>

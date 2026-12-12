@@ -229,12 +229,12 @@ export function CalendarGrid({
               ? (observation.bleedingType ??
                 (observation.flow === "spotting" ? "spotting" : "period"))
               : "period";
-          const markerColor = c.calendarText;
+          const markerColor = c.calendarInk;
           const dateColor = name === "sanctuary" && kind === "ovulation"
             ? c.onFertile
             : name === "sanctuary" && kind === "menstrual" && !estimated && (historical || (amount !== undefined && amount < 4))
               ? c.onPeriod
-              : c.calendarText;
+              : c.calendarInk;
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
             isToday && "Today",
@@ -303,7 +303,8 @@ export function CalendarGrid({
                           : c.calendarSurface
                   }
                   surface={c.calendarSurface}
-                  border={c.calendarText}
+                  border={c.calendarInk}
+                  selectedDateOutline={c.selectedDateOutline}
                   progress={lutealProgress[key]}
                 />
                 {isToday && <TodayOutline kind={kind ?? undefined} color={markerColor} />}
@@ -348,7 +349,7 @@ export function CalendarGrid({
                     width: todayDotSize,
                     height: todayDotSize,
                     borderRadius: todayDotSize / 2,
-                    backgroundColor: c.calendarText,
+                    backgroundColor: c.calendarInk,
                   }}
                 />
               )}
@@ -365,6 +366,7 @@ export function DayVisual({
   selected,
   estimated,
   predictedPeriodOutline,
+  selectedDateOutline,
   fill,
   surface,
   border,
@@ -375,6 +377,7 @@ export function DayVisual({
   selected: boolean;
   estimated: boolean;
   predictedPeriodOutline?: string;
+  selectedDateOutline?: string;
   fill: string;
   surface: string;
   border: string;
@@ -419,7 +422,7 @@ export function DayVisual({
     >
       {selected && (
         <>
-          {layer(100, border, "selection")}
+          {layer(100, selectedDateOutline ?? border, "selection")}
           {layer(91, surface, "selection-gap")}
         </>
       )}
@@ -502,14 +505,14 @@ export function CalendarLegend() {
             <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} size={13} />
             <FlowerMarker color={shade(c.calendarFertile)} size={13} />
             <View style={{ width: 13, height: 13 }}>
-              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarText} />
+              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarInk} />
             </View>
             <Text style={s.legendText}>{estimated ? "Estimated" : "Logged"}</Text>
           </View>
         );
       })}
       <View style={s.legendItem}>
-        <View style={{ width: todayDotSize, height: todayDotSize, borderRadius: todayDotSize / 2, backgroundColor: c.calendarText }} />
+        <View style={{ width: todayDotSize, height: todayDotSize, borderRadius: todayDotSize / 2, backgroundColor: c.calendarInk }} />
         <Text style={s.legendText}>Today</Text>
       </View>
     </View>
@@ -567,7 +570,7 @@ const createStyles = (theme: Theme) => {
       justifyContent: "center",
     },
     dayText: {
-      color: c.calendarText,
+      color: c.calendarInk,
       fontSize: theme.calendar.dayFontSize,
       fontFamily: theme.fonts.body,
     },

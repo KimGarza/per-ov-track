@@ -4,11 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-function fixture({ failAccount = false, cancel = false, prompt, exchangeError } = {}) {
+function fixture({ failAccount = false, cancel = false, prompt, exchangeError, port = 8081 } = {}) {
   const requests = [],
     saved = [],
     initialized = [],
-    exchanges = [];
+    exchanges = [],
+    navigated = [],
+    notices = [];
   const session = {
     idToken: 'id-token',
     accessToken: 'access-token',
@@ -53,7 +55,11 @@ function fixture({ failAccount = false, cancel = false, prompt, exchangeError } 
     {
       exports,
       process: { env: {} },
-      window: { location: { hostname: 'localhost', origin: 'http://localhost:8081', assign() {} } },
+      window: { location: {
+        hostname: 'localhost', origin: `http://localhost:${port}`,
+        assign: url => navigated.push(url),
+        replace: url => navigated.push(url),
+      } },
       require: (name) => {
         if (name === 'react') return fakeReact;
         if (name === 'react/jsx-runtime') return { jsx: (_, props) => props };
@@ -96,13 +102,14 @@ function fixture({ failAccount = false, cancel = false, prompt, exchangeError } 
         if (name.endsWith('/diagnostics')) return { reportError() {} };
         if (name.endsWith('/auth'))
           return {
-            authConfig: () => ({ clientId: 'crimson-client', discovery: {} }),
+            authConfig: () => ({ clientId: 'crimson-client', discovery: {}, logoutEndpoint: 'https://example.test/logout' }),
             redirectUri: 'http://localhost:8081/auth/callback',
             toSession: () => session,
             saveSession: async (value) => saved.push(value),
             decodeProfile: () => ({ sub: 'user' }),
             revokeSession: async () => {},
             invalidateSessions() {},
+            setSignedOutNotice: notice => notices.push(notice),
           };
         throw Error(name);
       },
@@ -114,6 +121,8 @@ function fixture({ failAccount = false, cancel = false, prompt, exchangeError } 
     saved,
     initialized,
     exchanges,
+    navigated,
+    notices,
   };
 }
 test('Google signin requests account choice, exchanges PKCE code and initializes the account before saving a session', async () => {
@@ -173,4 +182,19 @@ test('a Google callback arriving after sign-out cannot save a session', async ()
   await signingIn;
   assert.deepEqual(app.initialized, []);
   assert.deepEqual(app.saved, [null]);
+});
+
+test('local logout returns through Cognito on the allowed origin and falls back to Welcome on another port', async () => {
+  const supported = fixture();
+  await supported.context.signOut();
+  const hosted = new URL(supported.navigated[0]);
+  assert.equal(hosted.pathname, '/logout');
+  assert.equal(hosted.searchParams.get('logout_uri'), 'http://localhost:8081/welcome');
+  assert.deepEqual(supported.saved, [null]);
+
+  const alternate = fixture({ port: 8082 });
+  await alternate.context.signOut();
+  assert.deepEqual(alternate.navigated, ['/welcome']);
+  assert.deepEqual(alternate.saved, [null]);
+  assert.match(alternate.notices[0], /hosted sign-in session may still be active/);
 });
