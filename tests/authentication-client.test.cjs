@@ -91,3 +91,108 @@ test('a rejected password keeps the reset grant, but an expired grant requires v
  assert.equal(verifications, 3);
  assert.equal(submittedGrants[2], verifiedGrants[1]);
 });
+
+test('email and password validation enforce their length boundaries', () => {
+ const { normalizeEmail, validEmail, validPassword } = load('utils/authValidation.ts');
+ const suffix = '@example.test';
+ for (const [length, valid] of [[253, true], [254, true], [255, false]]) {
+  assert.equal(validEmail('a'.repeat(length - suffix.length) + suffix), valid);
+ }
+ assert.equal(normalizeEmail('  Test@Example.TEST  '), 'test@example.test');
+ for (const email of ['', ' ', 'test@@example.test', 'test@example', 'test mail@example.test']) {
+  assert.equal(validEmail(normalizeEmail(email)), false);
+ }
+ for (const [length, valid] of [[7, false], [8, true], [255, true], [256, true], [257, false]]) {
+  assert.equal(validPassword('Aa1!' + 'x'.repeat(length - 4)), valid);
+ }
+});
+
+function sessionFixture({ refreshAsync, revokeAsync, raw = null, now = Date.now() } = {}) {
+ const storage = [];
+ const reports = [];
+ const service = load('src/services/auth.ts', {
+  Error,
+  Date: { now: () => now },
+  atob,
+  process: { env: { EXPO_PUBLIC_COGNITO_DOMAIN: 'pool.auth.us-east-1.amazoncognito.com', EXPO_PUBLIC_COGNITO_CLIENT_ID: 'test' } },
+  require(name) {
+   if (name === 'expo-auth-session') return { refreshAsync, revokeAsync };
+   if (name === 'expo-secure-store') return {
+    getItemAsync: async () => raw,
+    setItemAsync: async (_, serialized) => storage.push(JSON.parse(serialized)),
+    deleteItemAsync: async () => storage.push(null),
+   };
+   if (name === 'react-native') return { Platform: { OS: 'ios' } };
+   if (name === 'expo-constants') return { default: {}, ExecutionEnvironment: { StoreClient: 'expo' } };
+   if (name === 'expo-linking') return {};
+   if (name === './diagnostics') return { reportError: stage => reports.push(stage) };
+   throw Error(name);
+  },
+ });
+ return { service, storage, reports };
+}
+
+const expiredSession = { accessToken: 'old-access', idToken: 'old-id', refreshToken: 'refresh', expiresAt: 0 };
+
+test('concurrent token refreshes share one provider request and store the refreshed session once', async () => {
+ let requests = 0;
+ let finish;
+ const { service, storage } = sessionFixture({ refreshAsync: () => {
+  requests++;
+  return new Promise(resolve => { finish = resolve; });
+ } });
+ const first = service.refreshSession(expiredSession);
+ const second = service.refreshSession(expiredSession);
+ assert.equal(first, second);
+ assert.equal(requests, 1);
+ finish({ accessToken: 'new-access', idToken: 'new-id', expiresIn: 3600 });
+ const refreshed = await first;
+ assert.equal(refreshed.idToken, 'new-id');
+ assert.equal(refreshed.refreshToken, 'refresh');
+ assert.equal(storage.length, 1);
+ assert.equal(storage[0].idToken, 'new-id');
+});
+
+test('a revoked session cannot be restored by a token refresh that finishes after invalidation', async () => {
+ let finish;
+ const { service, storage } = sessionFixture({ refreshAsync: () => new Promise(resolve => { finish = resolve; }) });
+ const pending = service.refreshSession(expiredSession);
+ service.invalidateSessions();
+ await service.saveSession(null);
+ finish({ accessToken: 'new-access', idToken: 'new-id' });
+ assert.equal(await pending, null);
+ assert.deepEqual(storage, [null]);
+});
+
+test('session recovery handles corrupt storage, provider rejection, and temporary network failures', async () => {
+ const corrupt = sessionFixture({ raw: '{not-json' });
+ assert.equal(await corrupt.service.loadSession(), null);
+ assert.deepEqual(corrupt.storage, [null]);
+
+ for (const [message, expected] of [['refresh token revoked', null], ['network timeout', expiredSession]]) {
+  const { service, storage } = sessionFixture({ refreshAsync: async () => { throw Error(message); } });
+  assert.equal(await service.refreshSession(expiredSession), expected);
+  assert.deepEqual(storage, expected ? [] : [null]);
+ }
+});
+
+test('remote revocation failure still clears local storage and signed-out notices are consumed once', async () => {
+ const { service, storage, reports } = sessionFixture({ revokeAsync: async () => { throw Error('network timeout'); } });
+ await service.revokeSession(expiredSession);
+ assert.deepEqual(storage, [null]);
+ assert.deepEqual(reports, ['auth.cognito-revocation']);
+ service.setSignedOutNotice('Deletion is still processing.');
+ assert.equal(service.takeSignedOutNotice(), 'Deletion is still processing.');
+ assert.equal(service.takeSignedOutNotice(), undefined);
+});
+
+test('destructive account actions recognize the recent-authentication time boundaries', () => {
+ const now = 1_800_000_000;
+ const { service } = sessionFixture({ now: now * 1000 });
+ const claimsToken = claims => `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+ for (const [offset, recent] of [[-301, false], [-300, true], [0, true], [30, true], [31, false]]) {
+  assert.equal(service.hasRecentAuthentication(claimsToken({ auth_time: now + offset })), recent);
+ }
+ assert.equal(service.hasRecentAuthentication(claimsToken({})), false);
+ assert.equal(service.hasRecentAuthentication('invalid'), false);
+});
