@@ -200,7 +200,7 @@ export function ClearCycleData() {
                     padding: 10,
                     borderWidth: 1,
                     borderColor: included
-                      ? theme.colors.primary
+                      ? theme.colors.primaryAction
                       : theme.colors.border,
                     borderRadius: theme.radius.sm,
                     backgroundColor: included
@@ -215,7 +215,7 @@ export function ClearCycleData() {
                       {
                         textAlign: "center",
                         color: included
-                          ? theme.colors.primary
+                          ? theme.colors.primaryAction
                           : theme.colors.text,
                       },
                     ]}
@@ -267,10 +267,10 @@ export function ClearCycleData() {
                             style={{
                               fontSize: 10,
                               color: saved
-                                ? theme.colors.onPrimary
+                                ? theme.colors.primaryActionText
                                 : theme.colors.text,
                               backgroundColor: saved
-                                ? theme.colors.primary
+                                ? theme.colors.primaryAction
                                 : "transparent",
                               overflow: "hidden",
                               borderRadius: theme.radius.pill,

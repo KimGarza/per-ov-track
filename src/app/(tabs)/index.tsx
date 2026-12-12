@@ -27,6 +27,7 @@ import {
   verseRailArtwork,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop } from "@/components/FaithBackdrop";
+import { GothicMoonlight } from "@/components/GothicMoonlight";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
 import { JournalBook, JournalIconButton } from "@/components/JournalBook";
 import { JumpToDateModal } from "@/components/JumpToDateModal";
@@ -51,6 +52,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
 } from "react-native";
 import {
   SafeAreaView,
@@ -82,6 +84,17 @@ export default function HomeScreen() {
   const s = useMemo(
     () => createStyles(theme, viewport.width),
     [theme, viewport.width],
+  );
+  const [calendarOffset, setCalendarOffset] = useState<{ x: number; y: number } | null>(null);
+  const moonlightInset = Math.max(0, (viewport.width - theme.layout.maxWidth) / 2);
+  const moonlightHeight = Math.max(viewport.height, viewport.width * 0.8);
+  const onCalendarLayout = ({ nativeEvent: { layout: { x, y } } }: LayoutChangeEvent) => {
+    setCalendarOffset(current => current?.x === x && current.y === y ? current : { x, y });
+  };
+  const calendarMoonlight = name === "sanctuary" && calendarOffset && (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}>
+      <GothicMoonlight width={viewport.width} height={moonlightHeight} x={moonlightInset + calendarOffset.x} y={calendarOffset.y} />
+    </View>
   );
   const today = useToday();
   const [month, setMonth] = useState(() => {
@@ -182,7 +195,6 @@ export default function HomeScreen() {
   );
   const calendarHeader = (
     <>
-      {name === "sanctuary" && <View pointerEvents="none" accessible={false} style={s.moonbeam} />}
       <MonthNavigation
         month={month}
         onChange={changeMonth}
@@ -228,6 +240,9 @@ export default function HomeScreen() {
           contentContainerStyle={[g.content, s.content]}
           showsVerticalScrollIndicator={false}
         >
+          {name === "sanctuary" && (
+            <GothicMoonlight width={viewport.width} height={moonlightHeight} x={moonlightInset} />
+          )}
           <View style={s.header}>
             <MenuButton />
 
@@ -320,9 +335,10 @@ export default function HomeScreen() {
                   )
                 }
               >
-                <View style={[g.card, g.framedCard, s.calendar]}>
+                <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <CardContour />
                   <CalendarArtwork />
+                  {calendarMoonlight}
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View pointerEvents="box-none" style={s.calendarContent}>
                     {calendarHeader}
@@ -348,8 +364,9 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </CalendarSwipeArea> : (
-                <View style={[g.card, g.framedCard, s.agenda]}>
+                <View style={[g.card, g.framedCard, s.agenda]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <CardContour />
+                  {calendarMoonlight}
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
                 </View>
@@ -409,10 +426,7 @@ const createStyles = (theme: Theme, width: number) => {
   const g = createGlobalStyles(theme);
   const brandSize = Math.max(18, Math.min(35, Math.floor((width - 185) / 7)));
   const crossHeight = brandSize + 18;
-  const moonbeam = "linear-gradient(125deg, transparent 12%, #AB9EB22B 36%, #F4EAE129 48%, transparent 73%)";
   return StyleSheet.create({
-    moonbeam: { position: "absolute", top: 0, left: 0, right: 0, height: 86,
-      ...(Platform.OS === "web" ? { backgroundImage: moonbeam } : { experimental_backgroundImage: moonbeam }) },
     content: {
       paddingHorizontal: theme.spacing.sm,
       paddingTop: 0,

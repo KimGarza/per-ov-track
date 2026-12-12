@@ -89,7 +89,7 @@ export function CycleSettings() {
           >
             <View style={{ width: 46, height: 26, padding: 3, borderRadius: 13, justifyContent: "center",
               alignItems: predictions ? "flex-end" : "flex-start",
-              backgroundColor: predictions ? theme.colors.primary : theme.colors.muted }}>
+              backgroundColor: predictions ? theme.colors.primaryAction : theme.colors.muted }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: theme.colors.surface }} />
             </View>
           </Pressable>

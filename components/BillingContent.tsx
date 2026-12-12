@@ -184,7 +184,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
         </Text>
       )}
       <LegalLinks />
-      {busy && <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Loading subscription" />}
+      {busy && <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Loading subscription" />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>
           {message}

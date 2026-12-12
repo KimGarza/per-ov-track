@@ -43,7 +43,7 @@ export default function CloudCheckScreen() {
         Check API connection
       </ActionButton>
       {state === "loading" && (
-        <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Checking connection" />
+        <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Checking connection" />
       )}
       {state !== "idle" && state !== "loading" && (
         <View>

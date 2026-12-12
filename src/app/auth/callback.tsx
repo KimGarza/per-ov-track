@@ -25,7 +25,7 @@ export default function AuthCallback() {
 
   return (
     <View style={[defaultStyles.screen, defaultStyles.stack, { alignItems: 'center', justifyContent: 'center', padding: defaultTheme.spacing.lg }]}>
-      {!timedOut && <ActivityIndicator color={defaultTheme.colors.primary} />}
+      {!timedOut && <ActivityIndicator color={defaultTheme.colors.primaryAction} />}
       <Text style={defaultStyles.body}>{session ? 'Opening your calendar…' : timedOut ? 'Sign-in did not finish.' : 'Finishing sign in…'}</Text>
       {timedOut && !session && (
         <Pressable accessibilityRole="button" onPress={() => router.replace('/welcome')} style={defaultStyles.textAction}>

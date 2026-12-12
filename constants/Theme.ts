@@ -24,13 +24,13 @@ export const designTokens = {
   calendar: { minRowHeight: 35, maxRowHeight: 80, defaultRowHeight: 60, dayMaxWidth: 56, dayFontSize: 21, compactDayFontSize: 17, monthFontSize: 34, homeMonthFontSize: 46, homeMonthMediumFontSize: 36, chromeHeight: 180, headerHeight: 52, checkinHeight: 120 },
 };
 export type ThemeColors = {
-  primary: string; primaryEnd: string; onPrimary: string;
+  primaryAction: string; primaryActionGradientEnd: string; primaryActionText: string;
   danger: string; dangerEnd: string; onDanger: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline?: string; calendarSpotting?: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline?: string; calendarSpotting?: string; calendarFertile: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
-  cycleAction: string; onCycleAction: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
+  calendarActionFill: string; calendarActionText: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
   onPeriod: string; onFertile: string; mutedOnFertile: string;
   border: string; backgroundBorder: string; white: string; shadow: string; cardShadow: string;
   botanicalBorder: string; botanicalCenter: string;
@@ -42,42 +42,42 @@ function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decorat
 }
 export const themes = {
   grace: defineTheme({
-    primary: '#a51b37', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
+    primaryAction: '#a51b37', primaryActionGradientEnd: '#9D3348', primaryActionText: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
     background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', calendarEdge: '#ECD1C1', calendarInterior: '#fef1e3', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
-    calendarPeriod: 'rgb(255, 53, 63)', predictedPeriod: '#FFC8C9', calendarFertile: '#9ECC93', calendarText: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
+    calendarPeriod: 'rgb(255, 53, 63)', predictedPeriod: '#FFC8C9', calendarFertile: '#9ECC93', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
-    cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
+    calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
     border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#2f0000',
     botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#7e2315', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#f08170',
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   burgundy: defineTheme({
-    primary: '#842438', primaryEnd: '#9F2838', onPrimary: '#FFF7F0',
+    primaryAction: '#842438', primaryActionGradientEnd: '#9F2838', primaryActionText: '#FFF7F0',
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
     background: '#380808', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#E7C498', calendarInterior: '#fce7c5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
-    calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
+    calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', calendarInk: '#35171C', selectedDateOutline: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
     onBackground: '#e9d5b2', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
-    cycleAction: '#E8A0AD', onCycleAction: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
+    calendarActionFill: '#E8A0AD', calendarActionText: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
     border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#ffb564',
     botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018',
   }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   sanctuary: defineTheme({
-    primary: '#4B3044', primaryEnd: '#634459', onPrimary: '#F4EAE1',
+    primaryAction: '#4B3044', primaryActionGradientEnd: '#634459', primaryActionText: '#F4EAE1',
     danger: '#E4A0AD', dangerEnd: '#D58C9E', onDanger: '#29121E',
-    background: '#151019', surface: '#251B27', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#211822', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
-    calendarFollicular: '#634F67', calendarLuteal: '#594451',
-    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#EB8191', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarText: '#F4EAE1',
-    today: '#D6BAA3', todayPeriod: '#F0A5B8', todayFertile: '#A6CF89', overlay: '#0B080DD9',
-    onBackground: '#AB9EB2', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
-    cycleAction: '#4B3044', onCycleAction: '#F4EAE1', rose: '#D6ABC9', roseSoft: '#62485B', roseWash: '#3D2A3B', sage: '#485244', olive: '#BAC4AB',
-    onPeriod: '#291924', onFertile: '#21271F', mutedOnFertile: '#394137',
-    border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#100B13',
-    botanicalBorder: '#927D74', botanicalCenter: '#CDB19A', frameGold: '#B49B88', cardHalo: '#44354A', backgroundLight: '#211A25', backgroundDeep: '#151019',
-  }, 'light', 'celestial', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
+    background: '#151019', surface: '#151019', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#130f1b', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
+    calendarFollicular: '#443c53', calendarLuteal: '#594451',
+    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarInk: '#ffc2ea', selectedDateOutline: '#ffc2ea',
+    today: '#D6BAA3', todayPeriod: '#ffdaea', todayFertile: '#A6CF89', overlay: '#0B080DD9',
+    onBackground: '#ecd5c7', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
+    calendarActionFill: '#4B3044', calendarActionText: '#F4EAE1', rose: '#f0d3ff', roseSoft: '#fc84c2', roseWash: '#3D2A3B', sage: '#485244', olive: '#BAC4AB',
+    onPeriod: '#d9d9d9', onFertile: '#ffffff', mutedOnFertile: '#394137',
+    border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#d7bef8',
+    botanicalBorder: '#927D74', botanicalCenter: '#CDB19A', frameGold: '#eddbcc', cardHalo: '#44354A', backgroundLight: '#583b2e', backgroundDeep: '#151019',
+  }, 'light', 'celestial', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }, { mode: 'double', inset: 4, stroke: 2, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
 };
 export type ThemeName = keyof typeof themes;
 // Adding a theme requires a palette above and a label here; selectors derive their options.
@@ -119,12 +119,12 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   sectionHeading: { fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: theme.typography.sectionHeading },
   row: { flexDirection: 'row', gap: theme.spacing.sm },
   stack: { gap: theme.spacing.lg },
-  calendarAction: { width: 108, backgroundColor: theme.colors.cycleAction, borderColor: theme.colors.cycleAction, borderRadius: theme.radius.sm },
-  calendarActionText: { color: theme.colors.onCycleAction, fontFamily: theme.fonts.body, textAlign: 'center', fontSize: theme.typography.caption, fontWeight: '600' },
+  calendarAction: { width: 108, backgroundColor: theme.colors.calendarActionFill, borderColor: theme.colors.calendarActionFill, borderRadius: theme.radius.sm },
+  calendarActionText: { color: theme.colors.calendarActionText, fontFamily: theme.fonts.body, textAlign: 'center', fontSize: theme.typography.caption, fontWeight: '600' },
   heading: { fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 34 },
   body: { fontFamily: theme.fonts.body, color: theme.colors.text, fontSize: 16, lineHeight: 24 },
-  button: { backgroundColor: theme.colors.primary, borderRadius: theme.radius.sm, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
-  buttonText: { color: theme.colors.onPrimary, fontSize: 17, fontFamily: theme.fonts.body },
+  button: { backgroundColor: theme.colors.primaryAction, borderRadius: theme.radius.sm, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
+  buttonText: { color: theme.colors.primaryActionText, fontSize: 17, fontFamily: theme.fonts.body },
   input: { width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, padding: theme.spacing.md, minHeight: theme.layout.touchTarget, backgroundColor: theme.colors.calendarSurface, color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 16 },
   disabled: { opacity: theme.opacity.disabled },
   outlineButton: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, minHeight: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.sm },
@@ -142,12 +142,12 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   fertileSelection: { backgroundColor: theme.colors.calendarFertile },
   symptomChip: { minWidth: 72, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.calendarFollicular },
   symptomChipSelected: { backgroundColor: theme.colors.roseSoft },
-  choiceTileSelected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
+  choiceTileSelected: { backgroundColor: theme.colors.primaryAction, borderColor: theme.colors.primaryAction },
   choiceTileLabel: { fontFamily: theme.fonts.heading, fontSize: 22, color: theme.colors.text, textAlign: 'center' },
   tagRow: { flexDirection: 'row', justifyContent: 'space-evenly', flexWrap: 'wrap', gap: theme.spacing.sm },
   choiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: theme.radius.sm, minHeight: theme.layout.touchTarget },
   tag: { flexGrow: 1, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.sm, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 },
-  tagSelected: { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.primary },
+  tagSelected: { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.primaryAction },
   tagText: { color: theme.colors.text, fontSize: theme.forms.tagFontSize, fontFamily: theme.fonts.body },
   moodChoice: { alignItems: 'center', justifyContent: 'center', minWidth: 55, minHeight: 82, gap: theme.spacing.xs, paddingVertical: theme.spacing.xs },
   moodLabel: { borderRadius: theme.radius.pill, paddingHorizontal: 6, paddingVertical: 2 },
@@ -168,7 +168,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   authContainer: { width: '100%', maxWidth: theme.auth.maxWidth, alignSelf: 'center', gap: theme.spacing.sm },
   authCard: { gap: theme.spacing.md, padding: theme.spacing.lg },
   fieldFrame: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, minHeight: 48 },
-  fieldFocused: { borderColor: theme.colors.primary, boxShadow: `0 0 0 2px ${theme.colors.roseWash}` },
+  fieldFocused: { borderColor: theme.colors.primaryAction, boxShadow: `0 0 0 2px ${theme.colors.roseWash}` },
   fieldError: { borderColor: theme.colors.danger },
   fieldInput: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 12, color: theme.colors.text, fontSize: 16, fontFamily: theme.fonts.body, outlineWidth: 0 },
   fieldAccessory: { minHeight: 44, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
@@ -177,12 +177,12 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   linkText: { color: theme.colors.rose, textDecorationLine: 'underline', fontSize: 14 },
   authDivider: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   dividerLine: { flex: 1, height: 1, backgroundColor: theme.colors.border },
-  interactionFocus: { outlineColor: theme.colors.primary, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 3 },
+  interactionFocus: { outlineColor: theme.colors.primaryAction, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 3 },
   interactionHover: { borderColor: theme.colors.rose },
   authButton: { minHeight: theme.auth.buttonHeight, borderRadius: theme.auth.buttonRadius, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, justifyContent: 'center', paddingHorizontal: theme.spacing.md },
-  authButtonPrimary: { backgroundColor: theme === themes.sanctuary ? theme.colors.primary : theme.colors.rose, borderColor: theme.colors.rose },
+  authButtonPrimary: { backgroundColor: theme === themes.sanctuary ? theme.colors.primaryAction : theme.colors.rose, borderColor: theme.colors.rose },
   authButtonText: { color: theme.colors.text, fontFamily: theme.fonts.body, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  authButtonPrimaryText: { color: theme.colors.onPrimary },
+  authButtonPrimaryText: { color: theme.colors.primaryActionText },
 });
 
 export const defaultTheme = themes[defaultThemeName];

@@ -38,7 +38,7 @@ export default function SubscribeScreen() {
             Choose your plan
           </Text>
           {status === 'loading' ? (
-            <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Checking access" />
+            <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Checking access" />
           ) : (
             <>
               <Text style={g.body}>

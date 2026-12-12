@@ -374,19 +374,19 @@ function DayEditorForm({
                   future && g.disabled,
                 ]}
               >
-                {option.value === "ovulation" ? <FlowerMarker color={kind === option.value ? theme.colors.onPrimary : theme.colors.calendarFertile} size={32} /> : <SymbolView
+                {option.value === "ovulation" ? <FlowerMarker color={kind === option.value ? theme.colors.primaryActionText : theme.colors.calendarFertile} size={32} /> : <SymbolView
                   name={option.symbol}
                   size={32}
                   tintColor={
                     kind === option.value
-                      ? theme.colors.onPrimary
+                      ? theme.colors.primaryActionText
                       : theme.colors.text
                   }
                 />}
                 <Text
                   style={[
                     g.choiceTileLabel,
-                    kind === option.value && { color: theme.colors.onPrimary },
+                    kind === option.value && { color: theme.colors.primaryActionText },
                   ]}
                 >
                   {option.label}
@@ -701,8 +701,8 @@ function DayEditorForm({
               placeholder="Anything you’d like to remember…"
               placeholderTextColor={theme.colors.placeholder}
               style={[g.input, g.noteInput, {
-                borderColor: notesFocused ? theme.colors.primary : theme.colors.backgroundBorder,
-                outlineColor: Platform.OS === "web" ? theme.colors.primary : undefined,
+                borderColor: notesFocused ? theme.colors.primaryAction : theme.colors.backgroundBorder,
+                outlineColor: Platform.OS === "web" ? theme.colors.primaryAction : undefined,
               } as TextStyle]}
             />
           </View>
