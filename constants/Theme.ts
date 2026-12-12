@@ -1,13 +1,22 @@
 import { Platform, StyleSheet } from 'react-native';
 import graceAndBloom from './grace-and-bloom.json';
 
+type ThemeFrame = {
+  mode: 'none' | 'single' | 'double';
+  inset: number;
+  stroke: number;
+  outerInset: number;
+  outerStroke: number;
+  cardStroke: number;
+};
+
 // Layout and typography are shared. Each palette independently implements this contract.
 export const designTokens = {
   fonts: { mono: 'SpaceMono', heading: 'CormorantGaramond', body: Platform.select({ ios: 'System', android: 'sans-serif', default: 'sans-serif' }) },
   spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   auth: { maxWidth: 440, buttonHeight: 50, buttonRadius: 12, buttonGap: 12 },
   radius: { xs: 4, sm: 12, md: 16, lg: 22, calendarDay: 10, card: 26, pill: 100 },
-  frame: { inset: 6, stroke: 0.75 },
+  frame: { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 } as ThemeFrame,
   typography: { label: 14, caption: 12, sectionHeading: 25 },
   opacity: { disabled: 0.45, predictionBlend: 0.48 },
   layout: { maxWidth: 720, gutter: 16, touchTarget: 44, tabBarHeight: 68 },
@@ -28,8 +37,8 @@ export type ThemeColors = {
   frameGold: string; cardHalo: string; backgroundLight: string; backgroundDeep: string;
 };
 export type Theme = Omit<typeof designTokens, 'fonts'> & { fonts: { heading: string; body: string | undefined; mono: string; journal: string }; } & { colors: ThemeColors; statusBar: 'light' | 'dark'; decoration: 'none' | 'celestial' | 'botanical' };
-function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decoration: Theme['decoration'] = 'none', fonts: Theme['fonts'] = { ...designTokens.fonts, journal: 'CormorantGaramond' }): Theme {
-  return { ...designTokens, fonts, colors, statusBar, decoration };
+function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decoration: Theme['decoration'] = 'none', fonts: Theme['fonts'] = { ...designTokens.fonts, journal: 'CormorantGaramond' }, frame = designTokens.frame): Theme {
+  return { ...designTokens, fonts, frame, colors, statusBar, decoration };
 }
 export const themes = {
   grace: defineTheme({
@@ -43,19 +52,7 @@ export const themes = {
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
     border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#2f0000',
     botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#7e2315', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#f08170',
-  }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }),
-  petal: defineTheme({
-    primary: '#8B3543', primaryEnd: '#A0445A', onPrimary: '#FFF7F0',
-    danger: '#8D2D46', dangerEnd: '#A13D54', onDanger: '#FFF8FA',
-    background: '#FAEDF1', surface: '#FFF8FA', calendarSurface: '#FFF5F8', calendarEdge: '#EBCDD8', calendarInterior: '#FCF1F5', text: '#341610', muted: '#5b3128', placeholder: '#997F79',
-    calendarFollicular: '#F5ECE7', calendarLuteal: '#E7D6CC',
-    calendarPeriod: '#eab7b7', predictedPeriod: '#FCEBE9', calendarFertile: '#D9DEC2', calendarText: '#36201B', today: '#946723', todayPeriod: '#8B3543', todayFertile: '#43562D', overlay: '#36201B66',
-    onBackground: '#36201B', mutedOnBackground: '#574137', accentOnBackground: '#B76E86',
-    cycleAction: '#F0ACC6', onCycleAction: '#542536', rose: '#B76E86', roseSoft: '#ECC0CC', roseWash: '#F7DDE5', sage: '#D9DEC2', olive: '#858C67',
-    onPeriod: '#36201B', onFertile: '#36201B', mutedOnFertile: '#635442',
-    border: '#EBD3DB', backgroundBorder: '#EBD3DB', white: '#FFFDF8', shadow: '#816650', cardShadow: '#AC7589',
-    botanicalBorder: '#C6A68B', botanicalCenter: '#AE8B51', frameGold: '#BCA18A', cardHalo: '#EED7DF', backgroundLight: '#FFF7FA', backgroundDeep: '#F5E6EF',
-  }, 'dark', 'botanical', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }),
+  }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   burgundy: defineTheme({
     primary: '#842438', primaryEnd: '#9F2838', onPrimary: '#FFF7F0',
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
@@ -67,7 +64,7 @@ export const themes = {
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
     border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#ffb564',
     botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018',
-  }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }),
+  }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   sanctuary: defineTheme({
     primary: '#4B3044', primaryEnd: '#634459', onPrimary: '#F4EAE1',
     danger: '#E4A0AD', dangerEnd: '#D58C9E', onDanger: '#29121E',
@@ -80,17 +77,20 @@ export const themes = {
     onPeriod: '#291924', onFertile: '#21271F', mutedOnFertile: '#394137',
     border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#100B13',
     botanicalBorder: '#927D74', botanicalCenter: '#CDB19A', frameGold: '#B49B88', cardHalo: '#44354A', backgroundLight: '#211A25', backgroundDeep: '#151019',
-  }, 'light', 'celestial', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }),
+  }, 'light', 'celestial', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'CormorantGaramond' }, { mode: 'single', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
 };
 export type ThemeName = keyof typeof themes;
 // Adding a theme requires a palette above and a label here; selectors derive their options.
-export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', petal: 'Soft Petal', burgundy: 'Peaceful Chapel', sanctuary: 'Gothic Sanctuary' };
+export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', burgundy: 'Peaceful Chapel', sanctuary: 'Gothic Sanctuary' };
 export const themeOptions = (Object.keys(themes) as ThemeName[]).map(id => ({ id, label: themeLabels[id] }));
 export const defaultThemeName: ThemeName = 'grace';
+export function resolveThemeName(value: unknown): ThemeName {
+  return typeof value === 'string' && Object.hasOwn(themes, value) ? value as ThemeName : defaultThemeName;
+}
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme === themes.grace ? 'transparent' : theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
-  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: 1, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
+  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: theme.frame.cardStroke, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
   framedCard: { backgroundColor: theme.colors.calendarInterior, borderWidth: 0 },
   cardContour: {
     position: 'absolute',
@@ -98,8 +98,18 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
     right: theme.frame.inset,
     bottom: theme.frame.inset,
     left: theme.frame.inset,
-    borderRadius: theme.radius.card - theme.frame.inset,
+    borderRadius: Math.max(0, theme.radius.card - theme.frame.inset),
     borderWidth: theme.frame.stroke,
+    borderColor: `${theme.colors.frameGold}55`,
+  },
+  cardOuterContour: {
+    position: 'absolute',
+    top: theme.frame.outerInset,
+    right: theme.frame.outerInset,
+    bottom: theme.frame.outerInset,
+    left: theme.frame.outerInset,
+    borderRadius: Math.max(0, theme.radius.card - theme.frame.outerInset),
+    borderWidth: theme.frame.outerStroke,
     borderColor: `${theme.colors.frameGold}55`,
   },
   text: { fontFamily: theme.fonts.body, color: theme.colors.text },

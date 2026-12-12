@@ -53,7 +53,8 @@ export function CardContour() {
           ...(Platform.OS === "web" ? { backgroundImage: gradient } : { experimental_backgroundImage: gradient }),
         }} />;
       })}
-      <View testID="card-contour" style={g.cardContour} />
+      {theme.frame.mode === "double" && <View style={g.cardOuterContour} />}
+      {theme.frame.mode !== "none" && <View testID="card-contour" style={g.cardContour} />}
     </View>
   );
 }
