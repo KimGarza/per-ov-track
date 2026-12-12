@@ -54,6 +54,7 @@ function harness(file, modules) {
   let monotonic = 100;
   const context = {
     exports,
+    process: { env: {} },
     Date,
     performance: { now: () => monotonic },
     setTimeout: (fn, ms) => {
@@ -190,19 +191,22 @@ test("offline-cache write failure cannot invalidate an online entitlement and lo
   timer.fn();
   assert.equal(h.render("SubscriptionProvider").canEnter, true);
 });
-function authFixture({ lookup, grant, refresh = async () => session, save = async () => {} }) {
+function authFixture({ lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session }) {
   return harness("src/providers/AuthProvider.tsx", (name) => {
     if (name.includes("offlineAccess"))
       return { clearOffline: async () => {}, readOffline: async () => grant };
     if (name.includes("accountSession")) return { initializeAccount: lookup };
-    if (name.endsWith("/api")) return {};
-    if (name.endsWith("/cognito")) return {};
-    if (name.endsWith("/billing")) return {};
-    if (name === "expo-web-browser") return { maybeCompleteAuthSession() {} };
+    if (name.endsWith("/api")) return { apiPost: async () => {}, onSessionRejected: () => () => {} };
+    if (name.endsWith("/cognito")) return { emailSignIn };
+    if (name.endsWith("/billing")) return { clearBillingIdentity: async () => {} };
+    if (name === "expo-web-browser") return { maybeCompleteAuthSession() {}, openAuthSessionAsync: async () => {} };
     if (name === "expo-auth-session") return {};
     if (name.endsWith("/auth"))
       return {
-        loadSession: async () => session,
+        loadSession: async () => stored,
+        invalidateSessions() {},
+        revokeSession: async () => {},
+        authConfig: () => ({ clientId: 'test', logoutEndpoint: 'https://example.test/logout' }),
         refreshSession: refresh,
         saveSession: save,
         decodeProfile: () => ({ sub: "one" }),
@@ -452,4 +456,191 @@ test("the removed questionnaire never blocks any signed-in entry path", () => {
       introFixture(options).render("default").props.href,
       "/subscribe",
     );
+});
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("an in-flight foreground refresh cannot restore signed-out account state", async () => {
+  const renewal = deferred();
+  const saves = [];
+  let refreshes = 0;
+  const h = authFixture({
+    lookup: async () => ({ user: { account_subject: "first" }, termsAccepted: true }),
+    refresh: async () => ++refreshes === 1 ? session : renewal.promise,
+    save: async value => saves.push(value),
+  });
+  h.render("AuthProvider");
+  await h.flush();
+  const current = h.render("AuthProvider");
+  assert.equal(current.profile.sub, "first");
+  h.foreground.at(-1)("active");
+  assert.equal(refreshes, 2);
+  await current.signOut();
+  renewal.resolve({ ...session, idToken: "late-refresh", accountSubject: "first" });
+  await h.flush();
+
+  const signedOut = h.render("AuthProvider");
+  assert.equal(signedOut.session, null);
+  assert.equal(signedOut.profile, null);
+  assert.equal(signedOut.termsAccepted, false);
+  assert.equal(saves.at(-1), null);
+});
+
+test("late account initialization cannot overwrite a newer sign-in", async () => {
+  const oldLookup = deferred();
+  const lookupStarted = deferred();
+  const saves = [];
+  const h = authFixture({
+    stored: null,
+    emailSignIn: async email => ({ ...session, idToken: email }),
+    lookup: async token => {
+      if (token === "first@example.test") {
+        lookupStarted.resolve();
+        return oldLookup.promise;
+      }
+      return { user: { account_subject: "second" }, termsAccepted: true };
+    },
+    save: async value => saves.push(value.idToken),
+  });
+  const auth = h.render("AuthProvider");
+  const first = auth.signInWithEmail("first@example.test", "Pass!123");
+  await lookupStarted.promise;
+  await auth.signInWithEmail("second@example.test", "Pass!123");
+  oldLookup.resolve({ user: { account_subject: "first" }, termsAccepted: false });
+  await first;
+
+  const current = h.render("AuthProvider");
+  assert.equal(current.session.idToken, "second@example.test");
+  assert.equal(current.profile.sub, "second");
+  assert.equal(current.termsAccepted, true);
+  assert.deepEqual(saves, ["second@example.test"]);
+});
+
+function recoveryFormFixture() {
+  class AuthenticationError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+  const validation = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync("utils/authValidation.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { exports: validation });
+  const replacements = [];
+  const savedTerms = [];
+  const completions = [];
+  const requests = [];
+  const signIns = [];
+  let clearCount = 0;
+  let failSend = false;
+  const h = harness("components/AuthForm.tsx", name => {
+    if (name.endsWith("/AuthProvider")) return { useAuth: () => ({
+      signInWithEmail: async (...args) => {
+        signIns.push(args);
+        throw Error("Account initialization failed");
+      },
+    }) };
+    if (name.endsWith("/passwordRecovery")) return {
+      createRecoveryAttempt: () => ({
+        complete: async (...args) => { completions.push(args); },
+        clear: () => { clearCount++; },
+      }),
+      requestRecoveryCode: async (...args) => {
+        requests.push(args);
+        if (failSend) throw new AuthenticationError("RecoveryUnavailable", "Could not send code");
+        return { requested: true };
+      },
+    };
+    if (name.endsWith("/cognito")) return {
+      AuthenticationError,
+      createEmailAccount: async () => { throw new AuthenticationError("UsernameExistsException"); },
+    };
+    if (name.endsWith("/authValidation")) return validation;
+    if (name.endsWith("/api")) return { ApiError: class extends Error {} };
+    if (name === "expo-router") return {
+      useLocalSearchParams: () => ({}),
+      router: { replace: value => replacements.push(value) },
+    };
+    if (name === "@react-native-async-storage/async-storage") return {
+      setItem: async (...args) => savedTerms.push(args),
+    };
+    if (name === "./ThemeProvider") return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
+    return {};
+  });
+  const tree = () => h.render("AuthForm", { mode: "signup" });
+  const findIn = (predicate, node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const match = findIn(predicate, child);
+        if (match) return match;
+      }
+      return;
+    }
+    return predicate(node.props ?? {}) ? node.props : findIn(predicate, node.props?.children);
+  };
+  const find = predicate => findIn(predicate, tree());
+  const field = label => find(props => props.label === label && props.onChange);
+  const action = label => find(props => props.label === label && props.onPress);
+  const start = async () => {
+    field("Email").onChange("first@example.test");
+    field("Create password").onChange("Good!123");
+    field("Confirm password").onChange("Good!123");
+    find(props => props.accessibilityRole === "checkbox").onPress();
+    action("Create account").onPress();
+    await h.flush();
+  };
+  return { start, field, action, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
+    setSendFailure: value => { failSend = value; }, clears: () => clearCount };
+}
+
+test("a failed signup recovery resend preserves the code entry and can be retried", async () => {
+  const form = recoveryFormFixture();
+  await form.start();
+  form.field("Verification code").onChange("12345678");
+  form.setSendFailure(true);
+  form.action("Resend verification code").onPress();
+  await form.flush();
+  assert.equal(form.field("Verification code").value, "12345678");
+  assert.equal(form.clears(), 0);
+  assert.equal(form.action("Resend verification code").disabled, false);
+  form.setSendFailure(false);
+  form.action("Resend verification code").onPress();
+  await form.flush();
+  assert.equal(form.requests.length, 3);
+  assert.equal(form.field("Verification code").value, "");
+  assert.equal(form.clears(), 1);
+});
+
+test("editing the signup email clears the previous recovery attempt", async () => {
+  const form = recoveryFormFixture();
+  await form.start();
+  form.field("Verification code").onChange("12345678");
+  form.field("Email").onChange("second@example.test");
+  assert.equal(form.clears(), 1);
+  assert.ok(form.action("Create account"));
+  form.action("Create account").onPress();
+  await form.flush();
+  assert.deepEqual(form.requests.at(-1), ["second@example.test", "signup"]);
+  assert.equal(form.field("Verification code").value, "");
+});
+
+test("password enrollment falls back to sign-in if automatic sign-in fails", async () => {
+  const form = recoveryFormFixture();
+  await form.start();
+  form.field("Verification code").onChange("12345678");
+  form.action("Verify email").onPress();
+  await form.flush();
+  assert.deepEqual(form.completions, [["first@example.test", "12345678", "Good!123", "signup"]]);
+  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", true]]);
+  assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "yes"]]);
+  assert.equal(form.replacements.length, 1);
+  assert.equal(form.replacements[0].pathname, "/sign-in");
+  assert.match(form.replacements[0].params.notice, /^Password saved/);
+  assert.equal(form.action("Verify email"), undefined);
 });

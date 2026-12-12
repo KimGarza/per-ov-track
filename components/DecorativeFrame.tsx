@@ -19,10 +19,11 @@ export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.pn
 
 const gothicFlourishArtwork = require("../assets/images/gothic-sanctuary/silver-flourish.webp");
 export const gothicCrossArtwork = require("../assets/images/gothic-sanctuary/silver-cross.webp");
-export const cathedralChapelArtwork = require("../assets/images/peaceful-cathedral/sunlit-chapel.webp");
+export const cathedralChapelArtwork = require("../assets/images/peaceful-cathedral/sunlit-chapel.png");
 
 export const gothicBibleArtwork = require("../assets/images/gothic-sanctuary/open-Bible.webp");
 export const gothicChapelArtwork = require("../assets/images/gothic-sanctuary/chapel.webp");
+const chapelCalendarGlass = require("../assets/images/peaceful-cathedral/calendar-glass.png");
 const mothArtwork = require("../assets/images/gothic-sanctuary/moths.webp");
 
 export const monthFlourishWidth = { compact: 32, regular: 86 };
@@ -118,6 +119,12 @@ export function CalendarArtwork() {
   if (name === "sanctuary") return (
     <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { margin: theme.frame.inset }]}>
       <Image accessible={false} source={mothArtwork} resizeMode="contain" style={{ width: "100%", height: "100%", opacity: 0.28 }} />
+    </View>
+  );
+  if (name === "burgundy") return (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { margin: theme.frame.inset, borderRadius: theme.radius.card - theme.frame.inset, overflow: "hidden" }]}>
+      <Image accessible={false} source={chapelCalendarGlass} resizeMode="cover"
+        style={{ width: "100%", height: "100%", opacity: 0.08 }} />
     </View>
   );
   if (name !== "grace") return null;

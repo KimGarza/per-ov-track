@@ -2,8 +2,8 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Botanical } from './Botanical';
 import { useAppTheme } from './ThemeProvider';
 
-const stainedGlassTexture = require('../assets/images/peaceful-cathedral/stained-glass-texture.webp');
-const stainedGlassArch = require('../assets/images/peaceful-cathedral/stained-glass-arch.webp');
+const stainedGlassTexture = require('../assets/images/peaceful-cathedral/stained-glass-texture.png');
+const stainedGlassArch = require('../assets/images/peaceful-cathedral/stained-glass-arch.png');
 const paperTexture = require('../assets/images/grace-and-bloom/paper-texture.png');
 
 export function FaithBackdrop() {
@@ -25,16 +25,16 @@ export function FaithBackdrop() {
 function StainedGlassOverlay() {
   return <>
     <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
-      <Image accessible={false} source={stainedGlassTexture} resizeMode="cover"
+      <Image accessible={false} source={stainedGlassTexture} resizeMode="repeat"
         style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
     </View>
-    <View style={{ position: 'absolute', top: 0, alignSelf: 'center', width: '100%', maxWidth: 1040, aspectRatio: 3 }}>
-      <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light', opacity: 0.42 }]}>
+    <View style={{ position: 'absolute', top: 0, alignSelf: 'center', width: '100%', maxWidth: 480, aspectRatio: 3 }}>
+      <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light', opacity: 0.22 }]}>
         <Image accessible={false} source={stainedGlassArch} resizeMode="contain"
           style={{ width: '100%', height: '100%' }} />
       </View>
       <Image accessible={false} source={stainedGlassArch} resizeMode="contain"
-        style={{ width: '100%', height: '100%', opacity: 0.19 }} />
+        style={{ width: '100%', height: '100%', opacity: 0.09 }} />
     </View>
   </>;
 }

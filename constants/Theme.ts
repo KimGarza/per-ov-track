@@ -18,7 +18,7 @@ export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
   danger: string; dangerEnd: string; onDanger: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; calendarSpotting?: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline?: string; calendarSpotting?: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   cycleAction: string; onCycleAction: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
@@ -59,13 +59,13 @@ export const themes = {
   burgundy: defineTheme({
     primary: '#842438', primaryEnd: '#9F2838', onPrimary: '#FFF7F0',
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
-    background: '#3D1018', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#E7C498', calendarInterior: '#FCEDD5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
+    background: '#380808', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#E7C498', calendarInterior: '#fce7c5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
-    calendarPeriod: '#DCA0A6', predictedPeriod: '#F9E4E2', calendarFertile: '#C3CCAC', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
-    onBackground: '#FFF3DC', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
+    calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
+    onBackground: '#e9d5b2', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
     cycleAction: '#E8A0AD', onCycleAction: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
-    border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#732B39',
+    border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#ffb564',
     botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018',
   }, 'light', 'none', { heading: 'CormorantGaramond', body: designTokens.fonts.body, mono: designTokens.fonts.mono, journal: 'SpaceMono' }),
   sanctuary: defineTheme({
@@ -84,7 +84,7 @@ export const themes = {
 };
 export type ThemeName = keyof typeof themes;
 // Adding a theme requires a palette above and a label here; selectors derive their options.
-export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', petal: 'Soft Petal', burgundy: 'Peaceful Cathedral', sanctuary: 'Gothic Sanctuary' };
+export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', petal: 'Soft Petal', burgundy: 'Peaceful Chapel', sanctuary: 'Gothic Sanctuary' };
 export const themeOptions = (Object.keys(themes) as ThemeName[]).map(id => ({ id, label: themeLabels[id] }));
 export const defaultThemeName: ThemeName = 'grace';
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
