@@ -191,11 +191,11 @@ test("offline-cache write failure cannot invalidate an online entitlement and lo
   timer.fn();
   assert.equal(h.render("SubscriptionProvider").canEnter, true);
 });
-function authFixture({ lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session }) {
+function authFixture({ lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session, recordTermsAcceptance }) {
   return harness("src/providers/AuthProvider.tsx", (name) => {
     if (name.includes("offlineAccess"))
       return { clearOffline: async () => {}, readOffline: async () => grant };
-    if (name.includes("accountSession")) return { initializeAccount: lookup };
+    if (name.includes("accountSession")) return { initializeAccount: lookup, recordTermsAcceptance };
     if (name.endsWith("/api")) return { apiPost: async () => {}, onSessionRejected: () => () => {} };
     if (name.endsWith("/cognito")) return { emailSignIn };
     if (name.endsWith("/billing")) return { clearBillingIdentity: async () => {} };
@@ -643,4 +643,28 @@ test("password enrollment falls back to sign-in if automatic sign-in fails", asy
   assert.equal(form.replacements[0].pathname, "/sign-in");
   assert.match(form.replacements[0].params.notice, /^Password saved/);
   assert.equal(form.action("Verify email"), undefined);
+});
+
+test("failed terms persistence leaves consent pending and allows a successful retry", async () => {
+  const tokens = [];
+  let accepted = false;
+  const h = authFixture({
+    lookup: async () => ({ user: { id: "account" }, termsAccepted: false }),
+    recordTermsAcceptance: async token => {
+      tokens.push(token);
+      return accepted;
+    },
+  });
+  h.render("AuthProvider");
+  await h.flush();
+  assert.equal(h.render("AuthProvider").termsAccepted, false);
+
+  await assert.rejects(h.render("AuthProvider").acceptTerms(), /acceptance could not be confirmed/);
+  assert.equal(h.render("AuthProvider").termsAccepted, false);
+  assert.equal(h.render("AuthProvider").session.idToken, session.idToken);
+
+  accepted = true;
+  await h.render("AuthProvider").acceptTerms();
+  assert.equal(h.render("AuthProvider").termsAccepted, true);
+  assert.deepEqual(tokens, [session.idToken, session.idToken]);
 });

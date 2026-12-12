@@ -48,3 +48,46 @@ test('shared password policy matches the deployed 8-character Cognito requiremen
  assert.match(fs.readFileSync(path.join(__dirname,'../infra/templates/cognito-base.yml'),'utf8'),/MinimumLength: 8[,}]/);
  assert.equal(validation.validEmail('kim@example.test'),true);assert.equal(validation.validEmail('bad email'),false);
 });
+
+test('a rejected password keeps the reset grant, but an expired grant requires verification again', async () => {
+ const ApiError = class extends Error {
+  constructor(status) { super('Recovery failed'); this.status = status; }
+ };
+ const AuthenticationError = class extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+ };
+ const email = 'kim@example.test';
+ const verifiedGrants = ['a'.repeat(43), 'b'.repeat(43)];
+ const submittedGrants = [];
+ let verifications = 0;
+ const validation = load('utils/authValidation.ts');
+ const { createRecoveryAttempt } = load('src/services/passwordRecovery.ts', {
+  require(name) {
+   if (name === './api') return { ApiError, async apiPost(route, body) {
+    assert.equal(body.email, email);
+    if (route === '/auth/password-reset/verify') {
+     verifications++;
+     if (verifications > 1 && body.code === '12345678') throw new ApiError(400);
+     return { grant: verifiedGrants[verifications === 1 ? 0 : 1] };
+    }
+    assert.equal(route, '/auth/password-reset/complete');
+    submittedGrants.push(body.grant);
+    if (submittedGrants.length === 1) throw new ApiError(422);
+    if (submittedGrants.length === 2) throw new ApiError(400);
+   } };
+   if (name === './cognito') return { AuthenticationError };
+   if (name === '@/utils/authValidation') return validation;
+   throw Error(name);
+  },
+ });
+ const attempt = createRecoveryAttempt();
+ await assert.rejects(attempt.complete(email, '12345678', 'weak'), { code: 'InvalidPassword' });
+ await assert.rejects(attempt.complete(email, '12345678', 'Good!123'), { code: 'InvalidResetGrant' });
+ assert.equal(verifications, 1);
+ assert.deepEqual(submittedGrants, [verifiedGrants[0], verifiedGrants[0]]);
+ await assert.rejects(attempt.complete(email, '12345678', 'Good!123'), { code: 'InvalidRecoveryCode' });
+ assert.equal(submittedGrants.length, 2);
+ await attempt.complete(email, '87654321', 'Good!123');
+ assert.equal(verifications, 3);
+ assert.equal(submittedGrants[2], verifiedGrants[1]);
+});
