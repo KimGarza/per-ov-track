@@ -52,8 +52,10 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const verify = await request('verify', { email: address, code: emails[1].code });
     assert.equal(verify.status, 200);
     const { grant } = verify.body;
-    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
-    assert.equal((await request('start', { email: address })).status, 429);
+    const inProgress = await request('start', { email: address });
+    assert.equal(inProgress.status, 200);
+    assert.equal(inProgress.body.requested, false);
+    assert.ok(inProgress.body.retryAfterSeconds > 0 && inProgress.body.retryAfterSeconds <= 600);
     assert.equal(emails.length, 2);
     assert.equal((await request('verify', { email: address, code: emails[1].code })).status, 400);
     assert.equal((await request('complete', { email: address, grant, password: 'weak' })).status, 422);

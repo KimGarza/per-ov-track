@@ -69,6 +69,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [signupCodePending, setSignupCodePending] = useState(false);
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   if (session) return <Redirect href="/" />;
+  if (mode === "reset" && !validEmail(normalizeEmail(email))) return <Redirect href="/forgot-password" />;
   const emailError =
     submitted && !validEmail(normalizeEmail(email))
       ? "Enter a valid email address."
@@ -156,7 +157,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
       if (mode === "signup") {
         if (signupCodePending) {
           await recovery.complete(address, code, password, "signup");
-          await signInWithEmail(address, password, agreed);
+          try {
+            await signInWithEmail(address, password, agreed);
+          } catch {
+            if (agreed) await AsyncStorage.setItem(`crimson:terms-pending:${address}`, "yes").catch(() => {});
+            setSignupCodePending(false);
+            setCode("");
+            setPassword("");
+            setConfirm("");
+            router.replace({
+              pathname: "/sign-in",
+              params: { email: address, notice: "Password saved. Sign in with your new password." },
+            });
+          }
           return;
         }
         const signup = await createEmailAccount(address, password).catch(async (error) => {

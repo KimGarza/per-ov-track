@@ -6,9 +6,19 @@ type RecoveryPurpose = "reset" | "signup";
 
 export async function requestRecoveryCode(email: string, purpose: RecoveryPurpose = "reset") {
   try {
-    return await apiPost<{ requested: boolean }>(
+    const result = await apiPost<{ requested: boolean; retryAfterSeconds?: number }>(
       '/auth/password-reset/start', { email: normalizeEmail(email), purpose }, { timeoutMs: 18000 },
     );
+    if (!result.requested && typeof result.retryAfterSeconds === 'number' && result.retryAfterSeconds >= 1) {
+      const seconds = result.retryAfterSeconds;
+      const minutes = Math.ceil(seconds / 60);
+      const wait = seconds < 60 ? `${seconds} sec` : `${minutes} min`;
+      throw new AuthenticationError(
+        'RecoveryInProgress',
+        `A verified password request is already open. Finish it where you entered the code, or try again in ${wait}.`,
+      );
+    }
+    return result;
   } catch (error) {
     if (error instanceof ApiError && error.status === 503)
       throw new AuthenticationError('RecoveryUnavailable', 'We couldn’t send a verification code. Try again shortly.');

@@ -27,6 +27,7 @@ import {
   refreshSession,
   revokeSession,
   saveSession,
+  setSignedOutNotice,
   toSession,
   type Profile,
   type Session,
@@ -356,11 +357,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     await revokeSession(previous, false).catch(() => {});
     if (attempt !== generation.current) return;
+    const configuredReturnUri = process.env.EXPO_PUBLIC_COGNITO_LOGOUT_URL;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && !configuredReturnUri) {
+      const { hostname, origin } = window.location;
+      if (['localhost', '127.0.0.1', '[::1]'].includes(hostname) && origin !== 'http://localhost:8081') {
+        setSignedOutNotice('Signed out of Crimson Rhythm. Your hosted sign-in session may still be active on this browser.');
+        window.location.replace('/welcome');
+        return;
+      }
+    }
     let config;
     try { config = authConfig(); } catch { return; }
     const { clientId, logoutEndpoint } = config;
     const returnUri =
-      process.env.EXPO_PUBLIC_COGNITO_LOGOUT_URL ||
+      configuredReturnUri ||
       (Platform.OS === 'web' && typeof window !== 'undefined'
         ? `${window.location.origin}/welcome`
         : 'crimsonrhythm://welcome');

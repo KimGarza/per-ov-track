@@ -5,6 +5,33 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { reportError } from './diagnostics';
 
+const signedOutNoticeKey = 'crimson:signed-out-notice';
+let signedOutNotice: string | undefined;
+
+export function setSignedOutNotice(message: string) {
+  const previous = takeSignedOutNotice();
+  signedOutNotice = previous ? `${previous} ${message}` : message;
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(signedOutNoticeKey, signedOutNotice);
+  } catch {
+    // Keep the in-memory notice when browser storage is unavailable.
+  }
+}
+
+export function takeSignedOutNotice() {
+  let message = signedOutNotice;
+  signedOutNotice = undefined;
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return message;
+  try {
+    message = window.sessionStorage.getItem(signedOutNoticeKey) ?? message;
+    window.sessionStorage.removeItem(signedOutNoticeKey);
+  } catch {
+    // The in-memory notice is still usable.
+  }
+  return message;
+}
+
 const domain = process.env.EXPO_PUBLIC_COGNITO_DOMAIN?.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
 const clientId = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID?.trim();
 // Cognito requires an exact allowlisted redirect for every runtime.
