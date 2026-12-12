@@ -2,6 +2,8 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Botanical } from './Botanical';
 import { useAppTheme } from './ThemeProvider';
 
+const stainedGlassTexture = require('../assets/images/peaceful-cathedral/stained-glass-texture.webp');
+const stainedGlassArch = require('../assets/images/peaceful-cathedral/stained-glass-arch.webp');
 const paperTexture = require('../assets/images/grace-and-bloom/paper-texture.png');
 
 export function FaithBackdrop() {
@@ -13,10 +15,28 @@ export function FaithBackdrop() {
     : { experimental_backgroundImage: gradient };
   return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
     {name === 'grace' && <PaperOverlay />}
+    {name === 'burgundy' && <StainedGlassOverlay />}
     {name === 'sanctuary' && <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
       <Image accessible={false} source={require('../assets/images/gothic-sanctuary/velvet.webp')} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
     </View>}
   </View>;
+}
+
+function StainedGlassOverlay() {
+  return <>
+    <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
+      <Image accessible={false} source={stainedGlassTexture} resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
+    </View>
+    <View style={{ position: 'absolute', top: 0, alignSelf: 'center', width: '100%', maxWidth: 1040, aspectRatio: 3 }}>
+      <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light', opacity: 0.42 }]}>
+        <Image accessible={false} source={stainedGlassArch} resizeMode="contain"
+          style={{ width: '100%', height: '100%' }} />
+      </View>
+      <Image accessible={false} source={stainedGlassArch} resizeMode="contain"
+        style={{ width: '100%', height: '100%', opacity: 0.19 }} />
+    </View>
+  </>;
 }
 
 function PaperOverlay() {

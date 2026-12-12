@@ -17,6 +17,10 @@ const watermarkArtwork = require("../assets/images/grace-and-bloom/watermark-lil
 export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
+const gothicFlourishArtwork = require("../assets/images/gothic-sanctuary/silver-flourish.webp");
+export const gothicCrossArtwork = require("../assets/images/gothic-sanctuary/silver-cross.webp");
+export const cathedralChapelArtwork = require("../assets/images/peaceful-cathedral/sunlit-chapel.webp");
+
 export const gothicBibleArtwork = require("../assets/images/gothic-sanctuary/open-Bible.webp");
 export const gothicChapelArtwork = require("../assets/images/gothic-sanctuary/chapel.webp");
 const mothArtwork = require("../assets/images/gothic-sanctuary/moths.webp");
@@ -87,19 +91,21 @@ export function OrnamentalDivider({ half = false }: { half?: boolean }) {
 }
 
 export function TitleFlourish({ small = false, mirrored = false, compact = false }: { small?: boolean; mirrored?: boolean; compact?: boolean }) {
+  const { name } = useAppTheme();
+  const source = name === "sanctuary" ? gothicFlourishArtwork : artwork.flourish;
   if (small) {
     return (
       <View accessible={false} style={{ width: compact ? monthFlourishWidth.compact : monthFlourishWidth.regular, height: compact ? 20 : 34, alignSelf: "center", alignItems: "center", justifyContent: "center" }}>
         <Image
           accessible={false}
-          source={artwork.flourish}
+          source={source}
           resizeMode="contain"
           style={{ width: "100%", height: "100%", transform: [{ scaleX: mirrored ? -1 : 1 }] }}
         />
       </View>
     );
   }
-  return <Image accessible={false} source={artwork.flourish} resizeMode="contain" style={{ width: 52, height: 18, alignSelf: "center" }} />;
+  return <Image accessible={false} source={source} resizeMode="contain" style={{ width: 52, height: 18, alignSelf: "center" }} />;
 }
 
 

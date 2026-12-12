@@ -13,7 +13,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { bleedingColor, gracePeriodColor, DropMarker, FlowerMarker, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
+import { bleedingColor, botanicalPeriodColor, DropMarker, FlowerMarker, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
 import { TitleFlourish } from "./DecorativeFrame";
 
 const todayDotSize = 6 * 1.05;
@@ -209,12 +209,17 @@ export function CalendarGrid({
           const amount = observation?.kind === "menstrual" ? ({ spotting: 1, light: 2, normal: 3, heavy: 4 } as const)[observation.flow ?? "normal"] : undefined;
           const fill =
             kind === "menstrual" ? c.calendarPeriod : c.calendarFertile;
-          const gracePeriod = (name === "grace" || name === "sanctuary") && kind === "menstrual";
-          const displayFill = gracePeriod
-            ? gracePeriodColor(fill, estimated, amount)
-            : estimated
-              ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
-              : kind === "menstrual" && amount ? bleedingColor(amount, fill) : fill;
+          const period = kind === "menstrual";
+          const richPeriodShades = period && (name === "grace" || name === "sanctuary");
+          const displayFill = period && estimated
+            ? c.predictedPeriod
+            : period && amount === 1 && c.calendarSpotting
+              ? c.calendarSpotting
+              : richPeriodShades
+                ? botanicalPeriodColor(fill, amount)
+                : estimated
+                  ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
+                  : period && amount ? bleedingColor(amount, fill) : fill;
           const phase = !kind && !inRange ? phases[key] : undefined;
           const isToday = key === today;
           const historical = !!historicalBefore && key < historicalBefore;
@@ -289,7 +294,7 @@ export function CalendarGrid({
                   estimated={!!estimated}
                   fill={
                     kind
-                      ? historical && !gracePeriod ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
+                      ? historical && !richPeriodShades && !(period && estimated) ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
                         : phase === "follicular"
@@ -478,7 +483,7 @@ export function MoonDisc({
   );
 }
 export function CalendarLegend() {
-  const { name, theme } = useAppTheme();
+  const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
   const c = theme.colors;
   return (
@@ -490,7 +495,7 @@ export function CalendarLegend() {
         return (
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
-            <DropMarker color={(name === "grace" || name === "sanctuary") ? gracePeriodColor(c.calendarPeriod, estimated) : shade(c.calendarPeriod)} size={13} />
+            <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} size={13} />
             <FlowerMarker color={shade(c.calendarFertile)} size={13} />
             <View style={{ width: 13, height: 13 }}>
               <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarText} />

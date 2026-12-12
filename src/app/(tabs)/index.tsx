@@ -17,6 +17,7 @@ import {
 import { DayEditor } from "@/components/DayEditor";
 import {
   brandCrossArtwork,
+  gothicCrossArtwork,
   CardContour,
   CalendarArtwork,
   monthFlourishWidth,
@@ -62,6 +63,7 @@ type CalendarView = (typeof calendarViews)[number];
 type Editor = { type: "day"; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
   const { name, theme, styles: g } = useAppTheme();
+  const crossArtwork = name === "sanctuary" ? gothicCrossArtwork : brandCrossArtwork;
   const openPanel = usePrimaryPanel();
   const { panel } = useLocalSearchParams<{ panel?: string }>();
   useEffect(() => {
@@ -180,6 +182,7 @@ export default function HomeScreen() {
   );
   const calendarHeader = (
     <>
+      {name === "sanctuary" && <View pointerEvents="none" accessible={false} style={s.moonbeam} />}
       <MonthNavigation
         month={month}
         onChange={changeMonth}
@@ -230,8 +233,8 @@ export default function HomeScreen() {
 
             <View style={s.brandGroup}>
               <View style={s.brandShadow}>
-                {Platform.OS === "ios" && <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={[s.brandCross, s.brandShadowFallback]} />}
-                <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.brandCross} />
+                {Platform.OS === "ios" && <Image accessible={false} source={crossArtwork} resizeMode="contain" style={[s.brandCross, s.brandShadowFallback]} />}
+                <Image accessible={false} source={crossArtwork} resizeMode="contain" style={s.brandCross} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>
@@ -359,7 +362,7 @@ export default function HomeScreen() {
               >
                 <CardContour />
                 <Image accessible={false} source={verseRailArtwork} resizeMode="contain" style={s.verseLily} />
-                <Image accessible={false} source={brandCrossArtwork} resizeMode="contain" style={s.verseCross} />
+                <Image accessible={false} source={crossArtwork} resizeMode="contain" style={s.verseCross} />
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
                   <Text style={s.verseText}>{dailyVerse(today).text}</Text>
@@ -406,7 +409,10 @@ const createStyles = (theme: Theme, width: number) => {
   const g = createGlobalStyles(theme);
   const brandSize = Math.max(18, Math.min(35, Math.floor((width - 185) / 7)));
   const crossHeight = brandSize + 18;
+  const moonbeam = "linear-gradient(125deg, transparent 12%, #AB9EB22B 36%, #F4EAE129 48%, transparent 73%)";
   return StyleSheet.create({
+    moonbeam: { position: "absolute", top: 0, left: 0, right: 0, height: 86,
+      ...(Platform.OS === "web" ? { backgroundImage: moonbeam } : { experimental_backgroundImage: moonbeam }) },
     content: {
       paddingHorizontal: theme.spacing.sm,
       paddingTop: 0,
