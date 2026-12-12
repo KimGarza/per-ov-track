@@ -106,7 +106,9 @@ test("signup shows email/password confirmation and both social choices, without 
   ])
     assert.ok(html.includes(name));
   assert.match(html, /role="checkbox"/);
-  assert.match(html, /Terms and Conditions/);
+  for (const document of ["Terms and Conditions", "Privacy Policy"]) {
+    assert.match(html, new RegExp(`role="button"[^>]*tabindex="0"[^>]*><[^>]*>${document}<`));
+  }
   assert.doesNotMatch(html, /aria-label="(?:Address|Phone)|type="tel"/);
 });
 test("signin, verification and password recovery expose the appropriate dedicated controls", () => {

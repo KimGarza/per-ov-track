@@ -396,8 +396,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     disabled={busy}
                     onPress={() => setAgreed((value) => !value)}
                     style={{
-                      minWidth: 32,
-                      minHeight: 32,
+                      minWidth: theme.layout.touchTarget,
+                      minHeight: theme.layout.touchTarget,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -406,13 +406,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       {agreed ? "☑" : "☐"}
                     </Text>
                   </Pressable>
-                  <Text style={[g.caption, { flex: 1 }]}>
-                    I agree to the{" "}
-                    <Text accessibilityRole="link" onPress={() => setLegal("terms")} style={g.linkText}>Terms and Conditions</Text>
-                    {" and "}
-                    <Text accessibilityRole="link" onPress={() => setLegal("privacy")} style={g.linkText}>Privacy Policy</Text>.
-
-                  </Text>
+                  <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: theme.spacing.xs }}>
+                    <Text style={g.caption}>I agree to the</Text>
+                    <Pressable accessibilityRole="button" onPress={() => setLegal("terms")}>
+                      <Text style={g.linkText}>Terms and Conditions</Text>
+                    </Pressable>
+                    <Text style={g.caption}>and</Text>
+                    <Pressable accessibilityRole="button" onPress={() => setLegal("privacy")}>
+                      <Text style={g.linkText}>Privacy Policy</Text>
+                    </Pressable>
+                  </View>
                 </View>
               )}
               {!!message && (
