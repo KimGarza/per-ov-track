@@ -18,7 +18,7 @@ export type ThemeColors = {
   primary: string; primaryEnd: string; onPrimary: string;
   danger: string; dangerEnd: string; onDanger: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  crossShadow?: string; calendarPeriod: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; calendarSpotting?: string; calendarFertile: string; calendarText: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   cycleAction: string; onCycleAction: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
@@ -33,23 +33,23 @@ function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decorat
 }
 export const themes = {
   grace: defineTheme({
-    primary: '#842438', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
+    primary: '#a51b37', primaryEnd: '#9D3348', onPrimary: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
-    background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', calendarEdge: '#ECD1C1', calendarInterior: '#FDF5EC', text: '#6E2635', muted: '#351310', placeholder: '#A4867B',
+    background: graceAndBloom.background, surface: '#FFF7F0', calendarSurface: '#FFF9F3', calendarEdge: '#ECD1C1', calendarInterior: '#fef1e3', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
-    calendarPeriod: 'rgb(252, 70, 80)', calendarFertile: '#9ECC93', calendarText: '#6E2635', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
-    onBackground: '#6E2635', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
-    cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#842438', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
+    calendarPeriod: 'rgb(255, 53, 63)', predictedPeriod: '#FFC8C9', calendarFertile: '#9ECC93', calendarText: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
+    onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
+    cycleAction: '#f7beb9', onCycleAction: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
-    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#B87970',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#C49B65', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#F1BFB7',
+    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#2f0000',
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#7e2315', cardHalo: '#E9BDB0', backgroundLight: '#FCE9DF', backgroundDeep: '#f08170',
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }),
   petal: defineTheme({
     primary: '#8B3543', primaryEnd: '#A0445A', onPrimary: '#FFF7F0',
     danger: '#8D2D46', dangerEnd: '#A13D54', onDanger: '#FFF8FA',
     background: '#FAEDF1', surface: '#FFF8FA', calendarSurface: '#FFF5F8', calendarEdge: '#EBCDD8', calendarInterior: '#FCF1F5', text: '#341610', muted: '#5b3128', placeholder: '#997F79',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E7D6CC',
-    calendarPeriod: '#eab7b7', calendarFertile: '#D9DEC2', calendarText: '#36201B', today: '#946723', todayPeriod: '#8B3543', todayFertile: '#43562D', overlay: '#36201B66',
+    calendarPeriod: '#eab7b7', predictedPeriod: '#FCEBE9', calendarFertile: '#D9DEC2', calendarText: '#36201B', today: '#946723', todayPeriod: '#8B3543', todayFertile: '#43562D', overlay: '#36201B66',
     onBackground: '#36201B', mutedOnBackground: '#574137', accentOnBackground: '#B76E86',
     cycleAction: '#F0ACC6', onCycleAction: '#542536', rose: '#B76E86', roseSoft: '#ECC0CC', roseWash: '#F7DDE5', sage: '#D9DEC2', olive: '#858C67',
     onPeriod: '#36201B', onFertile: '#36201B', mutedOnFertile: '#635442',
@@ -61,7 +61,7 @@ export const themes = {
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
     background: '#3D1018', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#E7C498', calendarInterior: '#FCEDD5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
-    calendarPeriod: '#DCA0A6', calendarFertile: '#C3CCAC', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
+    calendarPeriod: '#DCA0A6', predictedPeriod: '#F9E4E2', calendarFertile: '#C3CCAC', calendarText: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
     onBackground: '#FFF3DC', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
     cycleAction: '#E8A0AD', onCycleAction: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
@@ -71,11 +71,11 @@ export const themes = {
   sanctuary: defineTheme({
     primary: '#4B3044', primaryEnd: '#634459', onPrimary: '#F4EAE1',
     danger: '#E4A0AD', dangerEnd: '#D58C9E', onDanger: '#29121E',
-    background: '#151019', surface: '#251B27', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#211822', text: '#F4EAE1', muted: '#C9AEC6', placeholder: '#B9A0B7',
+    background: '#151019', surface: '#251B27', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#211822', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
     calendarFollicular: '#634F67', calendarLuteal: '#594451',
-    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', calendarFertile: 'rgb(125, 174, 85)', calendarText: '#F4EAE1',
+    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#EB8191', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarText: '#F4EAE1',
     today: '#D6BAA3', todayPeriod: '#F0A5B8', todayFertile: '#A6CF89', overlay: '#0B080DD9',
-    onBackground: '#F4EAE1', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
+    onBackground: '#AB9EB2', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
     cycleAction: '#4B3044', onCycleAction: '#F4EAE1', rose: '#D6ABC9', roseSoft: '#62485B', roseWash: '#3D2A3B', sage: '#485244', olive: '#BAC4AB',
     onPeriod: '#291924', onFertile: '#21271F', mutedOnFertile: '#394137',
     border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#100B13',
@@ -84,7 +84,7 @@ export const themes = {
 };
 export type ThemeName = keyof typeof themes;
 // Adding a theme requires a palette above and a label here; selectors derive their options.
-export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', petal: 'Soft Petal', burgundy: 'Burgundy Bloom', sanctuary: 'Gothic Sanctuary' };
+export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', petal: 'Soft Petal', burgundy: 'Peaceful Cathedral', sanctuary: 'Gothic Sanctuary' };
 export const themeOptions = (Object.keys(themes) as ThemeName[]).map(id => ({ id, label: themeLabels[id] }));
 export const defaultThemeName: ThemeName = 'grace';
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
@@ -149,7 +149,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   themePopover: { marginTop: 12, marginBottom: 10, marginHorizontal: 2, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, padding: 9, boxShadow: `0 5px 14px ${theme.colors.shadow}2E` },
   themePopoverPointer: { position: 'absolute', top: -8, right: 25, width: 15, height: 15, transform: [{ rotate: '45deg' }], backgroundColor: theme.colors.surface, borderTopWidth: 1, borderLeftWidth: 1, borderColor: theme.colors.border },
   themePopoverOptions: { gap: 6, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface },
-  themeOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: theme.radius.card, backgroundColor: theme.colors.background, borderWidth: 1, borderColor: 'transparent' },
+  themeOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: theme.radius.card, backgroundColor: theme.colors.calendarSurface, borderWidth: 1, borderColor: 'transparent' },
   themeOptionSelected: { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.rose },
   themeSwatch: { width: 23, height: 23, borderRadius: theme.radius.pill, borderWidth: 1.5 },
   themeCheck: { width: 20, height: 20, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center' },
