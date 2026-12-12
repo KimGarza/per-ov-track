@@ -72,6 +72,7 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
       remote: fingerprint(key, record),
       generation: cached?.generation ?? generation,
       cached: fingerprint(key, cached?.value),
+      needsRebaseSave: false,
     };
   };
   const [state, setState] = useState(makeState);
@@ -80,17 +81,34 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     latest = useRef(state);
   const serialized = fingerprint(key, record);
   const cachedVersion = fingerprint(key, store?.drafts?.[key]?.value);
-  // Adjust only untouched forms or a new record identity. Dirty drafts survive incoming data.
+  const cachedDraft = store?.drafts?.[key];
+  const reconciledReset = cycleDraft && state.generation !== generation &&
+    (!cachedDraft || cachedDraft.generation === generation);
+  // Reload the draft after reset reconciliation. Other incoming edits keep local changes.
   if (
     ready &&
-    (state.key !== key ||
+    (state.key !== key || reconciledReset ||
       (!state.dirty &&
         (state.remote !== serialized || state.cached !== cachedVersion)))
   )
     setState(makeState());
+  else if (ready && state.dirty && (state.remote !== serialized || state.generation !== generation))
+    setState({
+      ...state,
+      value: mergeDraft(state.base as T, state.value, record),
+      base: record,
+      remote: serialized,
+      generation,
+      needsRebaseSave: true,
+    });
   useEffect(() => {
     latest.current = state;
-  }, [state]);
+    if (state.needsRebaseSave && profile?.sub)
+      void saveDraft(
+        profile.sub, state.key, state.value, state.base,
+        cycleDraft ? state.generation : undefined,
+      ).catch((error) => reportError("draft-reconcile", error));
+  }, [state, profile?.sub, cycleDraft]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -103,7 +121,7 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
       typeof action === "function"
         ? (action as (v: T) => T)(previous.value)
         : action;
-    const next = { ...previous, key, value, dirty: true };
+    const next = { ...previous, key, value, dirty: true, needsRebaseSave: false };
     latest.current = next;
     setState(next);
     if (profile?.sub)
@@ -125,39 +143,6 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
             );
         });
   };
-  useEffect(() => {
-    if (!ready || state.key !== key || !state.dirty) return;
-    const removedByReset =
-      cycleDraft && state.generation !== generation && !store?.drafts?.[key];
-    if (removedByReset) {
-      const next = { ...makeState(), dirty: false };
-      latest.current = next;
-      setState(next);
-      return;
-    }
-    if (state.remote !== serialized || state.generation !== generation) {
-      const value = mergeDraft(state.base as T, state.value, record);
-      const next = {
-        ...state,
-        value,
-        base: record,
-        remote: serialized,
-        generation,
-      };
-      latest.current = next;
-      setState(next);
-      if (profile?.sub)
-        void saveDraft(
-          profile.sub,
-          key,
-          value,
-          record,
-          cycleDraft ? generation : undefined,
-        ).catch((error) => reportError("draft-reconcile", error));
-    }
-    // Fingerprints identify record changes without treating unrelated store writes as changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serialized, generation, ready, key]);
   const conflicted = false;
   const assertUnchanged = () => {
     if (!ready || state.key !== key)
@@ -173,6 +158,7 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
       remote: fingerprint(key, accepted ?? record),
       generation,
       cached: cachedVersion,
+      needsRebaseSave: false,
     };
     latest.current = next;
     setState(next);
@@ -189,7 +175,7 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
         record,
         cycleDraft ? generation : undefined,
       );
-    const next = { ...state, base: record, remote: serialized, generation };
+    const next = { ...state, base: record, remote: serialized, generation, needsRebaseSave: false };
     latest.current = next;
     setState(next);
   };

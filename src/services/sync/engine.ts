@@ -1,4 +1,4 @@
-import { mergeDocument } from "../../../server/api/sync-rules.mjs";
+import { journalOnly, mergeDocument } from "../../../server/api/sync-rules.mjs";
 import { reportError } from "../diagnostics";
 import { randomUUID } from "expo-crypto";
 import {
@@ -26,6 +26,7 @@ export type Operation = {
   origin?: "migration";
   blocked?: string;
   afterReset?: boolean;
+  afterCycleReset?: boolean;
 };
 export type Conflict = {
   operation: Operation;
@@ -449,11 +450,15 @@ export function synchronize(
                     (key.slice(4) >= reset.from &&
                       key.slice(4) <= reset.through)
                   : key === "settings" && !reset.from;
-              s.pending = s.pending.filter(
-                (p) =>
-                  !affected(p.key) ||
-                  (p.afterReset && p.generation >= reset.generation),
-              );
+              s.pending = s.pending.flatMap((p) => {
+                if (!affected(p.key) || (p.afterReset && !p.afterCycleReset && p.generation >= reset.generation))
+                  return [p];
+                if (reset.mode !== "cycle" || !p.key.startsWith("day:")) return [];
+                const base = journalOnly(p.base);
+                const value = journalOnly(p.value);
+                if (JSON.stringify(base) === JSON.stringify(value)) return [];
+                return [{ ...p, base, value, blocked: undefined, afterReset: true, afterCycleReset: true }];
+              });
               for (const key of Object.keys(s.drafts ?? {})) {
                 const day =
                   /^(?:check-in|diary|reflection):(\d{4}-\d{2}-\d{2})$/.exec(
@@ -464,8 +469,20 @@ export function synchronize(
                   (["cycle-profile", "cycle-settings"].includes(key) &&
                     !reset.from)
                 )
-                  if ((s.drafts![key].generation ?? 0) < reset.generation)
+                  if ((s.drafts![key].generation ?? 0) < reset.generation) {
+                    if (reset.mode === "cycle" && /^(diary|reflection):/.test(key)) continue;
+                    if (reset.mode === "cycle" && key.startsWith("check-in:")) {
+                      const draft = s.drafts![key];
+                      const value = draft.value as { entry?: unknown } | null;
+                      const base = draft.base as { entry?: unknown } | null;
+                      if (JSON.stringify(value?.entry) !== JSON.stringify(base?.entry)) {
+                        draft.value = { entry: value?.entry, kind: null, confirmed: true };
+                        draft.base = { entry: base?.entry, kind: null, confirmed: true };
+                        continue;
+                      }
+                    }
                     delete s.drafts![key];
+                  }
               }
               for (const key of Object.keys(s.conflicts))
                 if (affected(key)) delete s.conflicts[key];
@@ -512,6 +529,10 @@ export function synchronize(
                   value: null,
                   revision: 0,
                 };
+                if (p.afterCycleReset) {
+                  p.value = rebaseValue(p.base, p.value, latest.value, p.key) ?? latest.value;
+                  delete p.afterCycleReset;
+                }
                 p.base = latest.value;
                 p.baseRevision = latest.revision;
                 delete p.afterReset;
@@ -587,6 +608,7 @@ export function synchronize(
         delete v.sent;
         delete v.blocked;
         delete v.afterReset;
+        delete v.afterCycleReset;
         delete (v as Operation & { legacyId?: string }).legacyId;
         return v;
       });

@@ -153,6 +153,11 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const later = await invoke('POST', '/billing/choose-later');
     assert.equal(later.statusCode, 200);
     assert.equal(JSON.parse(later.body).planPromptSeen, true);
+    const verificationCount = async () => (await db.query("SELECT last_value FROM subscription_verification_order")).rows[0].last_value;
+    const freshVerification = await verificationCount();
+    assert.equal((await invoke('GET', '/cycle/profile')).statusCode, 200);
+    assert.equal((await invoke('GET', '/cycle/profile')).statusCode, 200);
+    assert.equal(await verificationCount(), freshVerification);
     await db.query(
       "UPDATE free_access_windows SET started_at=NOW()-INTERVAL '73 hours',expires_at=NOW()-INTERVAL '1 hour'",
     );

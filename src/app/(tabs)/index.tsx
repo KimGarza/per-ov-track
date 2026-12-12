@@ -41,7 +41,7 @@ import { useToday } from "@/components/useToday";
 import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import { dateKey, parseDate, type JournalEntry } from "@/utils/cycle";
 import { dailyVerse } from "@/utils/faith";
-import { cycleTimeline } from "@/utils/cycleModel";
+import { cycleTimeline, cycleViewRange } from "@/utils/cycleModel";
 import { ChapelArtworkCard } from "@/components/ChapelArtworkCard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,7 +75,7 @@ export default function HomeScreen() {
       router.setParams({ panel: undefined });
     }
   }, [panel, openPanel]);
-  const { data, ready, error, retry, onboarding, blockedChanges } = useCycleData();
+  const { data, ready, error, retry, onboarding, blockedChanges, blockedJournalDays } = useCycleData();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({
@@ -135,7 +135,7 @@ export default function HomeScreen() {
     }
   };
   const [selected, setSelected] = useState<string>();
-  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalDay, setJournalDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const timeline = useMemo(
     () => cycleTimeline(data, onboarding, today, month),
@@ -143,8 +143,11 @@ export default function HomeScreen() {
   );
   const predictions = timeline.predicted;
   const [editor, setEditor] = useState<Editor>(null);
-  const editorTimeline = editor && !editor.day.startsWith(dateKey(month).slice(0, 7))
-    ? cycleTimeline(data, onboarding, today, parseDate(editor.day))
+  const editorSettings = view === "cycle"
+    ? cycleViewRange(data, onboarding, today, focus)?.forecastSettings ?? onboarding
+    : onboarding;
+  const editorTimeline = editor && (editorSettings !== onboarding || !editor.day.startsWith(dateKey(month).slice(0, 7)))
+    ? cycleTimeline(data, editorSettings, today, parseDate(editor.day))
     : timeline;
   const [jumpOpen, setJumpOpen] = useState(false);
   const rows = Math.ceil(
@@ -259,7 +262,7 @@ export default function HomeScreen() {
                 <DailyVerseReference day={today} onRead={() => setVerseOpen(true)} />
               </View>
             </View>
-            <JournalIconButton onPress={() => setJournalOpen(true)} />
+            <JournalIconButton onPress={() => setJournalDay(today)} />
             <VerseIconButton onPress={() => setVerseOpen(true)} />
           </View>
           {!ready ? (
@@ -284,7 +287,7 @@ export default function HomeScreen() {
           ) : (
             <>
               <FreeAccessNotice />
-              <CalendarSyncNotice keys={blockedChanges} onReviewDay={openDay} onReviewSettings={() => openPanel("settings")} />
+              <CalendarSyncNotice keys={blockedChanges} journalDays={blockedJournalDays} onReviewJournal={setJournalDay} onReviewDay={openDay} onReviewSettings={() => openPanel("settings")} />
               {expanded && (
                 <View style={[g.card, s.optionsPanel]}>
                   <View style={s.optionsInner}>
@@ -293,6 +296,10 @@ export default function HomeScreen() {
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
                       <Text accessibilityRole="header" style={s.optionsHeading}>View Options</Text>
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
+                      <Pressable accessibilityRole="button" accessibilityLabel="Close view options"
+                        hitSlop={6} onPress={() => setExpanded(false)} style={s.closeViewOptions}>
+                        <Text style={g.label}>×</Text>
+                      </Pressable>
                     </View>
                     <View style={s.optionsPicker}>
                       <View style={s.viewTabs}>
@@ -306,7 +313,10 @@ export default function HomeScreen() {
                             onAccessibilityAction={({ nativeEvent }) => {
                               if (nativeEvent.actionName === "setDefault") void saveDefaultView(option);
                             }}
-                            onPress={() => setView(option)}
+                            onPress={() => {
+                              if (option === "cycle" && selected) setFocus(parseDate(selected));
+                              setView(option);
+                            }}
                             onLongPress={() => void saveDefaultView(option)}
                             style={[s.viewTab, view === option && s.activeView]}
                           >
@@ -405,7 +415,7 @@ export default function HomeScreen() {
         onClose={() => setJumpOpen(false)}
         onJump={changeMonth}
       />
-      {journalOpen && <JournalBook onClose={() => setJournalOpen(false)} />}
+      {journalDay && <JournalBook key={journalDay} initialDay={journalDay} onClose={() => setJournalDay(undefined)} />}
       {verseOpen && (
         <VersePopup day={today} onClose={() => setVerseOpen(false)} />
       )}
@@ -459,7 +469,8 @@ const createStyles = (theme: Theme, width: number) => {
     },
     optionsPanel: { padding: 4, marginBottom: theme.spacing.sm, backgroundColor: c.calendarSurface },
     optionsInner: { padding: theme.spacing.sm, gap: theme.spacing.md, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.card - 4 },
-    optionsTitle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    closeViewOptions: { position: "absolute", right: 0, top: 0, minWidth: 30, minHeight: 32, alignItems: "center", justifyContent: "center" },
+    optionsTitle: { minHeight: 32, paddingHorizontal: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     optionsHeading: { ...g.heading, fontSize: 22, fontStyle: "italic", textAlign: "center" },
     titleAccent: { flex: 1, maxWidth: 135, height: 12 },
     optionsPicker: { position: "relative", zIndex: 1 },

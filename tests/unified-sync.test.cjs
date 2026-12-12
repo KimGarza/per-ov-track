@@ -388,3 +388,48 @@ test("large multilingual diary histories complete delta sync, snapshot restore, 
     await f.db.close();
   }
 });
+
+test("clear only cycle data keeps journal writing, notes, reflections, and preferences", async () => {
+  const f = await fixture();
+  try {
+    const day = f.put("day:2026-11-01", {
+      kind: "menstrual", flow: "normal", periodPosition: "start",
+      diary: "Keep the journal", notes: "Keep the notes",
+      reflection: { pattern: "keep", action: "reflect", completed: [] },
+    });
+    const settings = f.put("settings", {
+      completed: true, cycleLength: 30, periodLength: 5, lastPeriodStart: "2026-11-01",
+    });
+    const batch = { id: randomUUID(), version: 1, action: "batch", operations: [day, settings] };
+    assert.equal((await f.invoke("POST", batch)).status, 200);
+    let view = await f.invoke("GET", {});
+    assert.equal((await f.invoke("POST", {
+      action: "reset", id: randomUUID(), version: 1, generation: 0,
+      baseRevision: view.boundary, range: { scope: "all", mode: "cycle" },
+    })).status, 200);
+
+    const snapshot = await f.invoke("GET", { snapshot: "1" });
+    const keptDay = snapshot.documents.find(item => item.key === day.key).value;
+    assert.deepEqual(keptDay, {
+      diary: "Keep the journal", notes: "Keep the notes",
+      reflection: { pattern: "keep", action: "reflect", completed: [] },
+    });
+    const keptSettings = snapshot.documents.find(item => item.key === "settings").value;
+    assert.equal(keptSettings.cycleLength, 30);
+    assert.equal(keptSettings.completed, true);
+    assert.equal(keptSettings.lastPeriodStart, undefined);
+    const replay = await f.invoke("POST", batch);
+    assert.deepEqual(replay.results.map(item => item.value), [null, null]);
+    view = await f.invoke("GET", {});
+    assert.equal(view.resets[0].mode, "cycle");
+    assert.equal((await f.invoke("POST", {
+      action: "reset", id: randomUUID(), version: 1, generation: 1,
+      baseRevision: view.boundary, range: { scope: "all", mode: "all" },
+    })).status, 200);
+    const cleared = await f.invoke("GET", { snapshot: "1" });
+    assert.equal(cleared.documents.find(item => item.key === day.key).value, null);
+    assert.equal(cleared.documents.find(item => item.key === "settings").value, null);
+  } finally {
+    await f.db.close();
+  }
+});

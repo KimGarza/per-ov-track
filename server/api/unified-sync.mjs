@@ -1,3 +1,4 @@
+import { journalOnly } from './sync-rules.mjs';
 import { boundedPage } from './response-page.mjs';
 import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
 import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
@@ -393,7 +394,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
       })));
       const resets = (
         await c.query(
-          'SELECT generation,revision,from_date AS "from",through_date AS "through" FROM sync_resets WHERE user_id=$1 AND generation>$2 ORDER BY generation',
+          'SELECT generation,revision,from_date AS "from",through_date AS "through",mode FROM sync_resets WHERE user_id=$1 AND generation>$2 ORDER BY generation',
           [uid, sinceGeneration],
         )
       ).rows;
@@ -464,7 +465,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
     } else if (input.action === "reset") {
       const range = parseResetRange(input.range);
       const ranges = input.range?.scope === "months" ? parseMonthReset(input.range) : range && [range];
-      if (!ranges) {
+      const mode = input.range?.mode ?? "all";
+      if (!ranges || !["all", "cycle"].includes(mode)) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid range" });
       }
@@ -476,6 +478,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
         return json(409, { error: "RESET_REVIEW_REQUIRED" });
       }
       const all = range?.scope === "all";
+      const keepJournal = mode === "cycle";
       const includesDate = (day) => typeof day === "string" &&
         ranges.some(({ from, through }) => day >= from && day <= through);
       const nextGeneration = generation + ranges.length;
@@ -485,28 +488,30 @@ export async function handleUnifiedSync(db, sub, method, input) {
       ]);
       for (const [index, { from, through }] of ranges.entries())
         await c.query(
-          "INSERT INTO sync_resets(user_id,generation,from_date,through_date,revision) VALUES($1,$2,$3,$4,$5)",
-          [uid, generation + index + 1, from, through, Number(state.revision) + 1],
+          "INSERT INTO sync_resets(user_id,generation,from_date,through_date,revision,mode) VALUES($1,$2,$3,$4,$5,$6)",
+          [uid, generation + index + 1, from, through, Number(state.revision) + 1, mode],
         );
       const docs = (
         await c.query(
-          "SELECT key FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
+          "SELECT key,value FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
           [uid],
         )
       ).rows;
-      const clearedKeys = docs.map(({ key }) => key).filter(
-        (key) => all || (key.startsWith("day:") && includesDate(key.slice(4))),
+      const cleared = docs.filter(({ key }) =>
+        key.startsWith("day:") ? all || includesDate(key.slice(4)) : all && !keepJournal,
       );
+      const clearedKeys = cleared.map(({ key }) => key);
       if (clearedKeys.length) {
         await c.query(
           "UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key=ANY($2::text[])",
           [uid, clearedKeys],
         );
         await scrubSyncReceipts(c, uid, clearedKeys);
-        for (const key of clearedKeys) await append(c, uid, key, null, nextGeneration);
+        for (const { key, value } of cleared)
+          await append(c, uid, key, keepJournal ? journalOnly(value) : null, nextGeneration);
       }
       // Retire legacy caches too. Old clients cannot write after unified initialization.
-      if (all) {
+      if (all && !keepJournal) {
         await c.query("DELETE FROM cycle_day_entries WHERE user_id=$1", [uid]);
         await c.query("DELETE FROM cycle_profiles WHERE user_id=$1", [uid]);
         await c.query(
@@ -515,12 +520,15 @@ export async function handleUnifiedSync(db, sub, method, input) {
         );
       } else {
         for (const { from, through } of ranges) {
+          const legacyRange = "WHERE user_id=$1 AND ($2::date IS NULL OR entry_date BETWEEN $2::date AND $3::date)";
           await c.query(
-            "DELETE FROM cycle_day_entries WHERE user_id=$1 AND entry_date BETWEEN $2::date AND $3::date",
+            keepJournal
+              ? `UPDATE cycle_day_entries SET kind=NULL,confirmed=true,flow=NULL,cervical_mucus=NULL ${legacyRange}`
+              : `DELETE FROM cycle_day_entries ${legacyRange}`,
             [uid, from, through],
           );
           await c.query(
-            "DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND substring(key from 5) BETWEEN $2 AND $3",
+            "DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND ($2::text IS NULL OR substring(key from 5) BETWEEN $2 AND $3)",
             [uid, from, through],
           );
         }
@@ -533,9 +541,26 @@ export async function handleUnifiedSync(db, sub, method, input) {
         if (saved) {
           const next = { ...saved };
           for (const key of ["lastPeriodStart", "lastOvulation", "predictionStart"])
-            if (includesDate(next[key])) delete next[key];
-          if (!equal(saved, next))
+            if (all || includesDate(next[key])) delete next[key];
+          if (!next.lastPeriodStart) delete next.lastPeriodApproximate;
+          if (!equal(saved, next)) {
+            if (keepJournal) {
+              await c.query("UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key='settings'", [uid]);
+              await scrubSyncReceipts(c, uid, ["settings"]);
+              await c.query("DELETE FROM sync_recovery WHERE user_id=$1 AND key='settings'", [uid]);
+              for (const { from, through } of ranges) {
+                await c.query(
+                  `UPDATE cycle_profiles SET
+                     last_period_start=CASE WHEN $2::date IS NULL OR last_period_start BETWEEN $2 AND $3 THEN NULL ELSE last_period_start END,
+                     last_ovulation_date=CASE WHEN $2::date IS NULL OR last_ovulation_date BETWEEN $2 AND $3 THEN NULL ELSE last_ovulation_date END,
+                     prediction_start=CASE WHEN $2::date IS NULL OR prediction_start BETWEEN $2 AND $3 THEN NULL ELSE prediction_start END
+                   WHERE user_id=$1`,
+                  [uid, from, through],
+                );
+              }
+            }
             await append(c, uid, "settings", next, nextGeneration);
+          }
         }
       }
       result = { reset: true, generation: nextGeneration };

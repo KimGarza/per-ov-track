@@ -21,7 +21,7 @@ function load(file) {
   );
   return exports;
 }
-const { cycleTimeline, periodStarts } = load("utils/cycleModel.ts");
+const { cycleTimeline, cycleViewRange, periodStarts } = load("utils/cycleModel.ts");
 const { analyzeCycles } = load("utils/cycleInsights.ts");
 const config = {
   completed: false,
@@ -247,4 +247,33 @@ test("six-month estimates follow the cycle length and move after a newly confirm
   const updated = cycleTimeline(start(records, "2026-10-30"), config, "2026-10-31", april);
   assert.equal(updated.predicted["2027-04-15"], undefined);
   assert.equal(updated.predicted["2027-04-16"], "menstrual");
+});
+
+test("Cycle view includes the first recorded period and its forecast before a second cycle is logged", () => {
+  const d = start(data(), "2026-10-03");
+  const range = cycleViewRange(d, config, today, new Date(2026, 9, 5));
+  assert.equal(range.start, "2026-10-03");
+  assert.equal(range.next, "2026-10-31");
+  assert.equal(range.through, "2026-10-30");
+  assert.equal(range.expected, true);
+  assert.equal(range.estimatedStart, undefined);
+});
+
+test("Cycle view can start from a first check-in without inventing a recorded period", () => {
+  const d = data();
+  d.journal["2026-10-03"] = { mood: "fine", notes: "", symptoms: "" };
+  const range = cycleViewRange(d, config, today, new Date(2026, 9, 5));
+  assert.equal(range.estimatedStart, "2026-10-03");
+  assert.equal(range.next, "2026-10-31");
+  assert.equal(cycleTimeline(d, config, today, month).anchor, undefined);
+  const noForecast = cycleViewRange(d, { ...config, predictionsEnabled: false }, today, new Date(2026, 9, 5));
+  assert.equal(noForecast.through, today);
+  assert.equal(noForecast.next, undefined);
+});
+
+test("Cycle view uses the selected day when a month contains two starts", () => {
+  const d = start(start(data(), "2026-10-01"), "2026-10-22");
+  const range = cycleViewRange(d, config, "2026-10-26", new Date(2026, 9, 25));
+  assert.equal(range.start, "2026-10-22");
+  assert.equal(range.previous, "2026-10-01");
 });
