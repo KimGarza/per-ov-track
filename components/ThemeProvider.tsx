@@ -15,6 +15,7 @@ import {
   createGlobalStyles,
   entryMarkerTones,
   defaultThemeName,
+  resolveThemeName,
   themes,
   type ThemeName,
 } from "@/constants/Theme";
@@ -42,10 +43,7 @@ function useThemeState() {
         if (active && choice.current === revision)
           setSavedTheme({
             account,
-            name:
-              saved && saved in themes
-                ? (saved as ThemeName)
-                : defaultThemeName,
+            name: resolveThemeName(saved),
           });
       })
       .catch((error) => reportError("theme-cache", error));
@@ -54,10 +52,10 @@ function useThemeState() {
     };
   }, [account]);
   const applyTheme = useCallback(
-    (value: ThemeName) => {
+    (value: string) => {
       if (!account) return;
       choice.current++;
-      setSavedTheme({ account, name: value });
+      setSavedTheme({ account, name: resolveThemeName(value) });
     },
     [account],
   );
