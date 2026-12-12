@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const native = require("react-native-web");
-function render(mode) {
+function render(mode, params = mode === "reset" ? { email: "test@example.test" } : {}) {
   let palette;
   const cache = new Map();
   const load = (relative) => {
@@ -46,9 +46,9 @@ function render(mode) {
             return { SafeAreaView: native.View };
           if (name === "expo-router")
             return {
-              useLocalSearchParams: () => ({}),
+              useLocalSearchParams: () => params,
               router: {},
-              Redirect: () => null,
+              Redirect: ({ href }) => React.createElement('span', { 'data-redirect': href }),
             };
           if (name.includes("AuthProvider"))
             return {
@@ -128,5 +128,13 @@ test("signin, verification and password recovery expose the appropriate dedicate
     if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
     if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New password|Confirm password)"/);
     if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
+  }
+});
+
+test("a direct reset link without a valid email goes to forgot password", () => {
+  for (const params of [{}, { email: "not-an-email" }]) {
+    const html = render("reset", params);
+    assert.match(html, /data-redirect="\/forgot-password"/);
+    assert.doesNotMatch(html, /<input\b/);
   }
 });

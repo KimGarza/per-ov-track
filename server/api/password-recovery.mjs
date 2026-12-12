@@ -124,6 +124,17 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
   }
 
   if (action === 'start') {
+    const activeGrant = async () => {
+      const { rows } = await db.query(
+        `SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))))::int AS "retryAfterSeconds"
+         FROM auth_password_resets
+         WHERE email_key=$1 AND grant_digest IS NOT NULL AND expires_at>clock_timestamp()`,
+        [emailKey],
+      );
+      return rows[0] && success({ requested: false, retryAfterSeconds: rows[0].retryAfterSeconds });
+    };
+    const grantInProgress = await activeGrant();
+    if (grantInProgress) return grantInProgress;
     if (!await withinLimit(db, digest(secret, 'cooldown', email), 1, 60) ||
         !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return limited();
     const identity = await lookup(email, purpose);
@@ -139,7 +150,7 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
        RETURNING 1`,
       [emailKey, identity.username, identity.sub, codeDigest, purpose],
     );
-    if (!rows.length) return limited();
+    if (!rows.length) return (await activeGrant()) ?? limited();
     try {
       await send({ email, code, deliver: true, purpose });
     } catch (error) {

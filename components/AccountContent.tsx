@@ -1,6 +1,6 @@
 import { userError } from "@/src/services/diagnostics";
 import { apiDelete, ApiError } from "@/src/services/api";
-import { hasRecentAuthentication } from "@/src/services/auth";
+import { hasRecentAuthentication, setSignedOutNotice } from "@/src/services/auth";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { removeAccountStore } from "@/src/services/sync/engine";
 import { ActionButton } from "@/components/ActionButton";
@@ -143,8 +143,8 @@ export function AccountContent({
             () => {},
           );
       }
+      if (result.pending) setSignedOutNotice("Your account is disabled and deletion is still processing.");
       await signOut().catch(() => {});
-      if (result.pending && Platform.OS !== "web") Alert.alert("Deletion requested", "Your account is disabled and deletion is still processing.");
       router.replace("/welcome");
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
