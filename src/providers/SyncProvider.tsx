@@ -121,6 +121,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             setStatus(
               Object.keys(existing.conflicts).length
                 ? "conflict"
+                : existing.pending.some(operation => operation.blocked)
+                  ? "action required"
                 : existing.pending.length
                   ? "pending"
                   : "synced",
@@ -235,6 +237,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         setStatus(
           Object.keys(s.conflicts).length
             ? "conflict"
+            : s.pending.some(operation => operation.blocked)
+              ? "action required"
             : s.pending.length
               ? "pending"
               : "synced",

@@ -1,3 +1,4 @@
+import { exportAccountPage } from './account-export.mjs';
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
@@ -417,47 +418,13 @@ export async function handler(event) {
       return json(409, { error: 'APP_UPDATE_REQUIRED' });
   }
   if (method === 'GET' && path.endsWith('/users/me/export')) {
-    const db = await rawPool();
-    const docs = await db.query(
-      'SELECT key,value,revision FROM sync_documents WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1) ORDER BY key',
-      [userId],
-    );
-    const legacy = await db.query(
-      'SELECT entry_date,kind,confirmed,flow,cervical_mucus,mood,symptoms,notes,diary,diary_style,reflection FROM cycle_day_entries WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1) AND deleted_at IS NULL',
-      [userId],
-    );
-    return json(200, {
-      exportedAt: new Date().toISOString(),
-      documents: docs.rows,
-      legacyRecords: legacy.rows,
-      account:
-        (
-          await db.query(
-            'SELECT email,display_name,avatar,created_at FROM users WHERE cognito_sub=$1',
-            [userId],
-          )
-        ).rows[0] ?? null,
-      cycleProfile:
-        (
-          await db.query(
-            'SELECT last_period_start,last_ovulation_date,pregnancy_intent,cycle_length_days,period_length_days,ovulation_day,prediction_start,use_custom_lengths,predictions_enabled FROM cycle_profiles WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)',
-            [userId],
-          )
-        ).rows[0] ?? null,
-      preferences:
-        (
-          await db.query(
-            'SELECT theme FROM user_preferences WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)',
-            [userId],
-          )
-        ).rows[0] ?? null,
-      supportRequests: (
-        await db.query(
-          'SELECT category,message,reply_email,status,created_at FROM support_messages WHERE cognito_sub=$1 ORDER BY created_at',
-          [userId],
-        )
-      ).rows,
-    });
+    try {
+      const result = await exportAccountPage(await rawPool(), userId, event.queryStringParameters?.cursor);
+      return json(result.status, result.body);
+    } catch (error) {
+      console.error('Account export unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Account export temporarily unavailable' });
+    }
   }
   if (method === 'POST' && path.endsWith('/support/messages')) {
     try {

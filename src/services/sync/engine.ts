@@ -133,7 +133,7 @@ function editGeneration(s: Store) {
 }
 
 function enqueue(s: Store, key: string, value: Value, batchId?: string) {
-  const existing = s.pending.filter((p) => p.key === key).at(-1);
+  const existing = s.pending.filter((p) => p.key === key && !p.blocked).at(-1);
   const base = existing
     ? {
         value: existing.sent ? existing.value : existing.base,
@@ -162,6 +162,12 @@ function enqueue(s: Store, key: string, value: Value, batchId?: string) {
   });
   delete s.conflicts[key];
 }
+export function blockedCycleKeys(store: Store): string[] {
+  return [...new Set(store.pending
+    .filter(operation => operation.blocked && (operation.key === "settings" || operation.key.startsWith("day:")))
+    .map(operation => operation.key))].sort();
+}
+
 export type Updates =
   | Record<string, Value>
   | ((s: Store) => Record<string, Value>);
@@ -639,10 +645,13 @@ export function synchronize(
         for (let index = 0; index < operations.length; index++) {
           const operation = operations[index],
             body = r.body.batch ? r.body.results[index] : r.body;
+          const acknowledged = s.pending.findIndex((p) => p.id === operation.id);
           const newer = s.pending.filter(
-            (p) => p.key === operation.key && p.id !== operation.id,
+            (p, index) => p.key === operation.key && index > acknowledged && !p.blocked,
           );
-          s.pending = s.pending.filter((p) => p.id !== operation.id);
+          s.pending = s.pending.filter((p, index) =>
+            p.id !== operation.id && !(p.key === operation.key && p.blocked && index < acknowledged),
+          );
           if ((s.documents[operation.key]?.revision ?? 0) <= body.revision)
             s.documents[operation.key] = {
               value: body.value,
