@@ -292,6 +292,7 @@ export function CalendarGrid({
                   phase={phase}
                   selected={!isToday && (key === selected || inRange)}
                   estimated={!!estimated}
+                  predictedPeriodOutline={c.predictedPeriodOutline}
                   fill={
                     kind
                       ? historical && !richPeriodShades && !(period && estimated) ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
@@ -363,6 +364,7 @@ export function DayVisual({
   phase,
   selected,
   estimated,
+  predictedPeriodOutline,
   fill,
   surface,
   border,
@@ -372,14 +374,16 @@ export function DayVisual({
   phase?: EstimatedPhase;
   selected: boolean;
   estimated: boolean;
+  predictedPeriodOutline?: string;
   fill: string;
   surface: string;
   border: string;
   progress?: number;
 }) {
-  const shape = (color: string) =>
+  const periodOutline = estimated && kind === "menstrual" ? predictedPeriodOutline : undefined;
+  const shape = (color: string, outline?: string) =>
     kind === "menstrual" ? (
-      <DropMarker color={color} />
+      <DropMarker color={color} outline={outline} />
     ) : kind === "ovulation" ? (
       <View style={StyleSheet.absoluteFill}>
         <FlowerMarker color={color} />
@@ -404,7 +408,7 @@ export function DayVisual({
         top: `${(100 - size) / 2}%`,
       }}
     >
-      {shape(color)}
+      {shape(color, key === "fill" ? periodOutline : undefined)}
     </View>
   );
   return (
@@ -419,7 +423,7 @@ export function DayVisual({
           {layer(91, surface, "selection-gap")}
         </>
       )}
-      {estimated && (
+      {estimated && !periodOutline && (
         <>
           {layer(82, mixColor(fill, border, 0.18), "estimated-edge")}
           {layer(77, surface, "estimated-inner")}
@@ -495,7 +499,7 @@ export function CalendarLegend() {
         return (
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
-            <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} size={13} />
+            <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} size={13} />
             <FlowerMarker color={shade(c.calendarFertile)} size={13} />
             <View style={{ width: 13, height: 13 }}>
               <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarText} />
