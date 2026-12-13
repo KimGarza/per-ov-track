@@ -25,6 +25,7 @@ import {
   resetOnline,
   visible,
   SyncError,
+  type DraftCommit,
   type Store,
   type Value,
   type Updates,
@@ -39,7 +40,7 @@ const Context = createContext<{
   store: Store | null;
   status: string;
   error: string;
-  write: (updates: Updates) => Promise<void>;
+  write: (updates: Updates, commit?: DraftCommit) => Promise<void>;
   retry: () => Promise<RetryResult>;
   resolve: (key: string, choice: "local" | "remote") => Promise<void>;
   reset: (range: unknown) => Promise<void>;
@@ -328,12 +329,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // Trigger once per edit/queue change; successful reconciliation must not create a polling loop.
   }, [account, canSync, loaded, pendingCount, installation, retry]);
   const write = useCallback(
-    async (updates: Updates) => {
+    async (updates: Updates, commit?: DraftCommit) => {
       if (!canEnter) throw new Error("Tracking requires active access.");
       if (!account) throw new Error("Account unavailable");
       const attempt = generation.current;
       try {
-        const s = await edit(account, updates);
+        const s = await edit(account, updates, commit);
         if (attempt !== generation.current) return;
         setStore(s);
         setStatus("pending");

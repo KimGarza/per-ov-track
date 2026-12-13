@@ -84,9 +84,8 @@ export function JournalBook({ onClose, initialDay }: { onClose: () => void; init
       return;
     }
     if (!ready) throw new Error("Wait for your diary to load.");
-    draft.assertUnchanged();
-    await saveDiary(day, entry, format);
-    await draft.clear();
+    await saveDiary(day, entry, format, draft.commitGuard());
+    draft.markSaved();
   };
   const save = async (close = false) => {
     if (lock.current) return;

@@ -16,6 +16,8 @@ import {
   VersePopup,
 } from "@/components/DailyVerse";
 import { DayEditor } from "@/components/DayEditor";
+import { DailyReflection } from "@/components/DailyReflection";
+import { EditSheet } from "@/components/EditSheet";
 import {
   brandCrossArtwork,
   gothicCrossArtwork,
@@ -75,7 +77,7 @@ export default function HomeScreen() {
       router.setParams({ panel: undefined });
     }
   }, [panel, openPanel]);
-  const { data, ready, error, retry, onboarding, blockedChanges, blockedJournalDays } = useCycleData();
+  const { data, ready, error, retry, onboarding, blockedChanges, blockedReviews } = useCycleData();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({
@@ -136,6 +138,7 @@ export default function HomeScreen() {
   };
   const [selected, setSelected] = useState<string>();
   const [journalDay, setJournalDay] = useState<string>();
+  const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const timeline = useMemo(
     () => cycleTimeline(data, onboarding, today, month),
@@ -287,7 +290,11 @@ export default function HomeScreen() {
           ) : (
             <>
               <FreeAccessNotice />
-              <CalendarSyncNotice keys={blockedChanges} journalDays={blockedJournalDays} onReviewJournal={setJournalDay} onReviewDay={openDay} onReviewSettings={() => openPanel("settings")} />
+              <CalendarSyncNotice keys={blockedChanges} dates={blockedReviews} onReview={(date, editor) => {
+                if (editor === "journal") setJournalDay(date);
+                else if (editor === "reflection") setReflectionDay(date);
+                else openDay(date);
+              }} onReviewSettings={() => openPanel("settings")} />
               {expanded && (
                 <View style={[g.card, s.optionsPanel]}>
                   <View style={s.optionsInner}>
@@ -420,6 +427,11 @@ export default function HomeScreen() {
         <VersePopup day={today} onClose={() => setVerseOpen(false)} />
       )}
 
+      {reflectionDay && (
+        <EditSheet title={`Reflection · ${reflectionDay}`} onClose={() => setReflectionDay(undefined)}>
+          <DailyReflection day={reflectionDay} />
+        </EditSheet>
+      )}
       {editor?.type === "day" && (
         <DayEditor
           key={editor.day}
