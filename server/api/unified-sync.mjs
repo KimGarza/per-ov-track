@@ -1,4 +1,4 @@
-import { journalOnly } from './sync-rules.mjs';
+import { journalLimits, journalOnly } from './sync-rules.mjs';
 import { boundedPage } from './response-page.mjs';
 import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
 import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
@@ -22,6 +22,24 @@ const canonical = (v) =>
         );
 const equal = (a, b) =>
   JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+function validDiaryStyle(style) {
+  return object(style) &&
+    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages"].includes(key)) &&
+    ["theme", "CormorantGaramond", "SpaceMono", "system"].includes(style.font) &&
+    ["text", "rose", "olive"].includes(style.ink) &&
+    ["none", "rose", "sage"].includes(style.highlight) &&
+    (style.title === undefined || (typeof style.title === "string" && style.title.length <= journalLimits.titleLength)) &&
+    (style.pages === undefined || (
+      object(style.pages) &&
+      JSON.stringify(style.pages).length <= journalLimits.extraJsonLength &&
+      Object.entries(style.pages).every(([number, page]) =>
+        /^[1-9]\d?$/.test(number) && Number(number) >= 2 && Number(number) <= journalLimits.lastPage &&
+        object(page) && Object.keys(page).length === 2 &&
+        typeof page.title === "string" && page.title.length <= journalLimits.titleLength &&
+        typeof page.entry === "string" && page.entry.length <= journalLimits.pageLength
+      )
+    ));
+}
 export function validateDocument(key, v) {
   if (v === null) return key.startsWith("day:");
   if (!object(v) || JSON.stringify(v).length > 60000) return false;
@@ -90,16 +108,7 @@ export function validateDocument(key, v) {
         "stretchy",
       ].includes(v.mucus) &&
       (v.confirmed == null || typeof v.confirmed === "boolean") &&
-      (v.diaryStyle == null ||
-        (object(v.diaryStyle) &&
-          Object.keys(v.diaryStyle).every((k) =>
-            ["font", "ink", "highlight"].includes(k),
-          ) &&
-          ["theme", "CormorantGaramond", "SpaceMono", "system"].includes(
-            v.diaryStyle.font,
-          ) &&
-          ["text", "rose", "olive"].includes(v.diaryStyle.ink) &&
-          ["none", "rose", "sage"].includes(v.diaryStyle.highlight))) &&
+      (v.diaryStyle == null || validDiaryStyle(v.diaryStyle)) &&
       (v.reflection == null ||
         (object(v.reflection) &&
           Object.keys(v.reflection).every((k) =>
