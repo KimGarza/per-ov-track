@@ -34,11 +34,13 @@ export function otherSymptoms(observation?: CycleObservation): {
   };
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
-export type DiaryPage = { entry: string; title: string };
-export type DiaryStyle = {
-  font: "theme" | "CormorantGaramond" | "SpaceMono" | "system";
+export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting };
+export type DiaryFormatting = {
+  font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript";
   ink: "text" | "rose" | "olive";
   highlight: "none" | "rose" | "sage";
+};
+export type DiaryStyle = DiaryFormatting & {
   title?: string;
   pages?: Record<string, DiaryPage>;
 };
@@ -287,7 +289,7 @@ export function readCycleData(value: string): CycleData {
       parseDate(day);
       if (
         !style ||
-        !["theme", "CormorantGaramond", "SpaceMono", "system"].includes(
+        !["theme", "CormorantGaramond", "SpaceMono", "system", "Kalam", "DancingScript"].includes(
           style.font,
         ) ||
         !["text", "rose", "olive"].includes(style.ink) ||

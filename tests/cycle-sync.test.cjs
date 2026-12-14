@@ -82,3 +82,21 @@ test('an extra journal page survives sync and a cycle-only clear even when page 
     diaryStyle: { ...diaryStyle, pages: { 2: { title: '', entry: 'x'.repeat(journalLimits.pageLength + 1) } } },
   }), false);
 });
+
+test('page-specific typography and formatting-only journal edits survive sync and cycle clearing', async () => {
+  const { validateDocument } = await import('../server/api/unified-sync.mjs');
+  const { journalOnly } = await import('../server/api/sync-rules.mjs');
+  const date = '2026-11-02';
+  const empty = { version: 1, days: {}, journal: {} };
+  const diaryStyle = {
+    font: 'Kalam', ink: 'text', highlight: 'none',
+    pages: { 2: { title: '', entry: '', style: { font: 'DancingScript', ink: 'rose', highlight: 'sage' } } },
+  };
+  const document = entryForDay({ ...empty, diaryStyles: { [date]: diaryStyle } }, date);
+  assert.equal(document.deleted, undefined);
+  assert.equal(validateDocument('day:' + date, document), true);
+  assert.deepEqual(journalOnly(document), { diaryStyle });
+  assert.deepEqual(applyRemote(empty, { ...journalOnly(document), date }).diaryStyles[date], diaryStyle);
+  const malformed = { ...diaryStyle, pages: { 2: { title: '', entry: '', style: { font: 'unknown' } } } };
+  assert.equal(validateDocument('day:' + date, { diaryStyle: malformed }), false);
+});

@@ -136,7 +136,7 @@ export default function HomeScreen() {
     }
   };
   const [selected, setSelected] = useState<string>();
-  const [journalDay, setJournalDay] = useState<string>();
+  const [journalPage, setJournalPage] = useState<{ day: string; review?: boolean }>();
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const timeline = useMemo(
@@ -229,6 +229,8 @@ export default function HomeScreen() {
       )}
     </>
   );
+  if (journalPage) return <JournalBook key={journalPage.day} initialDay={journalPage.day}
+    openForReview={journalPage.review} onClose={() => setJournalPage(undefined)} />;
   return (
     <SafeAreaView style={g.screen} edges={["top"]}>
       {name !== "grace" && <FaithBackdrop />}
@@ -264,7 +266,7 @@ export default function HomeScreen() {
                 <DailyVerseReference day={today} onRead={() => setVerseOpen(true)} />
               </View>
             </View>
-            <JournalIconButton onPress={() => setJournalDay(today)} />
+            <JournalIconButton onPress={() => setJournalPage({ day: today })} />
             <VerseIconButton onPress={() => setVerseOpen(true)} />
           </View>
           {!ready ? (
@@ -290,7 +292,7 @@ export default function HomeScreen() {
             <>
               <FreeAccessNotice />
               <CalendarSyncNotice keys={blockedChanges} dates={blockedReviews} onReview={(date, editor) => {
-                if (editor === "journal") setJournalDay(date);
+                if (editor === "journal") setJournalPage({ day: date, review: true });
                 else if (editor === "reflection") setReflectionDay(date);
                 else openDay(date);
               }} onReviewSettings={() => openPanel("settings")} />
@@ -430,7 +432,6 @@ export default function HomeScreen() {
         onClose={() => setJumpOpen(false)}
         onJump={changeMonth}
       />
-      {journalDay && <JournalBook key={journalDay} initialDay={journalDay} onClose={() => setJournalDay(undefined)} />}
       {verseOpen && (
         <VersePopup day={today} onClose={() => setVerseOpen(false)} />
       )}

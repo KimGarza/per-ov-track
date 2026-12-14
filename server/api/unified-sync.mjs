@@ -22,19 +22,23 @@ const canonical = (v) =>
         );
 const equal = (a, b) =>
   JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
-function validDiaryStyle(style) {
+function validDiaryFormatting(style) {
   return object(style) &&
-    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages"].includes(key)) &&
-    ["theme", "CormorantGaramond", "SpaceMono", "system"].includes(style.font) &&
+    ["theme", "CormorantGaramond", "SpaceMono", "system", "Kalam", "DancingScript"].includes(style.font) &&
     ["text", "rose", "olive"].includes(style.ink) &&
-    ["none", "rose", "sage"].includes(style.highlight) &&
+    ["none", "rose", "sage"].includes(style.highlight);
+}
+function validDiaryStyle(style) {
+  return validDiaryFormatting(style) &&
+    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages"].includes(key)) &&
     (style.title === undefined || (typeof style.title === "string" && style.title.length <= journalLimits.titleLength)) &&
     (style.pages === undefined || (
       object(style.pages) &&
       JSON.stringify(style.pages).length <= journalLimits.extraJsonLength &&
       Object.entries(style.pages).every(([number, page]) =>
         /^[1-9]\d?$/.test(number) && Number(number) >= 2 && Number(number) <= journalLimits.lastPage &&
-        object(page) && Object.keys(page).length === 2 &&
+        object(page) && Object.keys(page).every(key => ["title", "entry", "style"].includes(key)) &&
+        (page.style === undefined || (validDiaryFormatting(page.style) && Object.keys(page.style).length === 3)) &&
         typeof page.title === "string" && page.title.length <= journalLimits.titleLength &&
         typeof page.entry === "string" && page.entry.length <= journalLimits.pageLength
       )

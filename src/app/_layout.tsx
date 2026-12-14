@@ -55,6 +55,8 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
+    Kalam: require("../../assets/fonts/Kalam-Regular.ttf"),
+    DancingScript: require("../../assets/fonts/DancingScript.ttf"),
     SpaceMono: require("../../assets/fonts/SpaceMono-Regular.ttf"),
     CormorantGaramond: require("../../assets/fonts/CormorantGaramond.ttf"),
   });

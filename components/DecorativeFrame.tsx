@@ -113,8 +113,33 @@ export function TitleFlourish({ small = false, mirrored = false, compact = false
 }
 
 
-// A repeatable irregular pattern keeps the flowers from moving as dates change.
-const lilyRotations = [-31, 17, -13, 39, 6, -52, 25, -23, 48, -8, -40, 31];
+type FlowerSlot = { type: "lily" | "daisy" | "trio"; angle: number };
+const lily = (angle = 0): FlowerSlot => ({ type: "lily", angle });
+const daisy = (angle = 0): FlowerSlot => ({ type: "daisy", angle });
+const trio = (angle = 0): FlowerSlot => ({ type: "trio", angle });
+const flowerRows = [
+  [lily(-9), daisy(), lily(9), trio(-5), lily(), daisy(-5), daisy(5)],
+  [lily(-14), trio(5), lily(-8), daisy(-5), lily(), trio(4), lily(9), trio(-4)],
+  [lily(), daisy(5), lily(9), trio(-5), lily(-9)],
+  [lily(-7), trio(5), lily(7), daisy(-5), lily(), daisy(4)],
+];
+
+// Keep the lilies on the staggered grid. Daisies fill the gaps between them.
+const spacedRows = flowerRows.map(slots => {
+  let after = 0;
+  let lilyPosition = -1;
+  return slots.map((slot, index) => {
+    if (slot.type === "lily") {
+      lilyPosition++;
+      after = 0;
+      return { ...slot, position: lilyPosition };
+    }
+    after++;
+    const nextLily = slots.findIndex((next, i) => i > index && next.type === "lily");
+    const between = after + (nextLily < 0 ? slots.length : nextLily) - index - 1;
+    return { ...slot, position: lilyPosition + after / (between + 1) };
+  });
+});
 
 export function CalendarArtwork() {
   const { name, theme } = useAppTheme();
@@ -135,7 +160,7 @@ export function CalendarArtwork() {
   // The WebP has transparent margins. Size the bloom independently of tile spacing.
   const flower = tile * 1.16;
   const overhang = (flower - tile) / 2;
-  const columns = Math.ceil(size.width / tile) + 1;
+  const columns = Math.ceil(size.width / tile) + 2;
   const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
   const corner = Math.min(114, size.width * 0.16);
   const inset = theme.frame.inset + theme.frame.stroke;
@@ -145,21 +170,26 @@ export function CalendarArtwork() {
         previous.width === width && previous.height === height ? previous : { width, height })}
       style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset }]}
     >
-      {size.width > 0 && size.height > 0 && Array.from({ length: rows * columns }, (_, index) => {
-        const row = Math.floor(index / columns);
-        const column = index % columns;
-        // Swap one slot every five columns, staggering nearby rows and alternating the two daisies.
-        const daisy = (column + 2 * row + 2) % 5 === 0;
-        const trio = (row + column) % 2 === 0;
-        const bloom = daisy ? flower * (trio ? 0.48 : 0.38) : flower;
-        const center = (flower - bloom) / 2;
-        return <Image key={index} accessible={false}
-          source={daisy ? (trio ? daisyTrioArtwork : daisyArtwork) : watermarkArtwork} resizeMode="contain"
-          style={{ position: "absolute", width: bloom, height: bloom, opacity: daisy ? 0.38 : 0.62,
-            left: column * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang + center,
-            top: row * tile * 0.84 - tile * 0.13 - overhang + center,
-            transform: [{ rotate: `${daisy ? (trio ? 8 : -9) : lilyRotations[index % lilyRotations.length]}deg` }],
-          }} />;
+      {size.width > 0 && size.height > 0 && Array.from({ length: rows }, (_, row) => {
+        const pattern = spacedRows[row % spacedRows.length];
+        const lilies = pattern.filter(slot => slot.type === "lily").length;
+        return Array.from({ length: Math.ceil(columns / lilies) }, (_, repeat) => pattern.map((slot, index) => {
+          const single = slot.type === "daisy";
+          const isLily = slot.type === "lily";
+          const bloom = isLily ? flower : flower * (single ? 0.38 : 0.48);
+          const center = (flower - bloom) / 2;
+          const column = slot.position + repeat * lilies;
+          const mirrored = (index + row * 2 + repeat) % 3 === 2;
+          const flipTopToBottom = row >= 3 && repeat === 0 && !isLily && (index === 1 || index === 3 || index === 5);
+          return <Image key={`${row}-${repeat}-${index}`} accessible={false}
+            source={isLily ? watermarkArtwork : single ? daisyArtwork : daisyTrioArtwork}
+            resizeMode="contain" style={{
+              position: "absolute", width: bloom, height: bloom, opacity: isLily ? 0.62 : 0.38,
+              left: column * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang + center,
+              top: row * tile * 0.84 - tile * 0.13 - overhang + center,
+              transform: [{ rotate: `${slot.angle}deg` }, { scaleX: mirrored ? -1 : 1 }, { scaleY: flipTopToBottom ? -1 : 1 }],
+            }} />;
+        }));
       })}
       <Image accessible={false} source={calendarCornerArtwork} resizeMode="contain"
         style={{ position: "absolute", top: 0, left: 0, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
