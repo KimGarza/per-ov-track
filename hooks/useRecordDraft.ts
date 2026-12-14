@@ -148,8 +148,11 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     if (!ready || state.key !== key)
       throw new Error("Wait for this record to load.");
   };
-  const clear = async (accepted?: T) => {
-    if (profile?.sub) await discardDraft(profile.sub, key);
+  const commitGuard = () => {
+    assertUnchanged();
+    return { generation, draft: { key, value: state.value } };
+  };
+  const markSaved = (accepted?: T) => {
     const next = {
       key,
       value: accepted ?? state.value,
@@ -162,6 +165,10 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     };
     latest.current = next;
     setState(next);
+  };
+  const clear = async (accepted?: T) => {
+    if (profile?.sub) await discardDraft(profile.sub, key);
+    markSaved(accepted);
   };
   const reset = async () => {
     await clear(record);
@@ -184,6 +191,8 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     setValue,
     error,
     assertUnchanged,
+    commitGuard,
+    markSaved,
     clear,
     reset,
     keepDraft,

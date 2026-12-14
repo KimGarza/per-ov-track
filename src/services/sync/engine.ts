@@ -169,12 +169,46 @@ export function blockedCycleKeys(store: Store): string[] {
     .map(operation => operation.key))].sort();
 }
 
+export type CalendarReviewKind = "check-in" | "journal" | "reflection";
+
+export function blockedCalendarReviews(store: Store) {
+  const dates = new Map<string, Set<CalendarReviewKind>>();
+  for (const operation of store.pending) {
+    if (!operation.blocked || !/^day:\d{4}-\d{2}-\d{2}$/.test(operation.key)) continue;
+    const date = operation.key.slice(4);
+    const editors = dates.get(date) ?? new Set<CalendarReviewKind>();
+    const changed = [...new Set([
+      ...Object.keys(operation.base ?? {}), ...Object.keys(operation.value ?? {}),
+    ])].filter(field => field !== "date" &&
+      JSON.stringify(operation.base?.[field] ?? null) !== JSON.stringify(operation.value?.[field] ?? null),
+    );
+    if (!changed.length) editors.add("check-in");
+    for (const field of changed)
+      editors.add(field === "diary" || field === "diaryStyle" ? "journal"
+        : field === "reflection" ? "reflection" : "check-in");
+    dates.set(date, editors);
+  }
+  return [...dates].sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, editors]) => ({ date, editors: [...editors] }));
+}
+
 export type Updates =
   | Record<string, Value>
   | ((s: Store) => Record<string, Value>);
-export function edit(account: string, updates: Updates) {
+export class DraftResetError extends Error {
+  constructor() { super("This entry was cleared. Review the current record before saving."); }
+}
+
+export type DraftCommit = {
+  generation: number;
+  draft?: { key: string; value: unknown };
+};
+
+export function edit(account: string, updates: Updates, commit?: DraftCommit) {
   return serial(account, async () => {
     const s = await read(account);
+    if (commit && s.generation !== commit.generation)
+      throw new DraftResetError();
     const batchId = randomUUID();
     for (const [key, value] of Object.entries(
       typeof updates === "function" ? updates(s) : updates,
@@ -191,6 +225,10 @@ export function edit(account: string, updates: Updates) {
       }
       enqueue(s, key, value, batchId);
     }
+    const draft = commit?.draft;
+    if (draft && s.drafts?.[draft.key] &&
+      JSON.stringify(s.drafts[draft.key].value) === JSON.stringify(draft.value))
+      delete s.drafts[draft.key];
     await save(account, s);
     return s;
   });

@@ -3,6 +3,7 @@ import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
+import { DraftResetError } from "@/src/services/sync/engine";
 import { useToday } from "./useToday";
 import { CycleOptions } from "./CycleOptions";
 import { useState, useEffect, useRef } from "react";
@@ -180,7 +181,6 @@ function DayEditorForm({
     setBusy(true);
     setError(null);
     try {
-      draft.assertUnchanged();
       await saveDay(
         day,
         kind,
@@ -194,8 +194,9 @@ function DayEditorForm({
           ? { ...(observation?.kind === "menstrual" ? observation : {}), kind, flow }
           : observation,
         draft.value.replacesStart,
+        draft.commitGuard(),
       );
-      await draft.clear();
+      draft.markSaved();
       if (past) {
         setEditing(false);
         setSaved(true);
@@ -204,7 +205,7 @@ function DayEditorForm({
       setError(
         userError(
           e,
-          "Could not save your check-in. Your changes are still here; please try again.",
+          e instanceof DraftResetError ? e.message : "Could not save your check-in. Your changes are still here; please try again.",
         ),
       );
     } finally {

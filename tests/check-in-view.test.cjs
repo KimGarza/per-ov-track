@@ -46,6 +46,7 @@ function render(day) {
       require: (name) => {
         if (name === "react" || name === "react/jsx-runtime")
           return require(name);
+        if (name === "@/src/services/sync/engine") return { DraftResetError: class extends Error {} };
         if (name === "./DraftReview") return { DraftReview: () => null };
         if (name.endsWith("/diagnostics")) return { userError: () => "" };
         if (name.endsWith("/cycleModel"))
@@ -64,7 +65,8 @@ function render(day) {
               ready: true,
               error: "",
               conflicted: false,
-              clear: async () => {},
+              commitGuard: () => undefined,
+              markSaved: () => {},
               reset: async () => {},
             }),
           };

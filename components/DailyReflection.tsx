@@ -32,9 +32,8 @@ export function DailyReflection({ day }: { day: string }) {
   const save = async () => {
     setBusy(true);
     try {
-      draft.assertUnchanged();
-      await saveReflection(day, entry);
-      await draft.clear();
+      await saveReflection(day, entry, draft.commitGuard());
+      draft.markSaved();
       setMessage("Today’s reflection and goals saved.");
     } catch (error) {
       reportError("reflection-save", error);

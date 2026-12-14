@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/services/cycleSync.t
 const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const exportsObject = {};
 vm.runInNewContext(output, { exports: exportsObject, Object, Array, JSON, Set,
-  require: name => name.includes('async-storage') ? { default: {} } : { emptyCycleData: () => ({ version: 1, days: {}, journal: {} }) },
+  require: name => name.includes('sync-rules') ? require('../server/api/sync-rules.mjs') : name.includes('async-storage') ? { default: {} } : { emptyCycleData: () => ({ version: 1, days: {}, journal: {} }) },
 });
 const { changedDates, entryForDay, applyRemote } = exportsObject;
 test('only modified dates enter the offline mutation queue', () => {
@@ -59,4 +59,26 @@ test('a Neither check-in saves bleeding and discharge together with no cycle mar
   assert.equal(validateDocument('day:' + date, entry), true);
   assert.equal(validateDocument('day:' + date, { ...entry, kind: 'menstrual' }), false);
   assert.deepEqual({ ...applyRemote(empty, entry).observations[date] }, symptoms);
+});
+
+test('an extra journal page survives sync and a cycle-only clear even when page one is blank', async () => {
+  const { validateDocument } = await import('../server/api/unified-sync.mjs');
+  const { journalLimits, journalOnly } = await import('../server/api/sync-rules.mjs');
+  const date = '2026-11-02';
+  const empty = { version: 1, days: {}, journal: {} };
+  const diaryStyle = {
+    font: 'theme', ink: 'text', highlight: 'none',
+    pages: { 2: { title: 'Reflection', entry: 'Saved on page two' } },
+  };
+  const local = { ...empty, days: { [date]: 'menstrual' }, diaryStyles: { [date]: diaryStyle } };
+  const document = entryForDay(local, date);
+  assert.equal(validateDocument('day:' + date, document), true);
+  const journal = journalOnly(document);
+  assert.deepEqual(journal, { diaryStyle });
+  const restored = applyRemote(empty, { ...journal, date });
+  assert.equal(entryForDay(restored, date).deleted, undefined);
+  assert.deepEqual(restored.diaryStyles[date].pages, diaryStyle.pages);
+  assert.equal(validateDocument('day:' + date, {
+    diaryStyle: { ...diaryStyle, pages: { 2: { title: '', entry: 'x'.repeat(journalLimits.pageLength + 1) } } },
+  }), false);
 });

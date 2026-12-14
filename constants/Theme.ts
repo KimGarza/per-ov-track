@@ -26,6 +26,8 @@ export const designTokens = {
 export type ThemeColors = {
   primaryAction: string; primaryActionGradientEnd: string; primaryActionText: string;
   danger: string; dangerEnd: string; onDanger: string;
+  viewOptions: { background: string; border: string; text: string; selected: string; action: string; actionBorder: string };
+  authCardSurface: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
   crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline?: string; calendarSpotting?: string; calendarFertile: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
@@ -44,6 +46,8 @@ export const themes = {
   grace: defineTheme({
     primaryAction: '#a51b37', primaryActionGradientEnd: '#9D3348', primaryActionText: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
+    viewOptions: { background: '#FFF9F3', border: '#E6C0AD', text: '#4a101d', selected: '#F7DDD4', action: '#8B2332', actionBorder: '#D99D90' },
+    authCardSurface: '#FFF7F0',
     background: graceAndBloom.background, surface: '#ffe7d5', calendarSurface: '#FFF9F3', calendarEdge: '#ff7d69', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(255, 53, 63)', predictedPeriod: '#ffc0c1', calendarFertile: '#9ECC93', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
@@ -56,6 +60,8 @@ export const themes = {
   burgundy: defineTheme({
     primaryAction: '#842438', primaryActionGradientEnd: '#9F2838', primaryActionText: '#FFF7F0',
     danger: '#8E1D30', dangerEnd: '#A22638', onDanger: '#FFF3DC',
+    viewOptions: { background: '#FFF0DA', border: '#DDC8AC', text: '#35171C', selected: '#F4E4CB', action: '#842438', actionBorder: '#BA9B70' },
+    authCardSurface: '#F8EBD5',
     background: '#380808', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#7c4200', calendarInterior: '#fce7c5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
     calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', calendarInk: '#35171C', selectedDateOutline: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
@@ -68,6 +74,8 @@ export const themes = {
   sanctuary: defineTheme({
     primaryAction: '#4B3044', primaryActionGradientEnd: '#634459', primaryActionText: '#F4EAE1',
     danger: '#E4A0AD', dangerEnd: '#D58C9E', onDanger: '#29121E',
+    viewOptions: { background: '#291F2B', border: '#796675', text: '#d9d9d9', selected: '#3D2A3B', action: '#F0D3FF', actionBorder: '#796675' },
+    authCardSurface: '#151019',
     background: '#151019', surface: '#151019', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#130f1b', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
     calendarFollicular: '#443c53', calendarLuteal: '#594451',
     crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarInk: '#ffeaf8', selectedDateOutline: '#ffc2ea',
@@ -166,7 +174,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   panelContent: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 16 },
   authPage: { flexGrow: 1, justifyContent: 'center', padding: theme.layout.gutter, paddingVertical: theme.spacing.xl },
   authContainer: { width: '100%', maxWidth: theme.auth.maxWidth, alignSelf: 'center', gap: theme.spacing.sm },
-  authCard: { gap: theme.spacing.md, padding: theme.spacing.lg },
+  authCard: { backgroundColor: theme.colors.authCardSurface, gap: theme.spacing.md, padding: theme.spacing.lg },
   fieldFrame: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, backgroundColor: theme.colors.surface, minHeight: 48 },
   fieldFocused: { borderColor: theme.colors.primaryAction, boxShadow: `0 0 0 2px ${theme.colors.roseWash}` },
   fieldError: { borderColor: theme.colors.danger },

@@ -5,7 +5,7 @@ import {
   useCallback,
   type PropsWithChildren,
 } from "react";
-import { blockedCycleKeys, type Store } from "@/src/services/sync/engine";
+import { blockedCalendarReviews, blockedCycleKeys, type DraftCommit, type Store } from "@/src/services/sync/engine";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import {
   applyRemote,
@@ -70,6 +70,7 @@ function useCycleState() {
     async (
       update: (previous: CycleData) => CycleData,
       settingsPatch?: Partial<CycleOnboarding>,
+      draft?: DraftCommit,
     ) => {
       await sync.write((current) => {
         const before = cycleFromStore(current),
@@ -88,7 +89,7 @@ function useCycleState() {
             ...settingsPatch,
           };
         return updates;
-      });
+      }, draft);
     },
     [sync],
   );
@@ -154,6 +155,7 @@ function useCycleState() {
       confirmed = true,
       observation?: CycleObservation,
       replacesStart?: string,
+      draft?: DraftCommit,
     ) => {
       const key = past(day);
       if (observation?.kind === "menstrual" && observation.periodStart) {
@@ -200,40 +202,41 @@ function useCycleState() {
           return { ...next, journal: { ...p.journal, [key]: entry } };
         },
         replacesStart ? { lastPeriodStart: key } : undefined,
+        draft,
       );
     },
     [commit],
   );
   const saveReflection = useCallback(
-    (day: string, entry: ReflectionEntry) => {
+    (day: string, entry: ReflectionEntry, draft?: DraftCommit) => {
       const key = past(day);
       return commit((p) => ({
         ...p,
         reflections: { ...p.reflections, [key]: entry },
-      }));
+      }), undefined, draft);
     },
     [commit],
   );
   const saveDiary = useCallback(
-    (day: string, entry: string, style?: DiaryStyle) => {
+    (day: string, entry: string, style?: DiaryStyle, draft?: DraftCommit) => {
       const key = past(day);
       return commit((p) => ({
         ...p,
         diary: { ...p.diary, [key]: entry },
         ...(style ? { diaryStyles: { ...p.diaryStyles, [key]: style } } : {}),
-      }));
+      }), undefined, draft);
     },
     [commit],
   );
   const patchCycleSettings = useCallback(
-    async (patch: Partial<CycleOnboarding>) => {
+    async (patch: Partial<CycleOnboarding>, draft?: DraftCommit) => {
       await sync.write((current) => ({
         settings: {
           ...defaultOnboarding(),
           ...visible(current, "settings"),
           ...patch,
         },
-      }));
+      }), draft);
     },
     [sync],
   );
@@ -281,20 +284,14 @@ function useCycleState() {
     [sync],
   );
   const blockedChanges = useMemo(() => store ? blockedCycleKeys(store) : [], [store]);
-  const blockedJournalDays = useMemo(() => [...new Set(
-    store?.pending.filter(operation => operation.blocked && operation.key.startsWith("day:") &&
-      ["diary", "diaryStyle"].some(field =>
-        JSON.stringify(operation.value?.[field] ?? null) !== JSON.stringify(operation.base?.[field] ?? null),
-      ),
-    ).map(operation => operation.key.slice(4)) ?? [],
-  )], [store]);
+  const blockedReviews = useMemo(() => store ? blockedCalendarReviews(store) : [], [store]);
   const syncStatus = sync.status === "synced" ? "saved" : sync.status;
   return {
     data,
     onboarding,
     syncStatus,
     blockedChanges,
-    blockedJournalDays,
+    blockedReviews,
     syncNow: sync.retry,
     resetCycleData,
     saveOnboarding,
