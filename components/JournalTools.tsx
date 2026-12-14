@@ -1,22 +1,76 @@
-import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, View } from 'react-native';
-import { Text } from '@/components/Themed';
-import { designTokens } from '@/constants/Theme';
-import type { DiaryStyle } from '@/utils/cycle';
-import { OptionPopover, type AnchorRect } from './OptionPopover';
-import { useAppTheme } from './ThemeProvider';
-export const defaultDiaryStyle: DiaryStyle = { font: 'theme', ink: 'text', highlight: 'none' };
-export function JournalTools({ value, onChange, disabled }: { value: DiaryStyle; onChange: (value: DiaryStyle) => void; disabled: boolean }) {
+import { useState } from "react";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/Themed";
+import { designTokens } from "@/constants/Theme";
+import type { DiaryFormatting } from "@/utils/cycle";
+import { OptionPopover, type AnchorRect } from "./OptionPopover";
+import { useAppTheme } from "./ThemeProvider";
+
+export const defaultDiaryStyle: DiaryFormatting = { font: "theme", ink: "text", highlight: "none" };
+export const diaryInk = { text: "#3A2023", rose: "#842438", olive: "#35472B" };
+export const diaryHighlight = { none: "transparent", rose: "#FFE2E266", sage: "#DCE9CA88" };
+export function diaryFont(font: DiaryFormatting["font"]) {
+  return font === "theme" ? "Kalam" : font === "system" ? designTokens.fonts.body : font;
+}
+
+const choices = {
+  font: [
+    { id: "theme", label: "Handwritten" },
+    { id: "DancingScript", label: "Cursive" },
+    { id: "CormorantGaramond", label: "Lovely serif" },
+    { id: "SpaceMono", label: "Little typewriter" },
+    { id: "system", label: "Simple & soft" },
+  ],
+  ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }],
+  highlight: [{ id: "none", label: "No page highlight" }, { id: "rose", label: "Blush page wash" }, { id: "sage", label: "Sage page wash" }],
+} as const;
+const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink" }, { slot: "highlight", label: "Highlight" }] as const;
+
+export function JournalTools({ value, onChange, disabled }: {
+  value: DiaryFormatting;
+  onChange: (value: DiaryFormatting) => void;
+  disabled: boolean;
+}) {
   const { theme, styles: g } = useAppTheme();
-  const [menu, setMenu] = useState<{ slot: 'font' | 'ink' | 'highlight'; anchor: AnchorRect } | null>(null);
-  const choices = {
-    font: [{ id: 'theme', label: 'Theme lettering', family: theme.fonts.journal }, { id: 'CormorantGaramond', label: 'Lovely serif', family: 'CormorantGaramond' }, { id: 'SpaceMono', label: 'Little typewriter', family: 'SpaceMono' }, { id: 'system', label: 'Simple & soft', family: designTokens.fonts.body }],
-    ink: [{ id: 'text', label: 'Classic ink' }, { id: 'rose', label: 'Rose ink' }, { id: 'olive', label: 'Olive ink' }],
-    highlight: [{ id: 'none', label: 'No page highlight' }, { id: 'rose', label: 'Blush page wash' }, { id: 'sage', label: 'Sage page wash' }],
-  };
-  return <View style={{ marginBottom: 12 }}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm }}>
-    {([{ slot: 'font', label: 'Aa · Font' }, { slot: 'ink', label: '✎ · Color' }, { slot: 'highlight', label: '☀ · Highlight' }] as const).map(tool => <Pressable key={tool.slot} accessibilityRole="button" accessibilityLabel={`Journal ${tool.slot === 'ink' ? 'color' : tool.slot}`} accessibilityState={{ expanded: menu?.slot === tool.slot, disabled }} disabled={disabled} onPress={event => { Keyboard.dismiss(); event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot: tool.slot, anchor: { x, y, width, height } })); }} style={[g.outlineButton, { borderRadius: theme.radius.pill, backgroundColor: theme.colors.roseWash, paddingHorizontal: 12 }]}><Text style={{ color: theme.colors.text, fontSize: 13 }}>{tool.label} ▾</Text></Pressable>)}
-  </ScrollView>
-  {menu && <OptionPopover anchor={menu.anchor} onClose={() => setMenu(null)}><ScrollView keyboardShouldPersistTaps="handled">{choices[menu.slot].map(option => <Pressable key={option.id} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: value[menu.slot] === option.id }} onPress={() => { onChange({ ...value, [menu.slot]: option.id } as DiaryStyle); setMenu(null); }} style={[g.outlineButton, { borderWidth: 0, alignItems: 'flex-start', backgroundColor: value[menu.slot] === option.id ? theme.colors.roseWash : theme.colors.surface }]}><Text style={{ color: theme.colors.text, fontFamily: 'family' in option ? option.family : theme.fonts.body }}>{option.label}</Text></Pressable>)}</ScrollView></OptionPopover>}
+  const [menu, setMenu] = useState<{ slot: keyof DiaryFormatting; anchor: AnchorRect } | null>(null);
+  return <View style={{ alignSelf: "center", marginBottom: 10, maxWidth: "100%" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10,
+      backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
+      {tools.map(({ slot, label }, index) => (
+        <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
+          {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
+          <Pressable accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
+            accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
+            onPress={event => {
+              Keyboard.dismiss();
+              event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
+            }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 40, paddingHorizontal: 9 }}>
+            <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
+            {slot === "font" ? <Text style={{ color: theme.colors.text, fontSize: 14, fontFamily: diaryFont(value.font) }}>Aa</Text>
+              : <View style={{
+                width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,
+                borderColor: theme.colors.border, backgroundColor: slot === "ink" ? diaryInk[value.ink] : diaryHighlight[value.highlight],
+              }} />}
+            <Text style={[g.label, { fontSize: 13 }]}>⌄</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+    {menu && <OptionPopover anchor={menu.anchor} onClose={() => setMenu(null)}>
+      <ScrollView keyboardShouldPersistTaps="handled">
+        {choices[menu.slot].map(option => <Pressable key={option.id} accessibilityRole="button"
+          accessibilityState={{ selected: value[menu.slot] === option.id }}
+          onPress={() => {
+            onChange({ ...value, [menu.slot]: option.id });
+            setMenu(null);
+          }} style={[g.outlineButton, { borderWidth: 0, alignItems: "flex-start",
+            backgroundColor: value[menu.slot] === option.id ? theme.colors.roseWash : theme.colors.surface }]}>
+          <Text style={[g.label, menu.slot === "font" && { fontFamily: diaryFont(option.id as DiaryFormatting["font"]) }]}>
+            {option.label}
+          </Text>
+        </Pressable>)}
+      </ScrollView>
+    </OptionPopover>}
   </View>;
 }

@@ -152,7 +152,13 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     assertUnchanged();
     return { generation, draft: { key, value: state.value } };
   };
-  const markSaved = (accepted?: T) => {
+  const pendingCommit = () => {
+    const current = latest.current;
+    if (!current.dirty || current.key !== key || !ready) return undefined;
+    return { value: current.value, guard: { generation: current.generation, draft: { key, value: current.value } } };
+  };
+  const markSaved = (accepted?: T, expected?: T) => {
+    if (expected !== undefined && (latest.current.key !== key || latest.current.value !== expected)) return;
     const next = {
       key,
       value: accepted ?? state.value,
@@ -192,6 +198,7 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
     error,
     assertUnchanged,
     commitGuard,
+    pendingCommit,
     markSaved,
     clear,
     reset,

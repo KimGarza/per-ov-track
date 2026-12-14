@@ -1,6 +1,8 @@
 export const journalLimits = { lastPage: 24, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
 export const hasJournal = (diary, style) =>
-  !!(diary || style?.title || Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry));
+  !!(diary || style?.title ||
+    (style && (style.font !== "theme" || style.ink !== "text" || style.highlight !== "none")) ||
+    Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry || page?.style));
 
 export function journalOnly(value) {
   if (!value) return null;
