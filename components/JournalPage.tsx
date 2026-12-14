@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, minWidth: 0, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },
   titleLine: { height: 5, marginTop: -1 },
   dateButton: { flexShrink: 0, borderRadius: 12, paddingHorizontal: 5, paddingVertical: 3, backgroundColor: "#AD625B22" },
-  date: { color: "#79544A", fontSize: 10, flexShrink: 0 },
+  date: { color: "#79544A", fontFamily: "Kalam", fontSize: 11, flexShrink: 0 },
   body: { flex: 1, minHeight: 0, paddingVertical: 3 },
   input: { borderWidth: 0, paddingHorizontal: 0, textAlignVertical: "top", fontSize: 16 },
   readContent: { flexGrow: 1 },

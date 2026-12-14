@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
+import { Image, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useAppTheme } from "./ThemeProvider";
 
 // Reuse these slots and dimensions when a theme gets its own artwork.
@@ -114,32 +114,19 @@ export function TitleFlourish({ small = false, mirrored = false, compact = false
 
 
 type FlowerSlot = { type: "lily" | "daisy" | "trio"; angle: number };
-const lily = (angle = 0): FlowerSlot => ({ type: "lily", angle });
-const daisy = (angle = 0): FlowerSlot => ({ type: "daisy", angle });
-const trio = (angle = 0): FlowerSlot => ({ type: "trio", angle });
-const flowerRows = [
-  [lily(-9), trio(-50), daisy(180), trio(75)],
-  [daisy(-14), trio(-8), lily(), trio(160)],
-  [lily(), trio(5), daisy(9), trio(-5), daisy(-9)],
-  [daisy(-7), trio(5), daisy(7), trio(-5), lily(), trio(4)],
-];
+function flower(type: FlowerSlot["type"], angle = 0): FlowerSlot {
+  return { type, angle };
+}
 
-// Keep the lilies on the staggered grid. Daisies fill the gaps between them.
-const spacedRows = flowerRows.map(slots => {
-  let after = 0;
-  let lilyPosition = -1;
-  return slots.map((slot, index) => {
-    if (slot.type === "lily") {
-      lilyPosition++;
-      after = 0;
-      return { ...slot, position: lilyPosition };
-    }
-    after++;
-    const nextLily = slots.findIndex((next, i) => i > index && next.type === "lily");
-    const between = after + (nextLily < 0 ? slots.length : nextLily) - index - 1;
-    return { ...slot, position: lilyPosition + after / (between + 1) };
-  });
-});
+// Replace any slot with flower("lily", angle), flower("daisy", angle), or flower("trio", angle).
+const flowerRows = [
+  [flower("lily", -31), flower("lily", 17), flower("lily", -13), flower("lily", 39)],
+  [flower("lily", 6), flower("lily", -52), flower("lily", 25), flower("lily", -23)],
+  [flower("lily", 48), flower("lily", -8), flower("lily", -40), flower("lily", 31)],
+];
+const flowerImages = { lily: watermarkArtwork, daisy: daisyArtwork, trio: daisyTrioArtwork };
+const flowerScale = { lily: 1.16, daisy: 0.6, trio: 0.72 };
+const flowerOpacity = { lily: 0.62, daisy: 0.38, trio: 0.38 };
 
 export function CalendarArtwork() {
   const { name, theme } = useAppTheme();
@@ -158,8 +145,6 @@ export function CalendarArtwork() {
   if (name !== "grace") return null;
   const tile = Math.max(94, size.width / 3.7);
   // The WebP has transparent margins. Size the bloom independently of tile spacing.
-  const flower = tile * 1.16;
-  const overhang = (flower - tile) / 2;
   const columns = Math.ceil(size.width / tile) + 2;
   const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
   const corner = Math.min(114, size.width * 0.16);
@@ -171,25 +156,21 @@ export function CalendarArtwork() {
       style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset }]}
     >
       {size.width > 0 && size.height > 0 && Array.from({ length: rows }, (_, row) => {
-        const pattern = spacedRows[row % spacedRows.length];
-        const lilies = pattern.filter(slot => slot.type === "lily").length;
-        return Array.from({ length: Math.ceil(columns / lilies) }, (_, repeat) => pattern.map((slot, index) => {
-          const single = slot.type === "daisy";
-          const isLily = slot.type === "lily";
-          const bloom = isLily ? flower : flower * (single ? 0.38 : 0.48);
-          const center = (flower - bloom) / 2;
-          const column = slot.position + repeat * lilies;
-          const mirrored = (index + row * 2 + repeat) % 3 === 2;
-          const flipTopToBottom = row >= 3 && repeat === 0 && !isLily && (index === 1 || index === 3 || index === 5);
-          return <Image key={`${row}-${repeat}-${index}`} accessible={false}
-            source={isLily ? watermarkArtwork : single ? daisyArtwork : daisyTrioArtwork}
+        const pattern = flowerRows[row % flowerRows.length];
+        if (!pattern?.length) return null;
+        return Array.from({ length: columns }, (_, column) => {
+          const slot = pattern[column % pattern.length];
+          const bloom = tile * flowerScale[slot.type];
+          const center = (tile - bloom) / 2;
+          return <Image key={`${row}-${column}`} accessible={false}
+            source={flowerImages[slot.type]}
             resizeMode="contain" style={{
-              position: "absolute", width: bloom, height: bloom, opacity: isLily ? 0.62 : 0.38,
-              left: column * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang + center,
-              top: row * tile * 0.84 - tile * 0.13 - overhang + center,
-              transform: [{ rotate: `${slot.angle}deg` }, { scaleX: mirrored ? -1 : 1 }, { scaleY: flipTopToBottom ? -1 : 1 }],
+              position: "absolute", width: bloom, height: bloom, opacity: flowerOpacity[slot.type],
+              left: column * tile - (row % 2 ? tile * 0.5 : tile * 0.08) + center,
+              top: row * tile * 0.84 - tile * 0.13 + center,
+              transform: [{ rotate: `${slot.angle}deg` }],
             }} />;
-        }));
+        });
       })}
       <Image accessible={false} source={calendarCornerArtwork} resizeMode="contain"
         style={{ position: "absolute", top: 0, left: 0, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
@@ -197,4 +178,20 @@ export function CalendarArtwork() {
         style={{ position: "absolute", bottom: 0, right: 0, width: corner, height: corner, transform: [{ scaleX: -1 }] }} />
     </View>
   );
+}
+
+
+export function ShadowedCross({ style }: { style: StyleProp<ViewStyle> }) {
+  const { name, theme } = useAppTheme();
+  const source = name === "sanctuary" ? gothicCrossArtwork : brandCrossArtwork;
+  const color = theme.colors.crossShadow ?? theme.colors.cardShadow;
+  const supportsFilter = Platform.OS === "web" || (Platform.OS === "android" && Number(Platform.Version) >= 31);
+  const filter = Platform.OS === "web"
+    ? `drop-shadow(0px 1px 1.5px ${color})`
+    : [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color } }];
+  return <View pointerEvents="none" style={[style, supportsFilter && { filter }]}>
+    {!supportsFilter && <Image accessible={false} source={source} resizeMode="contain"
+      style={{ position: "absolute", top: 1, left: 0, width: "100%", height: "100%", tintColor: color }} />}
+    <Image accessible={false} source={source} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+  </View>;
 }

@@ -33,7 +33,7 @@ export function JournalTools({ value, onChange, disabled }: {
 }) {
   const { theme, styles: g } = useAppTheme();
   const [menu, setMenu] = useState<{ slot: keyof DiaryFormatting; anchor: AnchorRect } | null>(null);
-  return <View style={{ alignSelf: "flex-start", marginLeft: 16, marginBottom: 6, maxWidth: "100%" }}>
+  return <View style={{ flexShrink: 1, minWidth: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
       {tools.map(({ slot, label }, index) => (
@@ -45,14 +45,14 @@ export function JournalTools({ value, onChange, disabled }: {
               Keyboard.dismiss();
               event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
             }}
-            style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 40, paddingHorizontal: 9 }}>
-            <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingHorizontal: 6 }}>
+            <Text style={[g.label, { fontSize: 13, fontFamily: "Kalam" }]}>{label}</Text>
             {slot === "font" ? <Text style={{ color: theme.colors.text, fontSize: 14, fontFamily: diaryFont(value.font) }}>Aa</Text>
               : <View style={{
                 width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,
                 borderColor: theme.colors.border, backgroundColor: slot === "ink" ? diaryInk[value.ink] : diaryHighlight[value.highlight],
               }} />}
-            <Text style={[g.label, { fontSize: 13 }]}>⌄</Text>
+            <Text style={[g.label, { fontSize: 13, fontFamily: "Kalam" }]}>⌄</Text>
           </Pressable>
         </View>
       ))}
@@ -66,7 +66,7 @@ export function JournalTools({ value, onChange, disabled }: {
             setMenu(null);
           }} style={[g.outlineButton, { borderWidth: 0, alignItems: "flex-start",
             backgroundColor: value[menu.slot] === option.id ? theme.colors.roseWash : theme.colors.surface }]}>
-          <Text style={[g.label, menu.slot === "font" && { fontFamily: diaryFont(option.id as DiaryFormatting["font"]) }]}>
+          <Text style={[g.label, { fontFamily: menu.slot === "font" ? diaryFont(option.id as DiaryFormatting["font"]) : "Kalam" }]}>
             {option.label}
           </Text>
         </Pressable>)}

@@ -230,11 +230,10 @@ export function CalendarGrid({
                 (observation.flow === "spotting" ? "spotting" : "period"))
               : "period";
           const markerColor = c.calendarInk;
-          const dateColor = name === "sanctuary" && kind === "ovulation"
-            ? c.onFertile
-            : name === "sanctuary" && kind === "menstrual" && !estimated && (historical || (amount !== undefined && amount < 4))
-              ? c.onPeriod
-              : c.calendarInk;
+          const dateColor = estimated ? c.calendarInk
+            : kind === "ovulation" ? c.onFertile
+            : kind === "menstrual" ? c.onPeriod
+            : c.calendarInk;
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
             isToday && "Today",
