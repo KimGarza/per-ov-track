@@ -668,3 +668,30 @@ test("failed terms persistence leaves consent pending and allows a successful re
   assert.equal(h.render("AuthProvider").termsAccepted, true);
   assert.deepEqual(tokens, [session.idToken, session.idToken]);
 });
+
+test("journal drafts keep the selected font on the same text as an incoming edit moves it", () => {
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync("utils/journalFormatting.ts", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports });
+  const reconcile = exports.reconcileJournalDraft;
+  const h = draftFixture();
+  const key = "diary:2026-11-01";
+  const style = { font: "theme", ink: "text", highlight: "none" };
+  const initial = { entry: "abcd", format: { ...style, pages: { 2: { title: "title", entry: "page" } } } };
+  const mark = { start: 0, end: 2, font: "DancingScript" };
+  h.render("useRecordDraft", key, initial, true, reconcile).setValue({
+    entry: "abcd", format: { ...initial.format, entryFonts: [mark],
+      pages: { 2: { ...initial.format.pages[2], titleFonts: [mark] } } },
+  });
+  const remote = { entry: "ZZabcd", format: { ...initial.format, dated: true,
+    pages: { 2: { title: "New title", entry: "remote page text" } } } };
+  h.render("useRecordDraft", key, remote, true, reconcile);
+  const result = h.render("useRecordDraft", key, remote, true, reconcile).value;
+  assert.equal(result.entry, "ZZabcd");
+  assert.equal(result.entry.slice(result.format.entryFonts[0].start, result.format.entryFonts[0].end), "ab");
+  assert.equal(result.format.dated, true);
+  const second = result.format.pages[2];
+  assert.equal(second.entry, "remote page text");
+  assert.equal(second.title.slice(second.titleFonts[0].start, second.titleFonts[0].end), "ti");
+});

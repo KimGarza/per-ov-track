@@ -19,8 +19,7 @@ import { DayEditor } from "@/components/DayEditor";
 import { DailyReflection } from "@/components/DailyReflection";
 import { EditSheet } from "@/components/EditSheet";
 import {
-  brandCrossArtwork,
-  gothicCrossArtwork,
+  ShadowedCross,
   CardContour,
   CalendarArtwork,
   monthFlourishWidth,
@@ -48,7 +47,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -67,7 +65,6 @@ type CalendarView = (typeof calendarViews)[number];
 type Editor = { type: "day"; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
   const { name, theme, styles: g } = useAppTheme();
-  const crossArtwork = name === "sanctuary" ? gothicCrossArtwork : brandCrossArtwork;
   const openPanel = usePrimaryPanel();
   const { panel } = useLocalSearchParams<{ panel?: string }>();
   useEffect(() => {
@@ -255,10 +252,7 @@ export default function HomeScreen() {
             <MenuButton />
 
             <View style={s.brandGroup}>
-              <View style={s.brandShadow}>
-                {Platform.OS === "ios" && <Image accessible={false} source={crossArtwork} resizeMode="contain" style={[s.brandCross, s.brandShadowFallback]} />}
-                <Image accessible={false} source={crossArtwork} resizeMode="contain" style={s.brandCross} />
-              </View>
+              <ShadowedCross style={s.brandCross} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={s.brand}>
                   Crimson Rhythm
@@ -408,7 +402,7 @@ export default function HomeScreen() {
               >
                 <CardContour />
                 <Image accessible={false} source={verseRailArtwork} resizeMode="contain" style={s.verseLily} />
-                <Image accessible={false} source={crossArtwork} resizeMode="contain" style={s.verseCross} />
+                <ShadowedCross style={s.verseCross} />
                 <View style={s.verseCopy}>
                   <Text style={s.verseTitle}>Today’s verse</Text>
                   <Text style={s.verseText}>{dailyVerse(today).text}</Text>
@@ -473,12 +467,6 @@ const createStyles = (theme: Theme, width: number) => {
     },
     brandGroup: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
     brandCross: { width: crossHeight * 2 / 3, height: crossHeight },
-    brandShadowFallback: { position: "absolute", top: 1, left: 0, tintColor: c.crossShadow ?? c.cardShadow },
-    brandShadow: { filter: Platform.OS === "web"
-      ? `drop-shadow(0px 1px 1.5px ${c.crossShadow ?? c.cardShadow})`
-      : Platform.OS === "android" && Number(Platform.Version) >= 31
-        ? [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color: c.crossShadow ?? c.cardShadow } }]
-        : undefined },
     brand: {
       fontFamily: theme.fonts.heading,
       fontSize: brandSize,

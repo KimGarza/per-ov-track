@@ -56,7 +56,12 @@ function mergeDraft<T>(base: T, local: T, remote: T): T {
   return local;
 }
 /** Drafts share account-scoped encrypted transactions, but never enter the cloud outbox. */
-export function useRecordDraft<T>(key: string, record: T, ready = true) {
+export function useRecordDraft<T>(
+  key: string,
+  record: T,
+  ready = true,
+  reconcile?: (base: T, local: T, remote: T, merged: T) => T,
+) {
   const { profile } = useAuth();
   const { store } = useSync();
   const cycleDraft =
@@ -92,15 +97,18 @@ export function useRecordDraft<T>(key: string, record: T, ready = true) {
         (state.remote !== serialized || state.cached !== cachedVersion)))
   )
     setState(makeState());
-  else if (ready && state.dirty && (state.remote !== serialized || state.generation !== generation))
+  else if (ready && state.dirty && (state.remote !== serialized || state.generation !== generation)) {
+    const base = state.base as T;
+    const merged = mergeDraft(base, state.value, record);
     setState({
       ...state,
-      value: mergeDraft(state.base as T, state.value, record),
+      value: reconcile ? reconcile(base, state.value, record, merged) : merged,
       base: record,
       remote: serialized,
       generation,
       needsRebaseSave: true,
     });
+  }
   useEffect(() => {
     latest.current = state;
     if (state.needsRebaseSave && profile?.sub)

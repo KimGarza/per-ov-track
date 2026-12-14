@@ -90,10 +90,15 @@ export const themes = {
 export type ThemeName = keyof typeof themes;
 // Adding a theme requires a palette above and a label here; selectors derive their options.
 export const themeLabels: Record<ThemeName, string> = { grace: 'Grace & Bloom', burgundy: 'Peaceful Chapel', sanctuary: 'Gothic Sanctuary' };
-export const themeOptions = (Object.keys(themes) as ThemeName[]).map(id => ({ id, label: themeLabels[id] }));
+const enabledThemeNames: readonly ThemeName[] = [
+  'grace',
+  // 'burgundy', // Peaceful Chapel is temporarily disabled.
+  'sanctuary',
+];
+export const themeOptions = enabledThemeNames.map(id => ({ id, label: themeLabels[id] }));
 export const defaultThemeName: ThemeName = 'grace';
 export function resolveThemeName(value: unknown): ThemeName {
-  return typeof value === 'string' && Object.hasOwn(themes, value) ? value as ThemeName : defaultThemeName;
+  return typeof value === 'string' && enabledThemeNames.some(name => name === value) ? value as ThemeName : defaultThemeName;
 }
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme === themes.grace ? 'transparent' : theme.colors.background },
