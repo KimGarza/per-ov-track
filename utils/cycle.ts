@@ -34,13 +34,15 @@ export function otherSymptoms(observation?: CycleObservation): {
   };
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
-export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting };
+export type DiaryFontRun = { start: number; end: number; font: DiaryFormatting["font"] };
+export type DiaryPageMetadata = { dated?: boolean; titleFonts?: DiaryFontRun[]; entryFonts?: DiaryFontRun[] };
+export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting } & DiaryPageMetadata;
 export type DiaryFormatting = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript";
   ink: "text" | "rose" | "olive";
   highlight: "none" | "rose" | "sage";
 };
-export type DiaryStyle = DiaryFormatting & {
+export type DiaryStyle = DiaryFormatting & DiaryPageMetadata & {
   title?: string;
   pages?: Record<string, DiaryPage>;
 };

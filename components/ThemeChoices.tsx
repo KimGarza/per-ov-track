@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from './Themed';
 import { themeOptions, themes } from '@/constants/Theme';
 import { useAppTheme } from './ThemeProvider';
@@ -25,46 +25,6 @@ export function ThemeChoices() {
         </Pressable>;
       })}
     </View>
-    <JournalBackgroundColor key={name} />
     {!!themeError && <Text accessibilityRole="alert" style={g.errorText}>{themeError}</Text>}
-  </View>;
-}
-
-
-function JournalBackgroundColor() {
-  const { journalBackground, setJournalBackground, styles: g } = useAppTheme();
-  const [input, setInput] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const apply = async (value: string | null) => {
-    setBusy(true);
-    setError("");
-    try {
-      const color = value?.trim();
-      await setJournalBackground(color == null ? null : color.startsWith("#") ? color : "#" + color);
-      setInput(undefined);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save the journal color.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return <View style={{ gap: 5, padding: 6 }}>
-    <Text style={g.label}>Journal background</Text>
-    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-      <View accessible={false} style={[g.themeSwatch, { backgroundColor: journalBackground }]} />
-      <TextInput accessibilityLabel="Journal background hex color" value={input ?? journalBackground}
-        onChangeText={setInput} editable={!busy} maxLength={7} autoCapitalize="none" autoCorrect={false}
-        onSubmitEditing={() => { if (!busy) void apply(input ?? journalBackground); }}
-        style={[g.input, { flex: 1, paddingHorizontal: 6 }]} />
-      <Pressable accessibilityRole="button" style={g.outlineButton} disabled={busy || input === undefined}
-        onPress={() => { void apply(input ?? journalBackground); }}>
-        <Text style={g.label}>Apply</Text>
-      </Pressable>
-    </View>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void apply(null); }}>
-      <Text style={g.label}>Use calendar color</Text>
-    </Pressable>
-    {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
   </View>;
 }

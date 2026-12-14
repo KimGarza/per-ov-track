@@ -24,16 +24,16 @@ const choices = {
   ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }],
   highlight: [{ id: "none", label: "No page highlight" }, { id: "rose", label: "Blush page wash" }, { id: "sage", label: "Sage page wash" }],
 } as const;
-const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink" }, { slot: "highlight", label: "Highlight" }] as const;
+const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink color" }, { slot: "highlight", label: "Highlight" }] as const;
 
 export function JournalTools({ value, onChange, disabled }: {
   value: DiaryFormatting;
-  onChange: (value: DiaryFormatting) => void;
+  onChange: (value: DiaryFormatting, slot: keyof DiaryFormatting) => void;
   disabled: boolean;
 }) {
   const { theme, styles: g } = useAppTheme();
   const [menu, setMenu] = useState<{ slot: keyof DiaryFormatting; anchor: AnchorRect } | null>(null);
-  return <View style={{ alignSelf: "center", marginBottom: 10, maxWidth: "100%" }}>
+  return <View style={{ alignSelf: "flex-start", marginLeft: 16, marginBottom: 6, maxWidth: "100%" }}>
     <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
       {tools.map(({ slot, label }, index) => (
@@ -62,7 +62,7 @@ export function JournalTools({ value, onChange, disabled }: {
         {choices[menu.slot].map(option => <Pressable key={option.id} accessibilityRole="button"
           accessibilityState={{ selected: value[menu.slot] === option.id }}
           onPress={() => {
-            onChange({ ...value, [menu.slot]: option.id });
+            onChange({ ...value, [menu.slot]: option.id }, menu.slot);
             setMenu(null);
           }} style={[g.outlineButton, { borderWidth: 0, alignItems: "flex-start",
             backgroundColor: value[menu.slot] === option.id ? theme.colors.roseWash : theme.colors.surface }]}>
