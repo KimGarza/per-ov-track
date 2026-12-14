@@ -8,7 +8,7 @@ import { useAppTheme } from './ThemeProvider';
 export const defaultDiaryStyle: DiaryStyle = { font: 'theme', ink: 'text', highlight: 'none' };
 export function JournalTools({ value, onChange, disabled }: { value: DiaryStyle; onChange: (value: DiaryStyle) => void; disabled: boolean }) {
   const { theme, styles: g } = useAppTheme();
-  const [menu, setMenu] = useState<{ slot: keyof DiaryStyle; anchor: AnchorRect } | null>(null);
+  const [menu, setMenu] = useState<{ slot: 'font' | 'ink' | 'highlight'; anchor: AnchorRect } | null>(null);
   const choices = {
     font: [{ id: 'theme', label: 'Theme lettering', family: theme.fonts.journal }, { id: 'CormorantGaramond', label: 'Lovely serif', family: 'CormorantGaramond' }, { id: 'SpaceMono', label: 'Little typewriter', family: 'SpaceMono' }, { id: 'system', label: 'Simple & soft', family: designTokens.fonts.body }],
     ink: [{ id: 'text', label: 'Classic ink' }, { id: 'rose', label: 'Rose ink' }, { id: 'olive', label: 'Olive ink' }],

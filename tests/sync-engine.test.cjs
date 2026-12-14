@@ -428,3 +428,61 @@ test("newly downloaded records require a fresh reset review instead of being sil
     "new on another device",
   );
 });
+
+test("a committed check-in removes its matching draft in the same storage write", async () => {
+  const f = fixture(), e = f.engine;
+  const day = "day:2026-11-01", key = "check-in:2026-11-01";
+  const draft = { entry: { notes: "Draft notes" } };
+  await e.saveDraft("one", key, draft, {});
+  const commit = { generation: 0, draft: { key, value: draft } };
+  f.setFail(true);
+  await assert.rejects(e.edit("one", { [day]: { notes: "Draft notes" } }, commit), /disk full/);
+  let state = await e.load("one");
+  assert.equal(state.pending.length, 0);
+  assert.equal(state.drafts[key].value.entry.notes, "Draft notes");
+
+  f.setFail(false);
+  state = await e.edit("one", { [day]: { notes: "Draft notes" } }, commit);
+  assert.equal(state.drafts[key], undefined);
+  assert.equal(e.visible(state, day).notes, "Draft notes");
+
+  await e.saveDraft("one", key, { entry: { notes: "Newer draft in another tab" } }, draft);
+  state = await e.edit("one", { [day]: { notes: "Earlier draft submitted" } }, commit);
+  assert.equal(state.drafts[key].value.entry.notes, "Newer draft in another tab");
+});
+
+test("the final save rejects a form opened before the record was cleared", async () => {
+  const { engine: e, records } = fixture();
+  const day = "day:2026-11-01";
+  const state = await e.load("one");
+  records.set("one", JSON.stringify({ ...state, generation: 1 }));
+  let evaluated = false;
+  await assert.rejects(
+    e.edit("one", () => {
+      evaluated = true;
+      return { [day]: { notes: "Cleared note" } };
+    }, { generation: 0 }),
+    /cleared/,
+  );
+  assert.equal(evaluated, false);
+  assert.equal((await e.load("one")).pending.length, 0);
+  const saved = await e.edit("one", { [day]: { notes: "New entry" } }, { generation: 1 });
+  assert.equal(e.visible(saved, day).notes, "New entry");
+  assert.equal(saved.pending[0].generation, 1);
+});
+
+test("blocked calendar reviews identify every date and the editors that can fix it", () => {
+  const { engine: e } = fixture();
+  const reviews = e.blockedCalendarReviews({ pending: [
+    { key: "day:2026-11-03", blocked: "invalid-document", base: {}, value: { reflection: {} } },
+    { key: "day:2026-11-01", blocked: "invalid-document", base: { kind: "menstrual" }, value: { kind: "menstrual", diary: "Text" } },
+    { key: "day:2026-11-02", blocked: "invalid-document", base: {}, value: { mood: "Calm" } },
+    { key: "day:2026-11-02", blocked: "invalid-document", base: {}, value: { diary: "Text" } },
+    { key: "day:2026-11-04", base: {}, value: { notes: "Still queued" } },
+  ] });
+  assert.deepEqual(JSON.parse(JSON.stringify(reviews)), [
+    { date: "2026-11-01", editors: ["journal"] },
+    { date: "2026-11-02", editors: ["check-in", "journal"] },
+    { date: "2026-11-03", editors: ["reflection"] },
+  ]);
+});

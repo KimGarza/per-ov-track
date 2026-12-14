@@ -72,8 +72,8 @@ export function CycleSettings() {
         cycleLengthKnown: true,
         periodLengthKnown: true,
         useCustomLengths: v.cycleLength !== saved.cycleLength || v.periodLength !== saved.periodLength || v.ovulationDay !== saved.ovulationDay ? true : onboarding.useCustomLengths,
-      });
-      await draft.clear({ cycleLength: String(v.cycleLength), periodLength: String(v.periodLength), ovulationDay: String(v.ovulationDay) });
+      }, draft.commitGuard());
+      draft.markSaved({ cycleLength: String(v.cycleLength), periodLength: String(v.periodLength), ovulationDay: String(v.ovulationDay) });
       setMessage("Cycle settings saved.");
     } catch (error) {
       setMessage(userError(error));

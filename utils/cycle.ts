@@ -34,10 +34,13 @@ export function otherSymptoms(observation?: CycleObservation): {
   };
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
+export type DiaryPage = { entry: string; title: string };
 export type DiaryStyle = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system";
   ink: "text" | "rose" | "olive";
   highlight: "none" | "rose" | "sage";
+  title?: string;
+  pages?: Record<string, DiaryPage>;
 };
 export type ReflectionEntry = {
   pattern: string;

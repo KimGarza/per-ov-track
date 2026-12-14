@@ -1,3 +1,4 @@
+import { hasJournal } from "@/server/api/sync-rules.mjs";
 import { developmentBrowserHeaders } from "@/src/services/developmentAccess";
 import { clearDataRange } from "@/utils/clearCycleData";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -123,7 +124,7 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
     !entry.otherBleeding &&
     !entry.otherDischarge &&
     !journal &&
-    !data.diary?.[date] &&
+    !hasJournal(entry.diary, entry.diaryStyle) &&
     !data.reflections?.[date]
   )
     entry.deleted = true;

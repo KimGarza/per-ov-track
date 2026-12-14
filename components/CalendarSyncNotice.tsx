@@ -1,37 +1,55 @@
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { parseDate } from "@/utils/cycle";
+import type { CalendarReviewKind } from "@/src/services/sync/engine";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
 type Props = {
   keys: string[];
-  journalDays: string[];
-  onReviewJournal: (day: string) => void;
-  onReviewDay: (day: string) => void;
+  dates: { date: string; editors: CalendarReviewKind[] }[];
+  onReview: (date: string, editor: CalendarReviewKind) => void;
   onReviewSettings: () => void;
 };
 
-export function CalendarSyncNotice({ keys, journalDays, onReviewJournal, onReviewDay, onReviewSettings }: Props) {
+const labels: Record<CalendarReviewKind, string> = {
+  "check-in": "Check-in",
+  journal: "Journal",
+  reflection: "Reflection",
+};
+const pageSize = 6;
+
+export function CalendarSyncNotice({ keys, dates, onReview, onReviewSettings }: Props) {
   const { styles: g, theme } = useAppTheme();
+  const [limit, setLimit] = useState(pageSize);
   if (!keys.length) return null;
-  const firstDay = keys.find(key => /^day:\d{4}-\d{2}-\d{2}$/.test(key))?.slice(4);
-  const label = firstDay ? new Intl.DateTimeFormat(undefined, {
-    month: "short", day: "numeric", year: "numeric",
-  }).format(parseDate(firstDay)) : null;
+  const formatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
   return (
     <View style={[g.card, { gap: theme.spacing.sm }]}>
       <Text accessibilityLiveRegion="polite" style={g.body}>
         {keys.length === 1 ? "One calendar change is saved on this device only." : `${keys.length} calendar changes are saved on this device only.`}
-        {" Review and edit the affected entry, then save it again to sync."}
+        {" Review the affected entries and save your corrections to sync."}
       </Text>
-      {firstDay && journalDays.includes(firstDay) && (
-        <Pressable accessibilityRole="button" onPress={() => onReviewJournal(firstDay)} style={g.outlineButton}>
-          <Text style={g.label}>Review journal for {label}</Text>
-        </Pressable>
-      )}
-      {firstDay && (
-        <Pressable accessibilityRole="button" onPress={() => onReviewDay(firstDay)} style={g.outlineButton}>
-          <Text style={g.label}>Review check-in for {label}</Text>
+      {dates.slice(0, limit).map(({ date, editors }) => {
+        let label = date;
+        try { label = formatter.format(parseDate(date)); } catch { /* Keep the stored date visible. */ }
+        return (
+          <View key={date} style={{ gap: theme.spacing.xs }}>
+            <Text style={g.label}>{label}</Text>
+            <View style={[g.row, { flexWrap: "wrap" }]}>
+              {editors.map(editor => (
+                <Pressable key={editor} accessibilityRole="button" accessibilityLabel={`Review ${labels[editor]} for ${label}`}
+                  onPress={() => onReview(date, editor)} style={[g.outlineButton, { paddingHorizontal: theme.spacing.md }]}>
+                  <Text style={g.label}>{labels[editor]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        );
+      })}
+      {dates.length > limit && (
+        <Pressable accessibilityRole="button" onPress={() => setLimit(current => current + pageSize)} style={g.outlineButton}>
+          <Text style={g.label}>Show more affected dates</Text>
         </Pressable>
       )}
       {keys.includes("settings") && (

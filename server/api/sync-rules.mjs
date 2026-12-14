@@ -1,8 +1,12 @@
+export const journalLimits = { lastPage: 24, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
+export const hasJournal = (diary, style) =>
+  !!(diary || style?.title || Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry));
+
 export function journalOnly(value) {
   if (!value) return null;
   const { mood, symptoms, notes, diary, diaryStyle, reflection } = value;
   const journal = Object.fromEntries(
-    Object.entries({ mood, symptoms, notes, diary, ...(diary ? { diaryStyle } : {}), reflection })
+    Object.entries({ mood, symptoms, notes, diary, ...(hasJournal(diary, diaryStyle) ? { diaryStyle } : {}), reflection })
       .filter(([, field]) => field !== undefined && field !== null && field !== ""),
   );
   return Object.keys(journal).length ? journal : null;
