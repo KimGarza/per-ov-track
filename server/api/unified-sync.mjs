@@ -1,3 +1,4 @@
+import { diaryFonts, validJournalMarks } from "./journal-marks.mjs";
 import { journalLimits, journalOnly } from './sync-rules.mjs';
 import { boundedPage } from './response-page.mjs';
 import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
@@ -24,21 +25,29 @@ const equal = (a, b) =>
   JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 function validDiaryFormatting(style) {
   return object(style) &&
-    ["theme", "CormorantGaramond", "SpaceMono", "system", "Kalam", "DancingScript"].includes(style.font) &&
+    diaryFonts.includes(style.font) &&
     ["text", "rose", "olive"].includes(style.ink) &&
     ["none", "rose", "sage"].includes(style.highlight);
 }
-function validDiaryStyle(style) {
+const diaryMetadataKeys = ["dated", "titleFonts", "entryFonts"];
+function validDiaryMetadata(page, title, entry) {
+  return (page.dated === undefined || page.dated === true) &&
+    validJournalMarks(page.titleFonts, typeof title === "string" ? title.length : 0) &&
+    validJournalMarks(page.entryFonts, typeof entry === "string" ? entry.length : 0);
+}
+function validDiaryStyle(style, diary) {
   return validDiaryFormatting(style) &&
-    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages"].includes(key)) &&
+    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages", ...diaryMetadataKeys].includes(key)) &&
+    validDiaryMetadata(style, style.title, diary) &&
     (style.title === undefined || (typeof style.title === "string" && style.title.length <= journalLimits.titleLength)) &&
     (style.pages === undefined || (
       object(style.pages) &&
       JSON.stringify(style.pages).length <= journalLimits.extraJsonLength &&
       Object.entries(style.pages).every(([number, page]) =>
         /^[1-9]\d?$/.test(number) && Number(number) >= 2 && Number(number) <= journalLimits.lastPage &&
-        object(page) && Object.keys(page).every(key => ["title", "entry", "style"].includes(key)) &&
+        object(page) && Object.keys(page).every(key => ["title", "entry", "style", ...diaryMetadataKeys].includes(key)) &&
         (page.style === undefined || (validDiaryFormatting(page.style) && Object.keys(page.style).length === 3)) &&
+        validDiaryMetadata(page, page.title, page.entry) &&
         typeof page.title === "string" && page.title.length <= journalLimits.titleLength &&
         typeof page.entry === "string" && page.entry.length <= journalLimits.pageLength
       )
@@ -112,7 +121,7 @@ export function validateDocument(key, v) {
         "stretchy",
       ].includes(v.mucus) &&
       (v.confirmed == null || typeof v.confirmed === "boolean") &&
-      (v.diaryStyle == null || validDiaryStyle(v.diaryStyle)) &&
+      (v.diaryStyle == null || validDiaryStyle(v.diaryStyle, v.diary)) &&
       (v.reflection == null ||
         (object(v.reflection) &&
           Object.keys(v.reflection).every((k) =>

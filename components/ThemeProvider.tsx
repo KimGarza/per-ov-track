@@ -95,30 +95,6 @@ function useThemeState() {
       ? savedTheme.name
       : defaultThemeName;
   const theme = themes[nameForSession];
-  const colorKey = account ? `crimson-rhythm:journal-background:v1:${account}:${nameForSession}` : undefined;
-  const colorRevision = useRef(0);
-  const [journalColor, setJournalColor] = useState<{ key: string; value: string | null }>();
-  useEffect(() => {
-    if (!colorKey) return;
-    let active = true;
-    const revision = colorRevision.current;
-    void AsyncStorage.getItem(colorKey).then(value => {
-      if (active && revision === colorRevision.current)
-        setJournalColor({ key: colorKey, value: value && /^#[0-9a-f]{6}$/i.test(value) ? value : null });
-    }).catch(error => reportError("journal-background-load", error));
-    return () => { active = false; };
-  }, [colorKey]);
-  const setJournalBackground = async (value: string | null) => {
-    if (!colorKey) throw new Error("Sign in to save this color.");
-    const revision = ++colorRevision.current;
-    if (value) {
-      if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error("Enter a six-digit hex color.");
-      await AsyncStorage.setItem(colorKey, value);
-    } else {
-      await AsyncStorage.removeItem(colorKey);
-    }
-    if (revision === colorRevision.current) setJournalColor({ key: colorKey, value });
-  };
   const styles = useMemo(() => createGlobalStyles(theme), [theme]);
   return {
     name: nameForSession,
@@ -130,8 +106,6 @@ function useThemeState() {
     styles,
     todayMarker,
     setTodayMarker,
-    journalBackground: (journalColor && journalColor.key === colorKey ? journalColor.value : null) ?? theme.colors.calendarInterior,
-    setJournalBackground,
   };
 }
 const ThemeContext = createContext<ReturnType<typeof useThemeState> | null>(

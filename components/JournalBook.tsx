@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo, BackHandler, Image, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet,
-  TextInput, View, type ImageSourcePropType, type ViewStyle,
+  View, type ImageSourcePropType, type ViewStyle,
 } from "react-native";
 import { Text } from "@/components/Themed";
 import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage, Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
+import { maxJournalFontRuns } from "@/server/api/journal-marks.mjs";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
 import { reportError } from "@/src/services/diagnostics";
 import { DraftResetError } from "@/src/services/sync/engine";
-import { parseDate, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
+import { parseDate, type DiaryFormatting, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
+import { adjustJournalFonts, applyJournalFont } from "@/utils/journalFormatting";
+import { JournalInputStyles, JournalPage, type JournalSelection, type JournalTextField } from "./JournalPage";
 import { FaithBackdrop } from "./FaithBackdrop";
 import { HeaderIcon } from "./HeaderIcons";
-import { JournalTools, defaultDiaryStyle, diaryFont, diaryHighlight, diaryInk } from "./JournalTools";
+import { JournalTools, defaultDiaryStyle } from "./JournalTools";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
@@ -23,10 +26,8 @@ const turnSheets: [ImageSourcePropType, ImageSourcePropType] = [
   require("../assets/images/journal/left-turn.webp"),
   require("../assets/images/journal/right-turn.webp"),
 ];
-const backgroundDaisy = require("../assets/images/grace-and-bloom/single-daisy.png");
 const singleCorner = require("../assets/images/journal/single-daisy-corner.webp");
 const doubleCorner = require("../assets/images/journal/double-daisy-corner.webp");
-const paperPlaceholder = "#9E796D";
 const bookRatio = 1188 / 780;
 const blankPage: DiaryPage = { entry: "", title: "" };
 type PlayTurn = (direction: number) => Promise<void>;
@@ -41,7 +42,10 @@ function dateLabel(day: string, short = false) {
 
 function pageAt(record: BookRecord, number: number): DiaryPage {
   return number === 1
-    ? { entry: record.entry, title: record.format.title ?? "" }
+    ? {
+      entry: record.entry, title: record.format.title ?? "", dated: record.format.dated,
+      titleFonts: record.format.titleFonts, entryFonts: record.format.entryFonts,
+    }
     : record.format.pages?.[number] ?? blankPage;
 }
 
@@ -50,11 +54,14 @@ function changePage(record: BookRecord, number: number, patch: Partial<DiaryPage
   if (number > 1 && !page.style && !record.format.pages?.[number] && (page.entry || page.title))
     page.style = defaultDiaryStyle;
   if (number === 1)
-    return { entry: page.entry, format: { ...record.format, title: page.title || undefined } };
+    return { entry: page.entry, format: {
+      ...record.format, title: page.title || undefined, dated: page.dated,
+      titleFonts: page.titleFonts, entryFonts: page.entryFonts,
+    } };
   const pages = { ...record.format.pages };
   const customStyle = page.style && (page.style.font !== defaultDiaryStyle.font ||
     page.style.ink !== defaultDiaryStyle.ink || page.style.highlight !== defaultDiaryStyle.highlight);
-  if (page.title || page.entry || customStyle) pages[number] = page;
+  if (page.title || page.entry || page.dated || customStyle) pages[number] = page;
   else delete pages[number];
   return { ...record, format: { ...record.format, pages: Object.keys(pages).length ? pages : undefined } };
 }
@@ -82,7 +89,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   initialDay?: string;
   openForReview?: boolean;
 }) {
-  const { theme, name, styles: g, journalBackground } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const { data, saveDiary, ready } = useCycleData();
   const today = useToday();
   const firstDay = initialDay ?? today;
@@ -90,6 +97,8 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     day: firstDay, number: openForReview ? 1 : 0,
   });
   const [activePage, setActivePage] = useState(1);
+  const [editingPage, setEditingPage] = useState<number>();
+  const selection = useRef<JournalSelection | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
@@ -114,7 +123,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     return dates.sort().reverse().flatMap(date => {
       const style = data.diaryStyles?.[date];
       const last = Math.max(1, ...Object.keys(style?.pages ?? {}).map(Number));
-      if (date !== firstDay && date !== today && !data.diary?.[date] && !style?.title && last === 1) return [];
+      if (date !== firstDay && date !== today && !data.diary?.[date] && !style?.title && !style?.dated && last === 1) return [];
       return Array.from({ length: last }, (_, index) => ({
         day: date, number: index + 1, title: index === 0 ? style?.title : style?.pages?.[index + 1]?.title,
       }));
@@ -182,6 +191,8 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     void navigate(async () => {
       await play(direction);
       setActivePage(target.number || 1);
+      setEditingPage(undefined);
+      selection.current = undefined;
       const firstOnSpread = target.number > 0 ? 2 * Math.ceil(target.number / 2) - 1 : 0;
       setAddress({ day: target.day, number: firstOnSpread });
     });
@@ -200,76 +211,80 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const updatePage = (pageNumber: number, patch: Partial<DiaryPage>) =>
     updateRecord(previous => changePage(previous, pageNumber, patch));
 
-  const writingPage = (pageNumber: number, right: boolean) => {
-    const page = pageAt(draft.value, pageNumber);
-    const pageStyle = formatFor(format, pageNumber);
-    const location = right ? "Right" : "Left";
-    const ink = diaryInk[pageStyle.ink];
-    const writingFont = diaryFont(pageStyle.font);
-    const focus = () => setActivePage(pageNumber);
-    return <View key={pageNumber} style={[right ? spread.rightPage : spread.leftPage, { backgroundColor: diaryHighlight[pageStyle.highlight] }]}>
-      <TextInput accessibilityLabel={location + " page title"} value={page.title} editable={editable}
-        maxLength={journalLimits.titleLength} placeholder="Title (optional)" placeholderTextColor={paperPlaceholder}
-        onFocus={focus} onChangeText={title => updatePage(pageNumber, { title })}
-        style={[spread.titleInput, { color: ink, fontFamily: writingFont }]} />
-      <View pointerEvents="none" style={spread.titleLine}>
-        <Svg width="100%" height={5} viewBox="0 0 120 5" preserveAspectRatio="none">
-          <Path d={right ? "M0 1 C9 1 15 4 34 4 H120" : "M0 4 H86 C105 4 111 1 120 1"}
-            stroke={paperPlaceholder} strokeWidth={0.6} fill="none" />
-        </Svg>
-      </View>
-      <Text style={spread.paperDate}>{dateLabel(day, true)}</Text>
-      <TextInput accessibilityLabel={location + " diary entry"} editable={editable} multiline value={page.entry}
-        maxLength={pageNumber === 1 ? 20000 : journalLimits.pageLength} placeholder="What is on your heart today?"
-        placeholderTextColor={paperPlaceholder} onFocus={focus}
-        onChangeText={entry => updatePage(pageNumber, { entry })}
-        style={[spread.writingInput, { fontFamily: writingFont, color: ink }]} />
-    </View>;
+  const applyFormatting = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
+    const range = selection.current;
+    if (slot === "font" && range?.page === activePage && range.end > range.start) {
+      const current = draft.pendingCommit()?.value ?? draft.value;
+      const page = pageAt(current, activePage);
+      const field = range.field === "title" ? "titleFonts" : "entryFonts";
+      const end = Math.min(range.end, page[range.field].length);
+      if (end > range.start) {
+        const runs = applyJournalFont(page[field] ?? [], range.start, end, value.font);
+        if (runs.length > maxJournalFontRuns) {
+          setInputError("This field has reached its font formatting limit.");
+          return;
+        }
+        updatePage(activePage, { [field]: runs });
+        setEditingPage(undefined);
+        selection.current = undefined;
+        return;
+      }
+    }
+    const { font, ink, highlight } = value;
+    if (activePage === 1)
+      updateRecord(previous => ({ ...previous, format: { ...previous.format, font, ink, highlight } }));
+    else
+      updatePage(activePage, { style: { font, ink, highlight } });
   };
+
+  const changeText = (pageNumber: number, field: JournalTextField, value: string) =>
+    updateRecord(previous => {
+      const page = pageAt(previous, pageNumber);
+      const fontField = field === "title" ? "titleFonts" : "entryFonts";
+      const runs = adjustJournalFonts(page[fontField] ?? [], page[field], value);
+      return changePage(previous, pageNumber, { [field]: value, [fontField]: runs.length ? runs : undefined });
+    });
+
+  const writingPage = (pageNumber: number, right: boolean) =>
+    <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
+      date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
+      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editingPage === pageNumber}
+      onActivate={() => {
+        setActivePage(pageNumber);
+        setEditingPage(pageNumber);
+        selection.current = undefined;
+      }}
+      onChange={(field, value) => changeText(pageNumber, field, value)}
+      onDate={() => updatePage(pageNumber, { dated: true })}
+      onSelection={value => { selection.current = value; }}
+    />;
 
   return (
     <View onLayout={({ nativeEvent: { layout: { width, height } } }) =>
       setViewport(current => current.width === width && current.height === height ? current : { width, height })}
       style={[g.screen, { backgroundColor: theme.colors.background }]}>
       <FaithBackdrop />
+      <JournalInputStyles />
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <View style={[spread.surface, { backgroundColor: journalBackground, maxWidth: paperWidth + 24 }]}>
-            {name === "grace" && <View pointerEvents="none" style={spread.backgroundFlower}>
-              <Image accessible={false} source={backgroundDaisy} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
-            </View>}
+          <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
             <View style={spread.header}>
               <View style={spread.headingRow}>
-                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27 }]}>My Little Journal</Text>
+                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27, color: theme.colors.onBackground }]}>My Little Journal</Text>
                 <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
-                  <Path fill={theme.colors.rose} fillRule="evenodd"
+                  <Path fill={theme.colors.onBackground} fillRule="evenodd"
                     d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
                 </Svg>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close journal" disabled={busy}
                 onPress={() => { void navigate(onClose); }} style={spread.closeButton}>
-                <Text style={{ color: theme.colors.text, fontSize: 28 }}>×</Text>
+                <Text style={{ color: theme.colors.onBackground, fontSize: 28 }}>×</Text>
               </Pressable>
             </View>
+            <JournalTools value={formatFor(format, activePage)} disabled={!editable}
+              onChange={applyFormatting} />
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
-              <JournalTools value={formatFor(format, activePage)} disabled={!editable}
-                onChange={value => {
-                  if (navigating.current) return;
-                  const { font, ink, highlight } = value;
-                  if (activePage === 1) {
-                    updateRecord(previous => {
-                      const { font: oldFont, ink: oldInk, highlight: oldHighlight, pages } = previous.format;
-                      // Preserve lettering on entries written before each page could have its own style.
-                      const retained = pages && Object.fromEntries(Object.entries(pages).map(([key, page]) => [
-                        key, page.style ? page : { ...page, style: { font: oldFont, ink: oldInk, highlight: oldHighlight } },
-                      ]));
-                      return { ...previous, format: { ...previous.format, pages: retained, font, ink, highlight } };
-                    });
-                  } else {
-                    updatePage(activePage, { style: { font, ink, highlight } });
-                  }
-                }} />
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
                 {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(() => {}); }}>
@@ -277,6 +292,12 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
+                {!front && <Pressable accessibilityRole="button" accessibilityLabel="Go to glossary"
+                  disabled={busy} style={spread.glossaryButton} onPress={() => showPage(
+                    { day, number: 0 }, () => Promise.resolve(), -1,
+                  )}>
+                  <HeaderIcon name="journal" color={theme.colors.onBackground} />
+                </Pressable>}
                 <JournalSpread color={theme.colors.calendarEdge}
                   canGoBack={!busy && draft.ready && !front}
                   canGoNext={!busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
@@ -320,7 +341,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
 function formatFor(format: DiaryStyle, page: number) {
   if (page === 1) return format;
   const existing = format.pages?.[page];
-  return existing ? existing.style ?? format : defaultDiaryStyle;
+  return existing ? existing.style ?? { ...format, font: defaultDiaryStyle.font } : defaultDiaryStyle;
 }
 
 function PageFlowers() {
@@ -334,16 +355,15 @@ function PageFlowers() {
   </View>;
 }
 
-// Keep the original lightness variation while shifting the dark cover and ribbon
-// toward the frame color. White paper stays close to its original warm tone.
+// Preserve the original red/brown separation, especially the narrow ribbon.
 function tintMatrix(color: string) {
   const channels = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16) / 255);
   const luma = [0.213, 0.715, 0.072];
-  const ink = 0.20;
+  const source = 0.78;
   return [...channels.flatMap((channel, i) => {
-    const shadow = 0.14 + channel * 0.36;
-    const paper = [1, 0.965, 0.91][i];
-    return [...luma.map((weight, j) => weight * (paper - shadow - ink) + (i === j ? ink : 0)), 0, shadow];
+    const shadow = [0.069, 0.023, 0.008][i] + channel * 0.035;
+    const shade = 0.18 - shadow;
+    return [...luma.map((weight, j) => weight * shade + (i === j ? source : 0)), 0, shadow];
   }), 0, 0, 0, 1, 0];
 }
 
@@ -452,27 +472,23 @@ function JournalSpread({ color, canGoBack, canGoNext, onTurn, children }: {
 }
 
 const pageBox: ViewStyle = { position: "absolute", top: "13%", bottom: "14%", width: "36%", overflow: "hidden" };
-const focusStyle = Platform.OS === "web" ? { outlineWidth: 0 } : {};
 const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 7, paddingTop: 5 },
   headingRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
+  glossaryButton: { alignSelf: "flex-end", width: 44, height: 38, alignItems: "center", justifyContent: "center" },
   closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 4, paddingBottom: 16 },
-  backgroundFlower: { position: "absolute", width: "49%", aspectRatio: 2 / 3, right: "-10%", top: "-2%" },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
   book: { aspectRatio: bookRatio, width: "100%", position: "relative", overflow: "hidden" },
   preload: { position: "absolute", width: 1, height: 1, opacity: 0 },
   leftPage: { ...pageBox, left: "11%" },
   rightPage: { ...pageBox, right: "11%" },
-  titleInput: { ...focusStyle, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },
-  titleLine: { height: 5, marginTop: -3 },
-  writingInput: { ...focusStyle, flex: 1, minHeight: 0, paddingHorizontal: 0, paddingVertical: 3, fontSize: 16, borderWidth: 0, textAlignVertical: "top" },
   contentsHeading: { fontFamily: "CormorantGaramond", fontSize: 19, color: "#3A2023", marginBottom: 2 },
   contentsRow: { minHeight: 32, paddingVertical: 3, justifyContent: "center" },
   paperDate: { fontSize: 10, color: "#644A3D" },
   paperLabel: { fontSize: 13, color: "#3A2023" },
-  flourish: { position: "absolute", width: "11%", height: "14%", opacity: 0.23 },
+  flourish: { position: "absolute", width: "13%", height: "16%", opacity: 0.54 },
   flourishTop: { top: "8%" },
   flourishBottom: { bottom: "8%" },
   flourishLeft: { left: "6.5%" },

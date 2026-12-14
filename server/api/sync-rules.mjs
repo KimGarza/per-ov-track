@@ -1,8 +1,8 @@
 export const journalLimits = { lastPage: 24, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
 export const hasJournal = (diary, style) =>
-  !!(diary || style?.title ||
+  !!(diary || style?.title || style?.dated ||
     (style && (style.font !== "theme" || style.ink !== "text" || style.highlight !== "none")) ||
-    Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry || page?.style));
+    Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry || page?.style || page?.dated));
 
 export function journalOnly(value) {
   if (!value) return null;
@@ -83,6 +83,21 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
     else delete value[k];
   }
   if (key.startsWith("day:")) {
+    // Page one's offsets are relative to diary text, stored in a separate field.
+    const marks = document => document.diaryStyle?.entryFonts ?? [];
+    const crossedJournalEdits =
+      (!equal(b.diary, r.diary) && !equal(marks(b), marks(l))) ||
+      (!equal(b.diary, l.diary) && !equal(marks(b), marks(r)));
+    if (crossedJournalEdits && (!equal(l.diary, r.diary) || !equal(marks(l), marks(r)))) {
+      conflict = true;
+      if ("diary" in l) value.diary = l.diary;
+      else delete value.diary;
+      if (value.diaryStyle) {
+        value.diaryStyle = { ...value.diaryStyle };
+        if (l.diaryStyle?.entryFonts?.length) value.diaryStyle.entryFonts = l.diaryStyle.entryFonts;
+        else delete value.diaryStyle.entryFonts;
+      }
+    }
     const fields = [
       "kind",
       "confirmed",

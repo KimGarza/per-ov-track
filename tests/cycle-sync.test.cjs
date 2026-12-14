@@ -100,3 +100,46 @@ test('page-specific typography and formatting-only journal edits survive sync an
   const malformed = { ...diaryStyle, pages: { 2: { title: '', entry: '', style: { font: 'unknown' } } } };
   assert.equal(validateDocument('day:' + date, { diaryStyle: malformed }), false);
 });
+
+test('journal date stamps and selected fonts sync with bounds tied to their own text', async () => {
+  const { validateDocument } = await import('../server/api/unified-sync.mjs');
+  const { journalOnly } = await import('../server/api/sync-rules.mjs');
+  const date = '2026-11-02';
+  const key = 'day:' + date;
+  const style = { font: 'theme', ink: 'text', highlight: 'none' };
+  const marks = [{ start: 0, end: 3, font: 'DancingScript' }];
+  const diaryStyle = { ...style, dated: true, entryFonts: marks,
+    pages: { 2: { title: 'abc', entry: '', titleFonts: marks } } };
+  const doc = { date, diary: 'abc def', diaryStyle };
+  assert.equal(validateDocument(key, doc), true);
+  assert.deepEqual(journalOnly(doc), { diary: doc.diary, diaryStyle });
+  assert.deepEqual(journalOnly({ diaryStyle: { ...style, dated: true } }), { diaryStyle: { ...style, dated: true } });
+  assert.equal(validateDocument(key, { ...doc, diary: 'ab' }), false);
+  assert.equal(validateDocument(key, { ...doc, diaryStyle: { ...diaryStyle, entryFonts: [...marks, ...marks] } }), false);
+  assert.equal(validateDocument(key, { ...doc, diaryStyle: { ...diaryStyle, dated: 'tomorrow' } }), false);
+
+  const source = fs.readFileSync(path.join(__dirname, '../utils/journalFormatting.ts'), 'utf8');
+  const fonts = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fonts });
+  const first = fonts.applyJournalFont([], 1, 4, 'Kalam');
+  const second = fonts.applyJournalFont(first, 2, 3, 'DancingScript');
+  assert.deepEqual(JSON.parse(JSON.stringify(second)), [
+    { start: 1, end: 2, font: 'Kalam' }, { start: 2, end: 3, font: 'DancingScript' }, { start: 3, end: 4, font: 'Kalam' },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(fonts.adjustJournalFonts(second, 'abcde', 'Xabcde'))),
+    JSON.parse(JSON.stringify(second)).map(run => ({ ...run, start: run.start + 1, end: run.end + 1 })));
+});
+
+test('concurrent page-one text and font edits retain a matching text and format pair', async () => {
+  const { mergeDocument } = await import('../server/api/sync-rules.mjs');
+  const key = 'day:2026-11-02';
+  const diaryStyle = { font: 'theme', ink: 'text', highlight: 'none' };
+  const base = { diary: 'abcd', diaryStyle };
+  const marked = { ...base, diaryStyle: { ...diaryStyle, entryFonts: [{ start: 0, end: 2, font: 'Kalam' }] } };
+  const reworded = { ...base, diary: 'ZZabcd', notes: 'Keep this unrelated note' };
+  assert.equal(mergeDocument(base, marked, reworded, key).conflict, true);
+  const result = mergeDocument(base, marked, reworded, key, true);
+  assert.equal(result.archived, true);
+  assert.deepEqual(result.value, { ...marked, notes: reworded.notes });
+  assert.deepEqual(mergeDocument(base, reworded, marked, key, true).value, reworded);
+});
