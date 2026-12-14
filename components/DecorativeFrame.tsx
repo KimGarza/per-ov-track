@@ -14,6 +14,8 @@ const calendarCornerArtwork = require("../assets/images/grace-and-bloom/corner-c
 const calendarLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
 export const verseRailArtwork = require("../assets/images/grace-and-bloom/lily-rail.png");
 const watermarkArtwork = require("../assets/images/grace-and-bloom/watermark-lily.webp");
+const daisyArtwork = require("../assets/images/grace-and-bloom/watermark-daisy.webp");
+const daisyTrioArtwork = require("../assets/images/grace-and-bloom/watermark-daisy-trio.webp");
 export const openBibleArtwork = require("../assets/images/grace-and-bloom/open-Bible.png");
 export const chapelArtwork = require("../assets/images/grace-and-bloom/chapel.png");
 
@@ -136,25 +138,33 @@ export function CalendarArtwork() {
   const columns = Math.ceil(size.width / tile) + 1;
   const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
   const corner = Math.min(114, size.width * 0.16);
+  const inset = theme.frame.inset + theme.frame.stroke;
   return (
     <View pointerEvents="none" accessible={false}
       onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize(previous =>
         previous.width === width && previous.height === height ? previous : { width, height })}
-      style={[StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}
+      style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset }]}
     >
       {size.width > 0 && size.height > 0 && Array.from({ length: rows * columns }, (_, index) => {
         const row = Math.floor(index / columns);
-        return <Image key={index} accessible={false} source={watermarkArtwork} resizeMode="contain"
-          style={{ position: "absolute", width: flower, height: flower, opacity: 0.62,
-            left: (index % columns) * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang,
-            top: row * tile * 0.84 - tile * 0.13 - overhang,
-            transform: [{ rotate: `${lilyRotations[index % lilyRotations.length]}deg` }],
+        const column = index % columns;
+        // Swap one slot every five columns, staggering nearby rows and alternating the two daisies.
+        const daisy = (column + 2 * row + 2) % 5 === 0;
+        const trio = (row + column) % 2 === 0;
+        const bloom = daisy ? flower * (trio ? 0.48 : 0.38) : flower;
+        const center = (flower - bloom) / 2;
+        return <Image key={index} accessible={false}
+          source={daisy ? (trio ? daisyTrioArtwork : daisyArtwork) : watermarkArtwork} resizeMode="contain"
+          style={{ position: "absolute", width: bloom, height: bloom, opacity: daisy ? 0.38 : 0.62,
+            left: column * tile - (row % 2 ? tile * 0.5 : tile * 0.08) - overhang + center,
+            top: row * tile * 0.84 - tile * 0.13 - overhang + center,
+            transform: [{ rotate: `${daisy ? (trio ? 8 : -9) : lilyRotations[index % lilyRotations.length]}deg` }],
           }} />;
       })}
       <Image accessible={false} source={calendarCornerArtwork} resizeMode="contain"
-        style={{ position: "absolute", top: theme.frame.inset, left: theme.frame.inset, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
+        style={{ position: "absolute", top: 0, left: 0, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
       <Image accessible={false} source={calendarLilyArtwork} resizeMode="contain"
-        style={{ position: "absolute", bottom: theme.frame.inset, right: theme.frame.inset, width: corner, height: corner, transform: [{ scaleX: -1 }] }} />
+        style={{ position: "absolute", bottom: 0, right: 0, width: corner, height: corner, transform: [{ scaleX: -1 }] }} />
     </View>
   );
 }
