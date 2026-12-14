@@ -34,7 +34,6 @@ import { JournalBook, JournalIconButton } from "@/components/JournalBook";
 import { JumpToDateModal } from "@/components/JumpToDateModal";
 import { panelTitles, type PrimaryPanel } from "@/components/PrimaryPanels";
 import { MenuButton, usePrimaryPanel } from "@/components/SideMenu";
-import { TutorialTip } from "@/components/TutorialTip";
 import { Text } from "@/components/Themed";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { useToday } from "@/components/useToday";
@@ -292,42 +291,51 @@ export default function HomeScreen() {
                 <View style={[g.card, s.optionsPanel]}>
                   <View style={s.optionsInner}>
                     <View style={s.optionsTitle}>
-                      {profile?.sub && <TutorialTip key={profile.sub} tip="calendar-default-view" account={profile.sub}>Hold to set as default</TutorialTip>}
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
                       <Text accessibilityRole="header" style={s.optionsHeading}>View Options</Text>
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
                       <Pressable accessibilityRole="button" accessibilityLabel="Close view options"
                         hitSlop={6} onPress={() => setExpanded(false)} style={s.closeViewOptions}>
-                        <Text style={g.label}>×</Text>
+                        <Text style={[g.label, s.optionsText]}>×</Text>
                       </Pressable>
                     </View>
                     <View style={s.optionsPicker}>
                       <View style={s.viewTabs}>
                         {calendarViews.map((option) => (
-                          <Pressable
-                            key={option}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: view === option }}
-                            accessibilityLabel={`${calendarViewLabels[option]}${defaultView === option ? ", default view" : ""}`}
-                            accessibilityActions={[{ name: "setDefault", label: "Set as default" }]}
-                            onAccessibilityAction={({ nativeEvent }) => {
-                              if (nativeEvent.actionName === "setDefault") void saveDefaultView(option);
-                            }}
-                            onPress={() => {
-                              if (option === "cycle" && selected) setFocus(parseDate(selected));
-                              setView(option);
-                            }}
-                            onLongPress={() => void saveDefaultView(option)}
-                            style={[s.viewTab, view === option && s.activeView]}
-                          >
-                            <Text style={g.tagText}>{calendarViewLabels[option]}</Text>
-                            {defaultView === option && (
-                              <View style={s.defaultView}>
-                                <SymbolView name={{ ios: "bookmark.fill", android: "bookmark", web: "bookmark" }} size={12} tintColor={theme.colors.rose} />
-                                <Text style={[g.caption, { fontStyle: "italic" }]}>Default</Text>
-                              </View>
+                          <View key={option} style={[s.viewTab, view === option && s.activeView]}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: view === option }}
+                              accessibilityLabel={`${calendarViewLabels[option]}${defaultView === option ? ", default view" : ""}`}
+                              accessibilityActions={[{ name: "setDefault", label: "Set as default" }]}
+                              onAccessibilityAction={({ nativeEvent }) => {
+                                if (nativeEvent.actionName === "setDefault") void saveDefaultView(option);
+                              }}
+                              onPress={() => {
+                                if (option === "cycle" && selected) setFocus(parseDate(selected));
+                                setView(option);
+                              }}
+                              onLongPress={() => void saveDefaultView(option)}
+                              style={s.viewTabSelect}
+                            >
+                              <Text style={[g.tagText, s.optionsText]}>{calendarViewLabels[option]}</Text>
+                              {defaultView === option && (
+                                <View style={s.defaultView}>
+                                  <SymbolView name={{ ios: "bookmark.fill", android: "bookmark", web: "bookmark" }} size={12} tintColor={theme.colors.viewOptions.action} />
+                                  <Text style={[g.caption, s.optionsText, { fontStyle: "italic" }]}>Default</Text>
+                                </View>
+                              )}
+                            </Pressable>
+                            {preferenceKey && view === option && defaultView !== option && (
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => { void saveDefaultView(option); }}
+                                style={s.setDefaultAction}
+                              >
+                                <Text style={s.setDefaultLabel}>Set as default</Text>
+                              </Pressable>
                             )}
-                          </Pressable>
+                          </View>
                         ))}
                       </View>
                     </View>
@@ -467,17 +475,21 @@ const createStyles = (theme: Theme, width: number) => {
       minWidth: 0,
       flexShrink: 1,
     },
-    optionsPanel: { padding: 4, marginBottom: theme.spacing.sm, backgroundColor: c.calendarSurface },
-    optionsInner: { padding: theme.spacing.sm, gap: theme.spacing.md, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.card - 4 },
+    optionsPanel: { padding: 4, marginBottom: theme.spacing.sm, backgroundColor: c.viewOptions.background, borderColor: c.viewOptions.border },
+    optionsInner: { padding: theme.spacing.sm, gap: theme.spacing.md, borderWidth: 1, borderColor: c.viewOptions.border, borderRadius: theme.radius.card - 4 },
     closeViewOptions: { position: "absolute", right: 0, top: 0, minWidth: 30, minHeight: 32, alignItems: "center", justifyContent: "center" },
     optionsTitle: { minHeight: 32, paddingHorizontal: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-    optionsHeading: { ...g.heading, fontSize: 22, fontStyle: "italic", textAlign: "center" },
+    optionsHeading: { ...g.heading, color: c.viewOptions.text, fontSize: 22, fontStyle: "italic", textAlign: "center" },
     titleAccent: { flex: 1, maxWidth: 135, height: 12 },
     optionsPicker: { position: "relative", zIndex: 1 },
-    viewTabs: { flexDirection: "row", borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm },
-    viewTab: { flex: 1, gap: 2, minHeight: 54, paddingHorizontal: 4, paddingVertical: 4, alignItems: "center", justifyContent: "center" },
-    activeView: { backgroundColor: c.roseWash, borderRadius: theme.radius.sm },
+    viewTabs: { flexDirection: "row", borderWidth: 1, borderColor: c.viewOptions.border, borderRadius: theme.radius.sm },
+    viewTab: { flex: 1, gap: 2, minHeight: 54, paddingHorizontal: 2, alignItems: "center", justifyContent: "center" },
+    activeView: { backgroundColor: c.viewOptions.selected, borderRadius: theme.radius.sm },
     defaultView: { flexDirection: "row", alignItems: "center", gap: 4 },
+    viewTabSelect: { width: "100%", minHeight: theme.layout.touchTarget, alignItems: "center", justifyContent: "center", gap: 2 },
+    optionsText: { color: c.viewOptions.text },
+    setDefaultAction: { maxWidth: "100%", minHeight: theme.layout.touchTarget, alignItems: "center", justifyContent: "center" },
+    setDefaultLabel: { paddingHorizontal: 5, paddingVertical: 3, borderWidth: 1, borderColor: c.viewOptions.actionBorder, borderRadius: theme.radius.sm, color: c.viewOptions.action, fontSize: 11, textAlign: "center" },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
     cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: 32, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderWidth: 1, borderColor: c.border, borderRadius: theme.radius.sm, backgroundColor: c.roseWash },
     cycleDataLabel: { flexShrink: 1, fontSize: width < 360 ? theme.typography.caption - 1 : theme.forms.tagFontSize },
