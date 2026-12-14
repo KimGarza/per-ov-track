@@ -118,10 +118,10 @@ const lily = (angle = 0): FlowerSlot => ({ type: "lily", angle });
 const daisy = (angle = 0): FlowerSlot => ({ type: "daisy", angle });
 const trio = (angle = 0): FlowerSlot => ({ type: "trio", angle });
 const flowerRows = [
-  [lily(-9), daisy(), lily(9), trio(-5), lily(), daisy(-5), daisy(5)],
-  [lily(-14), trio(5), lily(-8), daisy(-5), lily(), trio(4), lily(9), trio(-4)],
-  [lily(), daisy(5), lily(9), trio(-5), lily(-9)],
-  [lily(-7), trio(5), lily(7), daisy(-5), lily(), daisy(4)],
+  [lily(-9), trio(-50), daisy(180), trio(75)],
+  [daisy(-14), trio(-8), lily(), trio(160)],
+  [lily(), trio(5), daisy(9), trio(-5), daisy(-9)],
+  [daisy(-7), trio(5), daisy(7), trio(-5), lily(), trio(4)],
 ];
 
 // Keep the lilies on the staggered grid. Daisies fill the gaps between them.
