@@ -643,6 +643,7 @@ function recoveryFormFixture() {
   const find = predicate => findIn(predicate, tree());
   const field = label => find(props => props.label === label && props.onChange);
   const action = label => find(props => props.label === label && props.onPress);
+  const finishAge = () => find(props => props.method === "native" && props.onContinue).onContinue(enrollmentTicket);
   const start = async () => {
     field("Email").onChange("first@example.test");
     field("Create password").onChange("Good!123");
@@ -651,10 +652,10 @@ function recoveryFormFixture() {
     action("Create account").onPress();
     await h.flush();
     assert.equal(requests.length, 0);
-    find(props => props.method === "native" && props.onContinue).onContinue(enrollmentTicket);
+    finishAge();
     await h.flush();
   };
-  return { start, field, action, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
+  return { start, field, action, finishAge, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
     setSendFailure: value => { failSend = value; }, clears: () => clearCount };
 }
 
@@ -685,7 +686,10 @@ test("editing the signup email clears the previous recovery attempt", async () =
   assert.ok(form.action("Create account"));
   form.action("Create account").onPress();
   await form.flush();
-  assert.deepEqual(form.requests.at(-1), ["second@example.test", "signup"]);
+  assert.equal(form.requests.length, 1);
+  form.finishAge();
+  await form.flush();
+  assert.deepEqual(form.requests.at(-1), ["second@example.test", "signup", undefined, "a".repeat(43)]);
   assert.equal(form.field("Verification code").value, "");
 });
 

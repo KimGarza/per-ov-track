@@ -301,13 +301,12 @@ export async function handler(event) {
   if (!authSubject) return json(401, { error: 'Authentication required' });
   if (tokenClaims.token_use !== 'id') return json(401, { error: 'Invalid session token.' });
   let userId;
+  let hasAppAccount;
   try {
     const db = await rawPool();
     const account = await accountForSubject(db, authSubject);
+    hasAppAccount = Boolean(account);
     userId = account?.cognito_sub ?? authSubject;
-    if (!account && !path.endsWith('/users/me/sync') && !path.endsWith('/auth/sign-out') &&
-        !(method === 'DELETE' && path.endsWith('/users/me')))
-      return json(412, { error: enrollmentRequired().message });
     if (!(method === 'DELETE' && path.endsWith('/users/me')) &&
         (await hasDeletionRecord(db, authSubject) ||
           (userId !== authSubject && await hasDeletionRecord(db, userId))))
@@ -345,6 +344,9 @@ export async function handler(event) {
   } catch {
     return json(503, { error: 'Unable to verify your session.' });
   }
+  if (!hasAppAccount && !path.endsWith('/users/me/sync') &&
+      !(method === 'DELETE' && path.endsWith('/users/me')))
+    return json(412, { error: enrollmentRequired().message });
   let paidDb;
   const pool = async () => paidDb ?? (await rawPool());
   const claims = event.requestContext.authorizer.jwt.claims;
