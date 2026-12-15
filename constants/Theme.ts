@@ -52,7 +52,7 @@ export const themes = {
     background: graceAndBloom.background, surface: '#ffe3df', calendarSurface: '#FFF9F3', calendarEdge: '#ff7d69', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(216, 48, 56)', predictedPeriod: '#ffc0c1', calendarFertile: '#9ECC93', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
-    onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#A55552',
+    onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
     calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
     border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#ab5c07',

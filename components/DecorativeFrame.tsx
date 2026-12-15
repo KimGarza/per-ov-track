@@ -28,7 +28,7 @@ export const cathedralChapelArtwork = require("../assets/images/peaceful-cathedr
 export const gothicBibleArtwork = require("../assets/images/gothic-sanctuary/open-Bible.webp");
 export const gothicChapelArtwork = require("../assets/images/gothic-sanctuary/chapel.webp");
 const chapelCalendarGlass = require("../assets/images/peaceful-cathedral/calendar-glass.png");
-const mothArtwork = require("../assets/images/gothic-sanctuary/moths.webp");
+const mothArtwork = require("../assets/images/gothic-sanctuary/moths.png");
 
 export const monthFlourishWidth = { compact: 32, regular: 86 };
 
@@ -134,7 +134,7 @@ export function CalendarArtwork({ gracePattern = "line-art" }: { gracePattern?: 
   const { name, theme } = useAppTheme();
   if (name === "sanctuary") return (
     <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { margin: theme.frame.inset }]}>
-      <Image accessible={false} source={mothArtwork} resizeMode="contain" style={{ width: "100%", height: "100%", opacity: 0.28 }} />
+      <Image accessible={false} source={mothArtwork} resizeMode="contain" style={{ width: "100%", height: "100%", opacity: 0.7 }} />
     </View>
   );
   if (name === "burgundy") return (
@@ -161,7 +161,7 @@ function VintageCalendarLilies({ inset, radius, tint }: { inset: number; radius:
   return (
     <View pointerEvents="none" accessible={false}
       style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: radius }]}>
-      <View style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.04 }] }]}>
+      <View style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.04 }], opacity: 0.1 }]}>
         <Svg width="100%" height="100%" viewBox="0 0 1254 1254" preserveAspectRatio="xMidYMid slice">
           <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
             <FeColorMatrix type="matrix" values={matrix} />
