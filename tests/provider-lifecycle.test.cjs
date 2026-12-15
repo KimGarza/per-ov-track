@@ -594,6 +594,7 @@ function recoveryFormFixture() {
   let clearCount = 0;
   let failSend = false;
   const h = harness("components/AuthForm.tsx", name => {
+    if (name.endsWith("/publishedTerms")) return { usePublishedTerms: () => ({}), prelaunchTerms: { version: "2026-12-02" } };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({
       signInWithEmail: async (...args) => {
         signIns.push(args);
@@ -692,8 +693,8 @@ test("password enrollment falls back to sign-in if automatic sign-in fails", asy
   form.action("Verify email").onPress();
   await form.flush();
   assert.deepEqual(form.completions, [["first@example.test", "12345678", "Good!123", "signup"]]);
-  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", true]]);
-  assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "yes"]]);
+  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", "2026-12-02"]]);
+  assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "2026-12-02"]]);
   assert.equal(form.replacements.length, 1);
   assert.equal(form.replacements[0].pathname, "/sign-in");
   assert.match(form.replacements[0].params.notice, /^Password saved/);

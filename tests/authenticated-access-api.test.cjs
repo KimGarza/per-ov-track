@@ -71,6 +71,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       compactSync: async () => {},
       deliverSupport: async () => ({ sent: 0 }),
       ...(await import('../server/api/password-recovery.mjs')),
+      ...(await import('../server/api/terms.mjs')),
       SecretsManagerClient: Secrets,
       SESv2Client: EmptyClient,
       LambdaClient: EmptyClient,
@@ -116,6 +117,21 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const first = await invoke('POST', '/users/me/sync', googleClaims, terms);
     assert.equal(first.statusCode, 200);
     assert.equal(JSON.parse(first.body).created, true);
+    const published = await invoke('GET', '/terms/current');
+    assert.equal(JSON.parse(published.body).version, '2026-12-02');
+    await db.query('INSERT INTO terms_documents(version,effective_date,sections) VALUES($1,$2,$3::jsonb)',
+      ['fixture-next', 'January 1, 2027', JSON.stringify([['Changes', 'The updated terms.']])]);
+    await db.query("UPDATE terms_publication SET version='fixture-next'");
+    const returningConsents = JSON.parse((await invoke('POST', '/users/me/sync', googleClaims)).body);
+    assert.equal(returningConsents.termsAccepted, false);
+    assert.equal(returningConsents.termsUpdateRequired, true);
+    assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 403);
+    assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: '2026-12-02' })).statusCode, 409);
+    assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: 'fixture-next' })).statusCode, 200);
+    assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 200);
+    assert.equal((await db.query('SELECT version FROM terms_acceptances ORDER BY version')).rows.length, 2);
+    await db.query("UPDATE terms_publication SET version='2026-12-02'");
+    assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: '2026-12-02' })).statusCode, 200);
     const recoveryPath = '/users/me/password-reset';
     const socialOptions = await invoke('GET', recoveryPath, googleClaims);
     assert.equal(socialOptions.statusCode, 200);

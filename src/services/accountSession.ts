@@ -1,9 +1,9 @@
 import { apiPost, ApiError } from './api';
 export const TERMS_VERSION = '2026-12-02';
-export type AccountResult = { user: { id: string; account_subject?: string }; created: boolean; termsAccepted: boolean };
-export async function initializeAccount(idToken: string, acceptTerms = false): Promise<AccountResult> {
+export type AccountResult = { user: { id: string; account_subject?: string }; created: boolean; termsAccepted: boolean; termsUpdateRequired?: boolean };
+export async function initializeAccount(idToken: string, acceptTerms: string | boolean = false): Promise<AccountResult> {
   let result: AccountResult;
-  try { result = await apiPost<AccountResult>('/users/me/sync', { termsAccepted: acceptTerms, termsVersion: TERMS_VERSION }, { token: idToken, timeoutMs: 15000 }); }
+  try { result = await apiPost<AccountResult>('/users/me/sync', { termsAccepted: !!acceptTerms, termsVersion: typeof acceptTerms === 'string' ? acceptTerms : TERMS_VERSION }, { token: idToken, timeoutMs: 15000 }); }
   catch (error) {
     if (error instanceof ApiError) {
       const failed = (message: string) => Object.assign(new Error(message), { status: error.status, reason: error.reason });
@@ -17,7 +17,7 @@ export async function initializeAccount(idToken: string, acceptTerms = false): P
   if (!result?.user?.id || typeof result.created !== 'boolean' || typeof result.termsAccepted !== 'boolean') throw new Error('Your account service returned an unexpected response. Please try again shortly.');
   return result;
 }
-export async function recordTermsAcceptance(idToken: string) {
-  const result = await apiPost<{ accepted: boolean }>('/users/me/terms', { agree: true, version: TERMS_VERSION }, { token: idToken });
+export async function recordTermsAcceptance(idToken: string, version = TERMS_VERSION) {
+  const result = await apiPost<{ accepted: boolean }>('/users/me/terms', { agree: true, version }, { token: idToken });
   return result.accepted;
 }
