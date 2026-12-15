@@ -32,13 +32,13 @@ async function verifiedIdentity(client, username) {
 
 const isGoogleGmail = (user) => /^google_/i.test(user.Username) &&
   attribute(user, 'email')?.trim().toLowerCase().endsWith('@gmail.com');
-async function recoverableIdentity(client, username, purpose) {
+async function recoverableIdentity(client, username, purpose, accountBound = false) {
   const user = await verifiedIdentity(client, username);
   if (purpose === 'signup' && user?.UserStatus === 'EXTERNAL_PROVIDER')
     return isGoogleGmail(user) || /^signinwithapple_/i.test(user.Username) ? user : null;
   if (purpose === 'signup') return null;
   if (!user || !['CONFIRMED', 'RESET_REQUIRED'].includes(user.UserStatus) ||
-      (/^google_/i.test(user.Username) && !isGoogleGmail(user))) return null;
+      (!accountBound && /^google_/i.test(user.Username) && !isGoogleGmail(user))) return null;
   return user;
 }
 
@@ -97,6 +97,12 @@ export async function handler(event) {
   }
   if (event.operation === 'recovery-lookup') {
     const client = new CognitoIdentityProviderClient(options);
+    if (event.username && event.sub) {
+      const user = await recoverableIdentity(client, event.username, 'reset', true);
+      const email = user && attribute(user, 'email')?.trim().toLowerCase();
+      return email && attribute(user, 'sub') === event.sub
+        ? { username: user.Username, sub: event.sub, email } : null;
+    }
     const user = await recoverableIdentity(client, event.email, event.purpose);
     return user && attribute(user, 'email')?.trim().toLowerCase() === event.email
       ? { username: user.Username, sub: attribute(user, 'sub') }
@@ -134,7 +140,7 @@ export async function handler(event) {
   }
   if (event.operation === 'recovery-complete') {
     const client = new CognitoIdentityProviderClient(options);
-    const user = await recoverableIdentity(client, event.username, event.purpose);
+    const user = await recoverableIdentity(client, event.username, event.purpose, event.accountBound === true);
     if (!user || attribute(user, 'sub') !== event.sub ||
         attribute(user, 'email')?.trim().toLowerCase() !== event.email) return { updated: false };
     return setPermanentPassword(client, user.Username, event.password);

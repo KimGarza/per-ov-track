@@ -32,6 +32,24 @@ export async function accountForSubject(client, sub) {
   return user;
 }
 
+export async function accountSignInMethods(client, accountSubject) {
+  const { rows } = await client.query(
+    `SELECT u.id, m.provider, m.provider_subject, i.cognito_username
+     FROM users u LEFT JOIN account_sign_in_methods m ON m.user_id=u.id
+     LEFT JOIN user_identities i ON m.provider='native' AND i.user_id=u.id
+       AND i.provider='cognito' AND i.provider_subject=m.provider_subject
+     WHERE u.cognito_sub=$1 AND u.account_status='active'
+     ORDER BY m.provider`, [accountSubject],
+  );
+  if (!rows.length) return null;
+  const native = rows.find(row => row.provider === 'native');
+  return {
+    id: rows[0].id,
+    methods: rows.flatMap(row => row.provider ? [row.provider] : []),
+    native: native ? { sub: native.provider_subject, username: native.cognito_username } : null,
+  };
+}
+
 // Only accept ownership asserted by the server-verified token. A Google login
 // for a third-party email needs proof of the existing account before linking.
 function canLinkEmail(claims, email, identities) {

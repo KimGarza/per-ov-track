@@ -7,7 +7,9 @@ const digest = (secret, kind, value) =>
   createHmac('sha256', secret).update(JSON.stringify([kind, value])).digest('hex');
 const deny = () => ({ status: 400, body: { error: resetMessage } });
 const success = (body) => ({ status: 200, body });
-const limited = () => ({ status: 429, body: { error: 'Too many requests. Please try again later.' } });
+const limited = retryAfterSeconds => ({
+  status: 429, body: { error: 'Too many requests. Please try again later.', retryAfterSeconds },
+});
 
 export const validNewPassword = (password) =>
   typeof password === 'string' && password.length >= 8 && password.length <= 256 &&
@@ -23,7 +25,76 @@ async function withinLimit(db, key, maximum, seconds) {
      WHERE auth_recovery_limits.expires_at<=NOW() OR auth_recovery_limits.hits<$2
      RETURNING hits`, [key, maximum, seconds],
   );
-  return rows.length > 0;
+  if (rows.length) return 0;
+  const { rows: [limit] } = await db.query(
+    'SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))))::int AS seconds FROM auth_recovery_limits WHERE key=$1',
+    [key],
+  );
+  return limit?.seconds ?? seconds;
+}
+
+async function reserveCode(db, { emailKey, cooldownKey, deliveryKey, identity, codeDigest, purpose }) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await lockAccountLifecycle(client, 'recovery-email:' + emailKey);
+    const { rows: [activeGrant] } = await client.query(
+      `SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))))::int AS "retryAfterSeconds"
+       FROM auth_password_resets WHERE email_key=$1 AND grant_digest IS NOT NULL AND expires_at>clock_timestamp()
+       FOR UPDATE`, [emailKey],
+    );
+    if (activeGrant) {
+      await client.query('ROLLBACK');
+      return success({ requested: false, retryAfterSeconds: activeGrant.retryAfterSeconds });
+    }
+    const retryAfterSeconds = await withinLimit(client, cooldownKey, 1, 60) ||
+      await withinLimit(client, deliveryKey, 3, 600);
+    if (retryAfterSeconds) {
+      await client.query('ROLLBACK');
+      return limited(retryAfterSeconds);
+    }
+    const { rows } = await client.query(
+      `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at,purpose)
+       VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
+       ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
+         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at
+       WHERE auth_password_resets.grant_digest IS NULL OR auth_password_resets.expires_at<=clock_timestamp()
+       RETURNING 1`, [emailKey, identity.username, identity.sub, codeDigest, purpose],
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return success({ requested: false, retryAfterSeconds: 600 });
+    }
+    await client.query('COMMIT');
+    return null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function releaseUndeliveredCode(db, { emailKey, cooldownKey, deliveryKey, codeDigest }) {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await lockAccountLifecycle(client, 'recovery-email:' + emailKey);
+    const { rows } = await client.query(
+      'DELETE FROM auth_password_resets WHERE email_key=$1 AND code_digest=$2 AND grant_digest IS NULL RETURNING email_key',
+      [emailKey, codeDigest],
+    );
+    if (rows.length) {
+      await client.query('DELETE FROM auth_recovery_limits WHERE key=$1', [cooldownKey]);
+      await client.query('UPDATE auth_recovery_limits SET hits=GREATEST(hits-1,0) WHERE key=$1', [deliveryKey]);
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function cleanPasswordRecovery(db) {
@@ -35,16 +106,22 @@ export async function cleanPasswordRecovery(db) {
   await db.query("DELETE FROM auth_password_reset_cutoffs WHERE reset_at<=NOW()-INTERVAL '31 days'");
 }
 
-export async function handlePasswordRecovery({ action, body, ip, db, secret, lookup, send, setPassword }) {
+export async function handlePasswordRecovery({ action, body, ip, account, db, secret, lookup, send, setPassword }) {
   if (typeof secret !== 'string' || secret.length < 32) throw new Error('Recovery key unavailable');
-  if (!await withinLimit(db, digest(secret, `ip:${action}`, ip), action === 'start' ? 12 : 40, 600))
-    return limited();
+  const caller = account ? digest(secret, `account:${action}`, account.id) : digest(secret, `ip:${action}`, ip);
+  const retryAfterSeconds = await withinLimit(db, caller, action === 'start' ? 12 : 40, 600);
+  if (retryAfterSeconds) return limited(retryAfterSeconds);
 
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const identity = account ? await account.lookup() : null;
+  if (account && !identity)
+    return { status: 409, body: { error: 'Password sign-in is unavailable for this account.' } };
+  const address = identity ? identity.email : body.email;
+  const email = typeof address === 'string' ? address.trim().toLowerCase() : '';
   if (email.length > 254 || !emailPattern.test(email))
     return { status: 400, body: { error: 'Enter a valid email address.' } };
   const emailKey = digest(secret, 'email', email);
-  const purpose = body.purpose === 'signup' ? 'signup' : 'reset';
+  const purpose = !account && body.purpose === 'signup' ? 'signup' : 'reset';
+  const subject = identity?.sub ?? null;
   if (action === 'complete') {
     if (typeof body.grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.grant)) return deny();
     const password = body.password;
@@ -59,8 +136,9 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
          FROM auth_password_resets r
          LEFT JOIN user_identities i ON i.provider='cognito' AND i.provider_subject=r.subject
          LEFT JOIN users u ON u.id=i.user_id
-         WHERE r.grant_digest=$1 AND r.email_key=$2 AND r.purpose=$3 AND r.expires_at>NOW()${lock ? ' FOR UPDATE OF r' : ''}`,
-        [digest(secret, 'grant', body.grant), emailKey, purpose],
+         WHERE r.grant_digest=$1 AND r.email_key=$2 AND r.purpose=$3 AND r.expires_at>NOW()
+           AND ($4::text IS NULL OR r.subject=$4)${lock ? ' FOR UPDATE OF r' : ''}`,
+        [digest(secret, 'grant', body.grant), emailKey, purpose, subject],
       );
       const { rows: [candidate] } = await findReset();
       if (!candidate) {
@@ -124,40 +202,17 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
   }
 
   if (action === 'start') {
-    const activeGrant = async () => {
-      const { rows } = await db.query(
-        `SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))))::int AS "retryAfterSeconds"
-         FROM auth_password_resets
-         WHERE email_key=$1 AND grant_digest IS NOT NULL AND expires_at>clock_timestamp()`,
-        [emailKey],
-      );
-      return rows[0] && success({ requested: false, retryAfterSeconds: rows[0].retryAfterSeconds });
-    };
-    const grantInProgress = await activeGrant();
-    if (grantInProgress) return grantInProgress;
-    if (!await withinLimit(db, digest(secret, 'cooldown', email), 1, 60) ||
-        !await withinLimit(db, digest(secret, 'request', email), 3, 600)) return limited();
-    const identity = await lookup(email, purpose);
-    if (!identity) return success({ requested: false });
+    const recipient = identity ?? await lookup(email, purpose);
+    if (!recipient) return success({ requested: false });
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
-    const codeDigest = digest(secret, 'code', [emailKey, code]);
-    const { rows } = await db.query(
-      `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at,purpose)
-       VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
-       ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
-         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at
-       WHERE auth_password_resets.grant_digest IS NULL OR auth_password_resets.expires_at<=NOW()
-       RETURNING 1`,
-      [emailKey, identity.username, identity.sub, codeDigest, purpose],
-    );
-    if (!rows.length) return (await activeGrant()) ?? limited();
+    const reservation = { emailKey, identity: recipient, purpose, codeDigest: digest(secret, 'code', [emailKey, code]),
+      cooldownKey: digest(secret, 'cooldown', email), deliveryKey: digest(secret, 'request', email) };
+    const blocked = await reserveCode(db, reservation);
+    if (blocked) return blocked;
     try {
       await send({ email, code, deliver: true, purpose });
     } catch (error) {
-      await db.query(
-        'DELETE FROM auth_password_resets WHERE email_key=$1 AND code_digest=$2 AND grant_digest IS NULL',
-        [emailKey, codeDigest],
-      );
+      await releaseUndeliveredCode(db, reservation);
       throw error;
     }
     return success({ requested: true });
@@ -172,7 +227,8 @@ export async function handlePasswordRecovery({ action, body, ip, db, secret, loo
        grant_digest=CASE WHEN code_digest=$2 AND subject IS NOT NULL THEN $3 ELSE NULL END,
        expires_at=CASE WHEN code_digest=$2 AND subject IS NOT NULL THEN NOW()+INTERVAL '10 minutes' ELSE expires_at END
      WHERE email_key=$1 AND purpose=$4 AND expires_at>NOW() AND attempts<5 AND grant_digest IS NULL
-     RETURNING grant_digest`, [emailKey, codeDigest, digest(secret, 'grant', grant), purpose],
+       AND ($5::text IS NULL OR subject=$5)
+     RETURNING grant_digest`, [emailKey, codeDigest, digest(secret, 'grant', grant), purpose, subject],
   );
   return result?.grant_digest ? success({ grant }) : deny();
 }

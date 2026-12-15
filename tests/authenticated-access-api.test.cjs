@@ -4,6 +4,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createHmac } = require('node:crypto');
 test('actual API enforces choose-later deadline, ignores client access flags, and rejects signed-out token families', async () => {
   const deletion = await import('../server/api/account-deletion.mjs');
   const accounts = await import('../server/api/accounts.mjs');
@@ -41,12 +42,22 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       .replace('export async function handler', 'async function handler');
     let hasNativePassword = false;
     const poolSubjects = new Set();
+    const recoveryEmails = [];
     const context = {
-      relayFixture: async (operation, { sub, username }) => {
+      relayFixture: async (operation, { sub, username, email, code }) => {
         if (operation === 'list-dev-reset-subjects') return { subjects: [...poolSubjects], next: null };
         if (operation === 'delete-identity') {
           poolSubjects.delete(sub);
           return { deleted: true };
+        }
+        if (operation === 'recovery-lookup') {
+          assert.equal(sub, 'api-user');
+          assert.equal(username, 'api-native');
+          return { sub, username, email: 'kim@example.test' };
+        }
+        if (operation === 'recovery-email') {
+          recoveryEmails.push({ email, code });
+          return { sent: true };
         }
         assert.equal(operation, 'cognito-sign-in-profile');
         assert.equal(sub, 'google-first');
@@ -81,7 +92,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
         rawPath: '/prod' + route,
         body: JSON.stringify(body),
         requestContext: {
-          http: { method },
+          http: { method, sourceIp: '198.51.100.1' },
           authorizer: {
             jwt: {
               claims: {
@@ -101,15 +112,24 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       email: 'person@gmail.com',
       'cognito:username': 'Google_person',
     };
-    const first = await invoke('POST', '/users/me/sync', googleClaims);
+    const terms = { termsAccepted: true, termsVersion: '2026-12-02' };
+    const first = await invoke('POST', '/users/me/sync', googleClaims, terms);
     assert.equal(first.statusCode, 200);
     assert.equal(JSON.parse(first.body).created, true);
+    const recoveryPath = '/users/me/password-reset';
+    const socialOptions = await invoke('GET', recoveryPath, googleClaims);
+    assert.equal(socialOptions.statusCode, 200);
+    assert.deepEqual(JSON.parse(socialOptions.body).methods, ['google']);
+    assert.equal((await invoke('POST', recoveryPath + '/start', googleClaims)).statusCode, 409);
+    assert.equal(recoveryEmails.length, 0);
     hasNativePassword = true;
     const returning = await invoke('POST', '/users/me/sync', googleClaims);
     assert.equal(returning.statusCode, 200);
     assert.equal(JSON.parse(returning.body).created, false);
     const account = JSON.parse(first.body).user.id;
     assert.equal(JSON.parse(returning.body).user.id, account);
+    assert.deepEqual(JSON.parse((await invoke('GET', recoveryPath, googleClaims)).body).methods,
+      ['google', 'native']);
     assert.deepEqual((await db.query(
       'SELECT provider FROM account_sign_in_methods WHERE user_id=$1 ORDER BY provider', [account],
     )).rows.map(row => row.provider), ['google', 'native']);
@@ -118,9 +138,29 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.equal(JSON.parse(incomplete.body).termsAccepted, false);
     assert.equal((await invoke('GET','/sync',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'})).statusCode,403);
     assert.equal((await invoke('POST','/users/me/terms',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'},{agree:true,version:'2026-12-02'})).statusCode,200);
-    const signup = await invoke('POST', '/users/me/sync', {}, { termsAccepted: true, termsVersion: '2026-12-02' });
+    const signup = await invoke('POST', '/users/me/sync', { 'cognito:username': 'api-native' }, terms);
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);
+    assert.deepEqual(JSON.parse((await invoke('GET', recoveryPath)).body).methods, ['native']);
+    const ipLimitKey = createHmac('sha256', 'abcdefghijklmnopqrstuvwxyz1234567890')
+      .update(JSON.stringify(['ip:start', '198.51.100.1'])).digest('hex');
+    await db.query("INSERT INTO auth_recovery_limits VALUES($1,12,NOW()+INTERVAL '10 minutes')", [ipLimitKey]);
+    const publicStart = await invoke('POST', '/auth/password-reset/start', {}, { email: 'kim@example.test' });
+    assert.equal(publicStart.statusCode, 429);
+    const signedStart = await invoke('POST', recoveryPath + '/start', {}, {
+      email: 'other@example.test', purpose: 'signup',
+    });
+    assert.equal(signedStart.statusCode, 200);
+    assert.deepEqual(JSON.parse(signedStart.body), { requested: true });
+    assert.equal(recoveryEmails.length, 1);
+    assert.equal(recoveryEmails[0].email, 'kim@example.test');
+    const repeat = await invoke('POST', recoveryPath + '/start');
+    assert.equal(repeat.statusCode, 429);
+    assert.ok(JSON.parse(repeat.body).retryAfterSeconds > 0);
+    const verified = await invoke('POST', recoveryPath + '/verify', {}, { code: recoveryEmails[0].code });
+    assert.equal(verified.statusCode, 200);
+    assert.match(JSON.parse(verified.body).grant, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(recoveryEmails.length, 1);
     assert.equal((await invoke('POST', '/db-test')).statusCode, 404);
     // A bulk reset gives many tombstones the same revision.
     const { handleCycleSync } = await import('../server/api/cycle-sync.mjs');
