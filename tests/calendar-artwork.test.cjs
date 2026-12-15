@@ -34,7 +34,7 @@ test("Grace defaults to a single vintage lily image and Gothic keeps its moths",
   const markup = calendarMarkup("grace");
   assert.match(markup, /vintage-lily-lineart\.png/);
   assert.doesNotMatch(markup, /watermark-/);
-  assert.match(calendarMarkup("sanctuary"), /moths\.webp/);
+  assert.match(calendarMarkup("sanctuary"), /moths\.png/);
 });
 
 test("calendar art can repeat single daisies and trios without any lilies in the row", () => {
