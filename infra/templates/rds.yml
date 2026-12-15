@@ -1,4 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
+Transform: 'AWS::LanguageExtensions'
 Parameters:
   env:
     Type: String
@@ -8,6 +9,7 @@ Parameters:
   Protect: {Type: String, Default: 'false', AllowedValues: ['true','false']}
 Conditions:
   IsProtected: !Equals [!Ref Protect, 'true']
+  IsDevelopment: !Equals [!Ref env, dev]
 Resources:
   SubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
@@ -18,8 +20,8 @@ Resources:
         - !ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetBId'}
   Database:
     Type: AWS::RDS::DBInstance
-    DeletionPolicy: Snapshot
-    UpdateReplacePolicy: Snapshot
+    DeletionPolicy: !If [IsDevelopment, Delete, Snapshot]
+    UpdateReplacePolicy: !If [IsDevelopment, Delete, Snapshot]
     Properties:
       DBInstanceIdentifier: !Sub 'crimrhyth-${env}-db'
       Engine: postgres
