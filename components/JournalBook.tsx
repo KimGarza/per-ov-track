@@ -290,7 +290,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                   count={spreads} disabled={busy}
                   onPage={setContentsPage} />
                   : <View style={[spread.bookToolbar, { paddingLeft: bindingInset, marginBottom: toolbarBottom }]}>
-                    <JournalTools value={formatFor(format, activePage)} disabled={!editable}
+                    <JournalTools value={formatFor(format, activePage)} disabled={!editable} compact={paperWidth < 380}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => showPage(
