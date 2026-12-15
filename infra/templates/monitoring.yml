@@ -3,6 +3,8 @@ Parameters:
   env:
     Type: String
     AllowedValues: [dev, stage, prod]
+Conditions:
+  IsProduction: !Equals [!Ref env, prod]
 Resources:
   ApiErrors:
     Type: AWS::CloudWatch::Alarm
@@ -17,3 +19,96 @@ Resources:
       Threshold: 5
       TreatMissingData: notBreaching
       Dimensions: [{Name: FunctionName, Value: !Sub 'crimrhyth-${env}-api-handler'}]
+
+  SnapshotCleanupRole:
+    Type: AWS::IAM::Role
+    Condition: IsProduction
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ExpireProductionRdsSnapshots
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: rds:DescribeDBSnapshots
+                Resource: '*'
+              - Effect: Allow
+                Action: rds:DeleteDBSnapshot
+                Resource: !Sub arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:snapshot:*
+  SnapshotCleanup:
+    Type: AWS::Lambda::Function
+    Condition: IsProduction
+    Properties:
+      Description: Delete manual and final snapshots of the Crimson Rhythm production DB after 30 days.
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt SnapshotCleanupRole.Arn
+      Timeout: 120
+      Environment:
+        Variables:
+          DB_INSTANCE_IDENTIFIER: !Sub crimrhyth-${env}-db
+      Code:
+        ZipFile: |
+          import os
+          from datetime import datetime, timedelta, timezone
+
+          import boto3
+          from botocore.exceptions import ClientError
+
+          def handler(event, context):
+              rds = boto3.client("rds")
+              database = os.environ["DB_INSTANCE_IDENTIFIER"]
+              cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+              pages = rds.get_paginator("describe_db_snapshots").paginate(
+                  SnapshotType="manual",
+                  IncludeShared=False,
+                  IncludePublic=False,
+              )
+              expired = [
+                  snapshot["DBSnapshotIdentifier"]
+                  for page in pages
+                  for snapshot in page["DBSnapshots"]
+                  if snapshot["DBInstanceIdentifier"] == database
+                  and snapshot["SnapshotType"] == "manual"
+                  and snapshot["Status"] == "available"
+                  and snapshot["SnapshotCreateTime"] <= cutoff
+              ]
+
+              deleted = 0
+              for identifier in expired:
+                  try:
+                      rds.delete_db_snapshot(DBSnapshotIdentifier=identifier)
+                  except ClientError as error:
+                      if error.response["Error"]["Code"] not in (
+                          "DBSnapshotNotFound", "InvalidDBSnapshotState"
+                      ):
+                          raise
+                  else:
+                      deleted += 1
+              print(f"Requested deletion of {deleted} expired production RDS snapshots")
+  SnapshotCleanupSchedule:
+    Type: AWS::Events::Rule
+    Condition: IsProduction
+    Properties:
+      ScheduleExpression: rate(1 day)
+      State: ENABLED
+      Targets:
+        - Id: ProductionRdsSnapshotCleanup
+          Arn: !GetAtt SnapshotCleanup.Arn
+  SnapshotCleanupInvocation:
+    Type: AWS::Lambda::Permission
+    Condition: IsProduction
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SnapshotCleanup
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SnapshotCleanupSchedule.Arn
