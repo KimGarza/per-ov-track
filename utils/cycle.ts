@@ -45,6 +45,7 @@ export type DiaryFormatting = {
 export type DiaryStyle = DiaryFormatting & DiaryPageMetadata & {
   title?: string;
   pages?: Record<string, DiaryPage>;
+  bookPages?: Record<string, { number: number; modifiedAt?: string }>;
 };
 export type ReflectionEntry = {
   pattern: string;

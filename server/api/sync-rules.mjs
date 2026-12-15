@@ -1,8 +1,5 @@
-export const journalLimits = { lastPage: 24, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
-export const hasJournal = (diary, style) =>
-  !!(diary || style?.title || style?.dated ||
-    (style && (style.font !== "theme" || style.ink !== "text" || style.highlight !== "none")) ||
-    Object.values(style?.pages ?? {}).some(page => page?.title || page?.entry || page?.style || page?.dated));
+import { hasJournal, mergeDiaryStyle } from "./journal-pages.mjs";
+export { hasJournal, journalLimits } from "./journal-pages.mjs";
 
 export function journalOnly(value) {
   if (!value) return null;
@@ -57,9 +54,11 @@ export function normalizeDocument(key, input) {
   return canonical(v);
 }
 export function mergeDocument(base, local, remote, key, automatic = false) {
-  const b = normalizeDocument(key, base),
-    l = normalizeDocument(key, local),
+  const l = normalizeDocument(key, local),
     r = normalizeDocument(key, remote);
+  const sharedNewJournalDay = key.startsWith("day:") && l && r &&
+    (hasJournal(l.diary, l.diaryStyle) || hasJournal(r.diary, r.diaryStyle));
+  const b = normalizeDocument(key, base) ?? (sharedNewJournalDay ? {} : null);
   if (equal(l, r) || equal(b, l)) return { value: r };
   if (equal(b, r)) return { value: l };
   if (!b || !l || !r)
@@ -77,6 +76,13 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
   ]);
   for (const k of new Set([...Object.keys(b), ...Object.keys(l)])) {
     if (equal(b[k], l[k])) continue;
+    if (k === "diaryStyle" && key.startsWith("day:")) {
+      const diary = mergeDiaryStyle(b[k], l[k], r[k], equal);
+      conflict ||= diary.conflict;
+      if (diary.style) value[k] = diary.style;
+      else delete value[k];
+      continue;
+    }
     if (!equal(b[k], r[k]) && !equal(l[k], r[k]) && !metadata.has(k))
       conflict = true;
     if (k in l) value[k] = l[k];

@@ -1,8 +1,9 @@
 import { diaryFonts, validJournalMarks } from "./journal-marks.mjs";
-import { journalLimits, journalOnly } from './sync-rules.mjs';
+import { comparableJournalDocument, numberJournalPages, validBookPages } from "./journal-pages.mjs";
+import { backfillJournalPages, setNextJournalPage } from "./journal-numbering.mjs";
+import { journalLimits, journalOnly, mergeDocument, normalizeDocument } from './sync-rules.mjs';
 import { boundedPage } from './response-page.mjs';
 import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
-import { mergeDocument, normalizeDocument } from "./sync-rules.mjs";
 import { createHash } from "node:crypto";
 import { isCalendarDate as date, parseMonthReset, parseResetRange } from "./reset-range.mjs";
 const json = (statusCode, body) => ({
@@ -37,7 +38,8 @@ function validDiaryMetadata(page, title, entry) {
 }
 function validDiaryStyle(style, diary) {
   return validDiaryFormatting(style) &&
-    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages", ...diaryMetadataKeys].includes(key)) &&
+    Object.keys(style).every(key => ["font", "ink", "highlight", "title", "pages", "bookPages", ...diaryMetadataKeys].includes(key)) &&
+    validBookPages(style.bookPages) &&
     validDiaryMetadata(style, style.title, diary) &&
     (style.title === undefined || (typeof style.title === "string" && style.title.length <= journalLimits.titleLength)) &&
     (style.pages === undefined || (
@@ -349,10 +351,14 @@ export async function handleUnifiedSync(db, sub, method, input) {
     }
     const uid = u.rows[0].id;
     await initialize(c, uid);
-    const state = (
+    let state = (
       await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])
     ).rows[0];
     const generation = Number(state.generation);
+    if (state.journal_next_page == null) {
+      await backfillJournalPages(c, uid, (key, value) => append(c, uid, key, value, generation));
+      state = (await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])).rows[0];
+    }
     if (method === "GET") {
       if (input.snapshot === "1") {
         const after = typeof input.after === "string" ? input.after : "";
@@ -636,8 +642,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
           original &&
           original.value !== null &&
           !equal(
-            normalizeDocument(key, original.value),
-            normalizeDocument(key, base),
+            comparableJournalDocument(normalizeDocument(key, original.value)),
+            comparableJournalDocument(normalizeDocument(key, base)),
           )
         ) {
           await c.query("ROLLBACK");
@@ -672,6 +678,12 @@ export async function handleUnifiedSync(db, sub, method, input) {
       if (!validateDocument(key, merged.value)) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid merged document" });
+      }
+      if (key.startsWith("day:") && merged.value) {
+        const firstAvailable = Number(state.journal_next_page);
+        let next = firstAvailable;
+        merged.value = numberJournalPages(merged.value, remote.value, () => next++, equal, new Date().toISOString());
+        if (next !== firstAvailable) await setNextJournalPage(c, uid, next);
       }
       if (merged.archived) await archive(c, uid, key, id, value, remote.value);
       if (merged.value === null) {

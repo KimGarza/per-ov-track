@@ -21,9 +21,9 @@ import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 
-import { bookRatio, JournalSpread, type PlayTurn } from "./JournalSpread";
+import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsControls } from "./JournalContents";
-import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
+import { contentsFor, dateLabel, contentsSlots, type PageAddress } from "@/utils/journalContents";
 
 const blankPage: DiaryPage = { entry: "", title: "" };
 
@@ -77,7 +77,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   openForReview?: boolean;
 }) {
   const { name, theme, styles: g } = useAppTheme();
-  const { data, saveDiary, ready } = useCycleData();
+  const { data, saveDiary, ready, cloudChecked, error: syncError, syncNow } = useCycleData();
   const today = useToday();
   const firstDay = initialDay ?? today;
   const [{ day, number }, setAddress] = useState<PageAddress>({
@@ -96,25 +96,26 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     entry: data.diary?.[day] ?? "",
     format: data.diaryStyles?.[day] ?? defaultDiaryStyle,
   };
-  const draft = useRecordDraft("diary:" + day, savedRecord, ready, reconcileJournalDraft);
+  const hasSavedDay = data.diary?.[day] !== undefined || data.diaryStyles?.[day] !== undefined;
+  const draft = useRecordDraft("diary:" + day, savedRecord, ready && (cloudChecked || hasSavedDay), reconcileJournalDraft);
   const format = draft.value.format;
   const front = number === 0;
   const future = day > today;
   const editable = !busy && draft.ready && !future && !front;
   const paperWidth = viewport.width
-    ? Math.min(viewport.width - (viewport.width > 650 ? 48 : 12), Math.max(550, (viewport.height - 140) * bookRatio), 1200)
+    ? Math.min(viewport.width - (viewport.width > 650 ? 48 : 14), Math.max(550, (viewport.height - 140) * bookRatio), 1200)
     : 1200;
+  const bindingInset = paperWidth * bookLeftInset(name);
+  const toolbarBottom = theme.spacing.sm - paperWidth / bookRatio * bookTopInset(name);
 
   const { fontScale } = useWindowDimensions();
   const [contentsPage, setContentsPage] = useState(0);
-  const [contentsQuery, setContentsQuery] = useState("");
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
   const contentsEntries = useMemo(() => front ? contentsFor(data, firstDay, today) : [], [front, data, firstDay, today]);
-  const contents = useMemo(() => filterContents(contentsEntries, contentsQuery), [contentsEntries, contentsQuery]);
   const perSpread = rowsPerSheet * 2;
-  const spreads = Math.max(1, Math.ceil(contents.length / perSpread));
+  const spreads = Math.max(1, Math.ceil(contentsEntries.length / perSpread));
   const indexPage = Math.min(contentsPage, spreads - 1);
-  const visibleContents = contents.slice(indexPage * perSpread, (indexPage + 1) * perSpread);
+  const visibleContents = contentsEntries.slice(indexPage * perSpread, (indexPage + 1) * perSpread);
 
   const persist = async () => {
     while (saving.current) await saving.current;
@@ -181,10 +182,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       selection.current = undefined;
       const firstOnSpread = target.number > 0 ? 2 * Math.ceil(target.number / 2) - 1 : 0;
       setAddress({ day: target.day, number: firstOnSpread });
-      if (firstOnSpread === 0) {
-        setContentsPage(0);
-        setContentsQuery("");
-      }
+      if (firstOnSpread === 0) setContentsPage(0);
     });
   };
 
@@ -258,9 +256,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
-            <View style={spread.header}>
+            <View style={[spread.header, { maxWidth: paperWidth, paddingLeft: bindingInset }]}>
               <View style={spread.headingRow}>
-                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27, color: theme.colors.onBackground }]}>My Little Journal</Text>
+                <Text accessibilityRole="header" style={[g.heading, spread.title, { color: theme.colors.onBackground }]}>My Little Journal</Text>
                 <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
                   <Path fill={theme.colors.onBackground} fillRule="evenodd"
                     d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
@@ -272,7 +270,14 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
-              <Text style={[g.caption, spread.headerDate, { maxWidth: paperWidth, color: theme.colors.onBackground }]}>{dateLabel(day)}</Text>
+              {!draft.ready && <View style={spread.saveMessage}>
+                <Text accessibilityLiveRegion="polite" style={g.caption}>
+                  {syncError ? "Saved pages could not be loaded." : "Loading saved pages…"}
+                </Text>
+                {syncError && <Pressable accessibilityRole="button" onPress={() => { void syncNow(); }}>
+                  <Text style={g.label}>Retry</Text>
+                </Pressable>}
+              </View>}
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
@@ -281,11 +286,10 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
-                {front ? <JournalContentsControls query={contentsQuery} page={indexPage}
+                {front ? <JournalContentsControls page={indexPage}
                   count={spreads} disabled={busy}
-                  onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
                   onPage={setContentsPage} />
-                  : <View style={spread.bookToolbar}>
+                  : <View style={[spread.bookToolbar, { paddingLeft: bindingInset, marginBottom: toolbarBottom }]}>
                     <JournalTools value={formatFor(format, activePage)} disabled={!editable}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
@@ -315,7 +319,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                   }}
                 >
                   {play => front ? <JournalContents items={visibleContents} rowsPerSheet={rowsPerSheet}
-                    isSearching={!!contentsQuery.trim()} disabled={busy || !draft.ready}
+                    disabled={busy || !draft.ready}
                     onToday={() => showPage({ day: today, number: 1 }, play, 1)}
                     onChoose={item => {
                       const position = contentsEntries.indexOf(item);
@@ -339,12 +343,12 @@ function formatFor(format: DiaryStyle, page: number) {
 
 const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
-  header: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 7, paddingTop: 5 },
-  headingRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
+  header: { width: "100%", alignSelf: "center", flexDirection: "row", alignItems: "center", paddingTop: 5, marginBottom: 15 },
+  headingRow: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
+  title: { flexShrink: 1 },
+  bookToolbar: { zIndex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 4 },
   glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 0, paddingBottom: 16 },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
-  headerDate: { width: "100%", marginBottom: 8 },
 });
