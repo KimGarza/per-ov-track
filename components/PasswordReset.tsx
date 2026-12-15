@@ -81,12 +81,14 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
     active.current = true;
     return () => { active.current = false; };
   }, []);
-  useEffect(() => {
+  const [previousVisibility, setPreviousVisibility] = useState(visible);
+  if (previousVisibility !== visible) {
+    setPreviousVisibility(visible);
     if (!visible) {
       setPassword("");
       setConfirm("");
     }
-  }, [visible]);
+  }
 
   async function submit(action: typeof stage) {
     if (inFlight.current) return;

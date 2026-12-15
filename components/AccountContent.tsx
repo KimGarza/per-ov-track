@@ -49,7 +49,16 @@ export function AccountContent({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [passwordVisited, setPasswordVisited] = useState(false);
+  const [panelState, setPanelState] = useState({ section, passwordVisited: section === "password" });
+  const passwordVisited = panelState.passwordVisited || section === "password";
+  if (panelState.section !== section) {
+    setPanelState({ section, passwordVisited });
+    if (section !== "delete-account") {
+      setShowReauthentication(false);
+      setReauthPassword("");
+      setMessage("");
+    }
+  }
   const deletion = useRef<"idle" | "verifying" | "confirming" | "deleting">("idle");
   const active = useRef(false);
   const navigationGuard = usePanelNavigationGuard();
@@ -58,13 +67,7 @@ export function AccountContent({
     return () => { active.current = false; };
   }, []);
   useEffect(() => {
-    if (section === "password") setPasswordVisited(true);
-    if (section !== "delete-account") {
-      deletion.current = "idle";
-      setShowReauthentication(false);
-      setReauthPassword("");
-      setMessage("");
-    }
+    if (section !== "delete-account") deletion.current = "idle";
   }, [section]);
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   const { store, write } = useSync();
@@ -311,7 +314,7 @@ export function AccountContent({
           </ActionButton>
         </>
       )}
-      {(section === "password" || passwordVisited) && session && (
+      {passwordVisited && session && (
         <View style={section === "password" ? undefined : { display: "none" }}>
           <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} visible={section === "password"} onComplete={signOut} />
         </View>
