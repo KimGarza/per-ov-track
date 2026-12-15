@@ -11,9 +11,9 @@ export function JournalContentsControls({ query, page, count, disabled, onSearch
   onSearch: (query: string) => void;
   onPage: (page: number) => void;
 }) {
-  const { theme } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const color = theme.colors.onBackground;
-  const text = [s.handwriting, { color }];
+  const text = [g.caption, { color }];
   return <View style={s.controls}>
     <TextInput testID="journal-paper-input" accessibilityLabel="Find journal date or page" value={query}
       onChangeText={onSearch} editable={!disabled} autoCapitalize="none" autoCorrect={false} maxLength={80}
@@ -64,7 +64,6 @@ const s = StyleSheet.create({
   pagination: { flexDirection: "row", alignItems: "center", gap: 4 },
   control: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   dim: { opacity: 0.45 },
-  handwriting: { fontFamily: "Kalam", fontSize: 13 },
   sheet: { position: "absolute", top: "13%", bottom: "14%", width: "36%", overflow: "hidden" },
   left: { left: "11%" },
   right: { right: "11%" },
