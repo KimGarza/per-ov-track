@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Image, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage } from "react-native-svg";
 import { useAppTheme } from "./ThemeProvider";
 
 // Reuse these slots and dimensions when a theme gets its own artwork.
@@ -13,6 +14,7 @@ export const brandCrossArtwork = require("../assets/images/grace-and-bloom/cross
 const calendarCornerArtwork = require("../assets/images/grace-and-bloom/corner-curls.png");
 const calendarLilyArtwork = require("../assets/images/grace-and-bloom/large-lily.png");
 export const verseRailArtwork = require("../assets/images/grace-and-bloom/lily-rail.png");
+const vintageLilyArtwork = require("../assets/images/grace-and-bloom/vintage-lily-lineart.png");
 const watermarkArtwork = require("../assets/images/grace-and-bloom/watermark-lily.webp");
 const daisyArtwork = require("../assets/images/grace-and-bloom/watermark-daisy.webp");
 const daisyTrioArtwork = require("../assets/images/grace-and-bloom/watermark-daisy-trio.webp");
@@ -128,9 +130,8 @@ const flowerImages = { lily: watermarkArtwork, daisy: daisyArtwork, trio: daisyT
 const flowerScale = { lily: 1.16, daisy: 0.6, trio: 0.72 };
 const flowerOpacity = { lily: 0.62, daisy: 0.38, trio: 0.38 };
 
-export function CalendarArtwork() {
+export function CalendarArtwork({ gracePattern = "line-art" }: { gracePattern?: "line-art" | "tiles" }) {
   const { name, theme } = useAppTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
   if (name === "sanctuary") return (
     <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { margin: theme.frame.inset }]}>
       <Image accessible={false} source={mothArtwork} resizeMode="contain" style={{ width: "100%", height: "100%", opacity: 0.28 }} />
@@ -143,17 +144,49 @@ export function CalendarArtwork() {
     </View>
   );
   if (name !== "grace") return null;
+  const inset = theme.frame.inset + theme.frame.stroke;
+  const radius = theme.radius.card - inset;
+  if (gracePattern === "tiles") return <TiledCalendarFlowers inset={inset} radius={radius} />;
+  return <VintageCalendarLilies inset={inset} radius={radius} tint={theme.colors.accentOnBackground} />;
+}
+
+function VintageCalendarLilies({ inset, radius, tint }: { inset: number; radius: number; tint: string }) {
+  const filterId = "vintage-lily-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const rgb = [1, 3, 5].map(start => parseInt(tint.slice(start, start + 2), 16) / 255);
+  const luminanceWeights = [0.2126, 0.7152, 0.0722];
+  const luminance = rgb.reduce((sum, channel, index) => sum + channel * luminanceWeights[index], 0);
+  // Shift hue around the artwork’s gray values, leaving alpha and luminance intact before gamut clipping.
+  const matrix = rgb.flatMap(channel => [...luminanceWeights, 0, channel - luminance])
+    .concat([0, 0, 0, 1, 0]).join(" ");
+  return (
+    <View pointerEvents="none" accessible={false}
+      style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: radius }]}>
+      <View style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.04 }] }]}>
+        <Svg width="100%" height="100%" viewBox="0 0 1254 1254" preserveAspectRatio="xMidYMid slice">
+          <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
+            <FeColorMatrix type="matrix" values={matrix} />
+          </Filter></Defs>
+          <G filter={`url(#${filterId})`}>
+            <SvgImage href={vintageLilyArtwork} width={1254} height={1254} />
+          </G>
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
+function TiledCalendarFlowers({ inset, radius }: { inset: number; radius: number }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const tile = Math.max(94, size.width / 3.7);
   // The WebP has transparent margins. Size the bloom independently of tile spacing.
   const columns = Math.ceil(size.width / tile) + 2;
   const rows = Math.ceil(size.height / (tile * 0.84)) + 1;
   const corner = Math.min(114, size.width * 0.16);
-  const inset = theme.frame.inset + theme.frame.stroke;
   return (
     <View pointerEvents="none" accessible={false}
       onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize(previous =>
         previous.width === width && previous.height === height ? previous : { width, height })}
-      style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset }]}
+      style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: radius }]}
     >
       {size.width > 0 && size.height > 0 && Array.from({ length: rows }, (_, row) => {
         const pattern = flowerRows[row % flowerRows.length];

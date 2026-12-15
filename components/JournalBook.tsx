@@ -260,7 +260,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
           <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
             <View style={spread.header}>
               <View style={spread.headingRow}>
-                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27, color: theme.colors.onBackground, fontFamily: "Kalam" }]}>My Little Journal</Text>
+                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27, color: theme.colors.onBackground }]}>My Little Journal</Text>
                 <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
                   <Path fill={theme.colors.onBackground} fillRule="evenodd"
                     d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
@@ -268,15 +268,16 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close journal" disabled={busy}
                 onPress={() => { void navigate(onClose); }} style={spread.closeButton}>
-                <Text style={{ color: theme.colors.onBackground, fontSize: 28, fontFamily: "Kalam" }}>×</Text>
+                <Text style={{ color: theme.colors.onBackground, fontSize: 28 }}>×</Text>
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
-              {future && !front && <Text style={[g.caption, spread.handwritten]}>Future dates are read-only.</Text>}
+              <Text style={[g.caption, spread.headerDate, { maxWidth: paperWidth, color: theme.colors.onBackground }]}>{dateLabel(day)}</Text>
+              {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
-                <Text accessibilityRole="alert" style={[g.errorText, spread.handwritten]}>{saveError || inputError || draft.error}</Text>
+                <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
                 {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(() => {}); }}>
-                  <Text style={[g.label, spread.handwritten]}>Retry</Text>
+                  <Text style={g.label}>Retry</Text>
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
@@ -284,24 +285,26 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                   count={spreads} disabled={busy}
                   onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
                   onPage={setContentsPage} />
-                  : <View style={[spread.bookToolbar, { marginBottom: -Math.min(28, paperWidth * 0.035) }]}>
+                  : <View style={spread.bookToolbar}>
                     <JournalTools value={formatFor(format, activePage)} disabled={!editable}
                       onChange={applyFormatting} />
-                    <Pressable accessibilityRole="button" accessibilityLabel="Go to glossary"
+                    <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => showPage(
                         { day, number: 0 }, () => Promise.resolve(), -1,
                       )}>
-                      <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
-                        <Path d="M4 6h2m3 0h11M4 12h2m3 0h11M4 18h2m3 0h11" fill="none"
+                      <Svg width={28} height={28} viewBox="0 0 24 24" accessible={false}>
+                        <Path d="M12 5v15M3 5.5c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V19c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0zM6 9h3m-3 3h3m6-3h3m-3 3h3" fill="none"
                           stroke={theme.colors.onBackground} strokeWidth={1.8} strokeLinecap="round" />
                       </Svg>
                     </Pressable>
                   </View>}
-                <JournalSpread gothic={name === "sanctuary"}
+                <JournalSpread key={name} themeName={name}
                   canGoBack={!busy && draft.ready && (front ? indexPage > 0 : true)}
-                  canGoNext={!busy && draft.ready && (front ? indexPage + 1 < spreads : !future && number + 1 < journalLimits.lastPage)}
+                  canGoNext={!busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
-                    if (front) {
+                    if (front && direction > 0 && indexPage + 1 >= spreads) {
+                      showPage({ day: today, number: 1 }, play, direction);
+                    } else if (front) {
                       void navigate(async () => {
                         await play(direction);
                         setContentsPage(indexPage + direction);
@@ -338,10 +341,10 @@ const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 7, paddingTop: 5 },
   headingRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 2 },
-  glossaryButton: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
+  bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
+  glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 24, paddingBottom: 16 },
+  screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 0, paddingBottom: 16 },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
-  handwritten: { fontFamily: "Kalam" },
+  headerDate: { width: "100%", marginBottom: 8 },
 });

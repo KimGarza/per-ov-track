@@ -46,13 +46,13 @@ export function JournalTools({ value, onChange, disabled }: {
               event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
             }}
             style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingHorizontal: 6 }}>
-            <Text style={[g.label, { fontSize: 13, fontFamily: "Kalam" }]}>{label}</Text>
+            <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
             {slot === "font" ? <Text style={{ color: theme.colors.text, fontSize: 14, fontFamily: diaryFont(value.font) }}>Aa</Text>
               : <View style={{
                 width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,
                 borderColor: theme.colors.border, backgroundColor: slot === "ink" ? diaryInk[value.ink] : diaryHighlight[value.highlight],
               }} />}
-            <Text style={[g.label, { fontSize: 13, fontFamily: "Kalam" }]}>⌄</Text>
+            <Text style={[g.label, { fontSize: 13 }]}>⌄</Text>
           </Pressable>
         </View>
       ))}
@@ -66,7 +66,7 @@ export function JournalTools({ value, onChange, disabled }: {
             setMenu(null);
           }} style={[g.outlineButton, { borderWidth: 0, alignItems: "flex-start",
             backgroundColor: value[menu.slot] === option.id ? theme.colors.roseWash : theme.colors.surface }]}>
-          <Text style={[g.label, { fontFamily: menu.slot === "font" ? diaryFont(option.id as DiaryFormatting["font"]) : "Kalam" }]}>
+          <Text style={[g.label, { fontFamily: menu.slot === "font" ? diaryFont(option.id as DiaryFormatting["font"]) : theme.fonts.body }]}>
             {option.label}
           </Text>
         </Pressable>)}

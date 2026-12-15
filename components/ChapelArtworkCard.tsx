@@ -11,7 +11,10 @@ export function ChapelArtworkCard({ width }: { width: number }) {
         accessible={false}
         source={source}
         resizeMode="cover"
-        style={{ position: "absolute", width: "108%", height: "114%", left: "-4%", top: "-7%" }}
+        style={{
+          position: "absolute", width: "108%", height: "114%", left: "-4%", top: "-7%",
+          transform: name === "grace" ? [{ scale: 1.045 }] : undefined,
+        }}
       />
     </View>
   );
