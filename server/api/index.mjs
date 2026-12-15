@@ -273,13 +273,15 @@ export async function handler(event) {
   try {
     const db = await rawPool();
     const ended = await db.query(
-      `SELECT 1 FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()
+      `SELECT false AS reset_pending FROM auth_session_revocations WHERE token_family=$1 AND expires_at>NOW()
        UNION ALL
-       SELECT 1 FROM auth_password_reset_cutoffs WHERE cognito_sub IN ($2,$4)
+       SELECT isfinite(reset_at) AND reset_at>clock_timestamp() AS reset_pending
+         FROM auth_password_reset_cutoffs WHERE cognito_sub IN ($2,$4)
          AND ($3::bigint IS NULL OR $3 <= EXTRACT(EPOCH FROM reset_at))
-       LIMIT 1`,
+       ORDER BY reset_pending LIMIT 1`,
       [tokenFamily ?? null, authSubject, authTime, userId],
     );
+    if (ended.rows[0]?.reset_pending) return json(503, { error: 'Password change is processing. Try again shortly.' });
     if (ended.rows.length) return json(401, { error: 'Session ended. Sign in again.' });
     if (method === 'POST' && path.endsWith('/auth/sign-out')) {
       if (!tokenFamily) return json(409, { error: 'This session cannot be revoked by the API.' });

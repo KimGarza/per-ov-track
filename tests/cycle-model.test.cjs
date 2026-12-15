@@ -249,6 +249,18 @@ test("six-month estimates follow the cycle length and move after a newly confirm
   assert.equal(updated.predicted["2027-04-16"], "menstrual");
 });
 
+test("a leap-day forecast carries into March and leaves an existing mark alone", () => {
+  const records = start(data(), "2028-01-28");
+  const settings = { ...config, cycleLength: 32, useCustomLengths: true };
+  const february = cycleTimeline(records, settings, "2028-02-03", new Date(2028, 1, 1));
+  assert.equal(february.predicted["2028-02-29"], "menstrual");
+  records.days["2028-03-01"] = "ovulation";
+  const march = cycleTimeline(records, settings, "2028-02-03", new Date(2028, 2, 1));
+  assert.equal(march.predicted["2028-03-01"], undefined);
+  assert.equal(march.predicted["2028-03-02"], "menstrual");
+  assert.equal(records.days["2028-03-01"], "ovulation");
+});
+
 test("Cycle view includes the first recorded period and its forecast before a second cycle is logged", () => {
   const d = start(data(), "2026-10-03");
   const range = cycleViewRange(d, config, today, new Date(2026, 9, 5));

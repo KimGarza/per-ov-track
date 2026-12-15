@@ -6,7 +6,7 @@ export function ChapelArtworkCard({ width }: { width: number }) {
   const { name, theme, styles: g } = useAppTheme();
   const source = name === "sanctuary" ? gothicChapelArtwork : name === "burgundy" ? cathedralChapelArtwork : chapelArtwork;
   return (
-    <View pointerEvents="none" accessible={false} style={[g.card, { backgroundColor: theme.colors.calendarInterior, padding: 0, height: Math.round(width / 3), overflow: "hidden" }]}>
+    <View accessible={false} style={[{ pointerEvents: "none" }, g.card, { backgroundColor: theme.colors.calendarInterior, padding: 0, height: Math.round(width / 3), overflow: "hidden" }]}>
       <Image
         accessible={false}
         source={source}

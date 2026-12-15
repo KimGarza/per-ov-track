@@ -6,11 +6,13 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-function calendarMarkup(name, gracePattern) {
-  const source = readFileSync("components/DecorativeFrame.tsx", "utf8")
-    .replace(/const flowerRows = \[[\s\S]*?\n\];/, 'const flowerRows = [[flower("daisy"), flower("trio")], []];');
+function calendarMarkup(name) {
+  const source = readFileSync("components/DecorativeFrame.tsx", "utf8");
   const exports = {};
-  const picture = ({ source }) => React.createElement("span", { "data-artwork": source });
+  const picture = ({ source, style }) => React.createElement("span", {
+    "data-artwork": source, "data-top": style?.top, "data-bottom": style?.bottom,
+    "data-left": style?.left, "data-right": style?.right,
+  });
   const view = ({ children }) => React.createElement("div", null, children);
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -20,26 +22,50 @@ function calendarMarkup(name, gracePattern) {
     if (moduleName === "react-native") return { Image: picture, View: view, StyleSheet: { absoluteFill: {} } };
     if (moduleName === "react-native-svg") return {
       __esModule: true, default: view, Defs: view, Filter: view, G: view,
-      FeColorMatrix: () => null, Image: ({ href }) => picture({ source: href }),
+      FeColorMatrix: ({ values }) => React.createElement("span", { "data-tint": values }),
+      Image: ({ href }) => picture({ source: href }),
     };
     if (moduleName === "./ThemeProvider") return { useAppTheme: () => ({
       name, theme: { frame: { inset: 5, stroke: 1 }, radius: { card: 12 }, colors: { accentOnBackground: "#A55552" } },
     }) };
     return moduleName;
   } });
-  return renderToStaticMarkup(React.createElement(exports.CalendarArtwork, { gracePattern }));
+  return renderToStaticMarkup(React.createElement(exports.CalendarArtwork));
 }
 
-test("Grace defaults to a single vintage lily image and Gothic keeps its moths", () => {
+test("Grace keeps both original corners over the line art, and Gothic tints the original moths", () => {
   const markup = calendarMarkup("grace");
   assert.match(markup, /vintage-lily-lineart\.png/);
   assert.doesNotMatch(markup, /watermark-/);
-  assert.match(calendarMarkup("sanctuary"), /moths\.png/);
+  assert.match(markup, /corner-curls\.png" data-top="0" data-left="0"/);
+  assert.match(markup, /large-lily\.png" data-bottom="0" data-right="0"/);
+  const gothic = calendarMarkup("sanctuary");
+  assert.match(gothic, /moths\.webp/);
+  assert.match(gothic, /data-tint="0\.2126 /);
 });
 
-test("calendar art can repeat single daisies and trios without any lilies in the row", () => {
-  const markup = calendarMarkup("grace", "tiles");
-  assert.match(markup, /watermark-daisy\.webp/);
-  assert.match(markup, /watermark-daisy-trio\.webp/);
-  assert.doesNotMatch(markup, /watermark-lily\.webp/);
+test("month grid uses one ovulation flower, an explicit forecast outline, and a border-only follicular marker", () => {
+  const source = readFileSync("components/CalendarGrid.tsx", "utf8") + "\nexport { DayVisual };";
+  const exports = {};
+  const view = ({ style, children }) => React.createElement("div", { style: Object.assign({}, ...[style].flat()) }, children);
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require(name) {
+    if (name === "react/jsx-runtime") return require(name);
+    if (name === "react-native") return { View: view, StyleSheet: { absoluteFill: {} } };
+    if (name === "./CycleMarkers") return {
+      DropMarker: ({ outline, outlineWidth }) => React.createElement("i", { "data-outline": outline, "data-width": outlineWidth }),
+      FlowerMarker: () => React.createElement("i", { "data-flower": true }),
+    };
+    return {};
+  } });
+  const common = { selected: false, fill: "#ffe4e0", surface: "#fff", border: "#000",
+    predictedPeriodOutline: "#B65B72", predictedOutlineWidth: 1.3 };
+  const markup = props => renderToStaticMarkup(React.createElement(exports.DayVisual, { ...common, ...props }));
+  assert.match(markup({ kind: "menstrual", estimated: true }), /data-outline="#B65B72" data-width="1.3"/);
+  assert.doesNotMatch(markup({ kind: "menstrual", estimated: false }), /data-outline=/);
+  assert.equal((markup({ kind: "ovulation", estimated: true }).match(/data-flower=/g) ?? []).length, 1);
+  const follicular = markup({ phase: "follicular", estimated: false });
+  assert.match(follicular, /border-color:#ffe4e0/);
+  assert.doesNotMatch(follicular, /background-color:/);
 });

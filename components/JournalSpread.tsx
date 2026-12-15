@@ -37,7 +37,7 @@ export const bookRatio = 1188 / 780;
 export type PlayTurn = (direction: number, turns?: number) => Promise<void>;
 
 function PageFlowers() {
-  return <View accessible={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+  return <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
     <Image source={singleCorner} resizeMode="contain" style={[spread.flourish, spread.flourishTop, spread.flourishLeft]} />
     <Image source={singleCorner} resizeMode="contain"
       style={[spread.flourish, spread.flourishTop, spread.flourishRight, { transform: [{ scaleX: -1 }] }]} />
@@ -142,7 +142,7 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
   return <GestureDetector gesture={swipe} touchAction="pan-y"><View collapsable={false}
     onLayout={event => setWidth(event.nativeEvent.layout.width)} style={spread.book}
   >
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
       {width > 0 && <Svg width={width} height={height} accessible={false}>
         {useLegacyTint && <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
           <FeColorMatrix type="matrix" values={warmTint} />

@@ -12,7 +12,7 @@ export function FaithBackdrop() {
   const gradientStyle = Platform.OS === 'web'
     ? { backgroundImage: gradient }
     : { experimental_backgroundImage: gradient };
-  return <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
+  return <View accessible={false} style={[{ pointerEvents: "none" }, StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
     {name === 'grace' && <PaperOverlay />}
     {name === 'burgundy' && <StainedGlassOverlay />}
     {name === 'sanctuary' && <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
@@ -44,7 +44,7 @@ function PaperOverlay() {
 export function ThemeFloralAccent() {
   const { theme } = useAppTheme();
   if (theme.decoration !== 'botanical') return null;
-  return <View pointerEvents="none" accessible={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: theme.radius.card, overflow: 'hidden' }}>
+  return <View accessible={false} style={{ pointerEvents: "none", position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: theme.radius.card, overflow: 'hidden' }}>
     <View style={{ position: 'absolute', right: -10, top: -46, opacity: 0.35 }}><Botanical small flipped /></View>
     <View style={{ position: 'absolute', left: -40, bottom: -70, opacity: 0.35 }}><Botanical small /></View>
   </View>;

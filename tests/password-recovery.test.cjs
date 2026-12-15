@@ -14,13 +14,15 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const emails = [];
     const updates = [];
     let ambiguous = true;
+    let rejected = false;
     let deliveryFailure = false;
     let allowsEnrollment = true;
     const address = 'test@example.test';
     const account = { username: 'native-user', sub: 'native-sub' };
     const validPassword = 'NewPassword!12';
-    const request = (action, body) => handlePasswordRecovery({
+    const request = (action, body, signedIn = false) => handlePasswordRecovery({
       action, body, ip: '198.51.100.1', secret: 'recovery-only-test-secret-length-over-32',
+      account: signedIn ? { id: account.sub, lookup: async () => ({ ...account, email: address }) } : undefined,
       db: { query, connect: async () => ({ query, release() {} }) },
       lookup: async (email, purpose) => email === address && (purpose === 'reset' || allowsEnrollment) ? account : null,
       send: async (email) => {
@@ -28,6 +30,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
         emails.push(email);
       },
       setPassword: async (...args) => {
+        if (rejected) return { invalidPassword: true };
         if (ambiguous) throw new Error('Cognito response timed out');
         updates.push(args);
         return { updated: true };
@@ -35,14 +38,13 @@ test('recovery limits requests and requires a verified, single-use grant before 
     });
 
     const unknown = await request('start', { email: 'unknown@example.test' });
-    assert.deepEqual(unknown, { status: 200, body: { requested: false } });
+    assert.deepEqual(unknown, { status: 200, body: { requested: true } });
     assert.equal(emails.length, 0);
     allowsEnrollment = false;
     assert.deepEqual(await request('start', { email: address, purpose: 'signup' }), { status: 200, body: { requested: false } });
     assert.deepEqual(await request('start', { email: '  TEST@EXAMPLE.TEST ' }), { status: 200, body: { requested: true } });
     const cooldown = await request('start', { email: address });
-    assert.equal(cooldown.status, 429);
-    assert.ok(cooldown.body.retryAfterSeconds > 0 && cooldown.body.retryAfterSeconds <= 60);
+    assert.deepEqual(cooldown, unknown);
     assert.equal(emails.length, 1);
 
     const code = emails[0].code;
@@ -57,7 +59,8 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const verify = await request('verify', { email: address, code: emails[1].code });
     assert.equal(verify.status, 200);
     const { grant } = verify.body;
-    const inProgress = await request('start', { email: address });
+    assert.deepEqual(await request('start', { email: address }), unknown);
+    const inProgress = await request('start', {}, true);
     assert.equal(inProgress.status, 200);
     assert.equal(inProgress.body.requested, false);
     assert.ok(inProgress.body.retryAfterSeconds > 0 && inProgress.body.retryAfterSeconds <= 600);
@@ -67,6 +70,11 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await request('complete', { email: 'other@example.test', grant, password: validPassword })).status, 400);
     assert.equal(updates.length, 0);
     assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0);
+    rejected = true;
+    assert.equal((await request('complete', { grant, password: validPassword }, true)).status, 422);
+    assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0,
+      'Cognito rejection should leave existing sessions usable');
+    rejected = false;
     await assert.rejects(request('complete', { email: address, grant, password: validPassword }), /timed out/);
     const pending = await query(`SELECT isfinite(reset_at) AND reset_at > NOW()
       AND reset_at <= NOW()+INTERVAL '1 minute' AS bounded FROM auth_password_reset_cutoffs`);
@@ -77,13 +85,19 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);
     assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword, 'reset']]);
     assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 400);
+    const immediateChange = await request('start', {}, true);
+    assert.equal(immediateChange.status, 429);
+    assert.ok(immediateChange.body.retryAfterSeconds > 0 && immediateChange.body.retryAfterSeconds <= 60);
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second' WHERE expires_at < NOW()+INTERVAL '61 seconds'");
+    assert.deepEqual(await request('start', {}, true), { status: 200, body: { requested: true } });
+    assert.equal(emails.length, 3);
 
     await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
     await cleanPasswordRecovery({ query });
     assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
     await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second'");
     deliveryFailure = true;
-    await assert.rejects(request('start', { email: address }), /SES rejected/);
+    assert.deepEqual(await request('start', { email: address }), unknown);
     assert.equal((await query('SELECT * FROM auth_password_resets')).rows.length, 0);
     deliveryFailure = false;
     allowsEnrollment = true;

@@ -10,7 +10,7 @@ export function ThemeChoices() {
   const [focused, setFocused] = useState<string | null>(null);
   const { name, setName, theme, themeError, styles: g } = useAppTheme();
   return <View style={g.themePopover}>
-    <View pointerEvents="none" accessible={false} style={g.themePopoverPointer} />
+    <View accessible={false} style={[g.themePopoverPointer, { pointerEvents: "none" }]} />
     <View accessibilityRole="radiogroup" accessibilityLabel="Choose a theme" style={g.themePopoverOptions}>
       {themeOptions.map(option => {
         const selected = name === option.id;

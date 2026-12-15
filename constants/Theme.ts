@@ -21,7 +21,7 @@ export const designTokens = {
   opacity: { disabled: 0.45, predictionBlend: 0.48 },
   layout: { maxWidth: 720, gutter: 16, touchTarget: 44, tabBarHeight: 68 },
   forms: { choiceMinHeight: 104, flowerSize: 52, noteMinHeight: 100, tagFontSize: 13 },
-  calendar: { minRowHeight: 35, maxRowHeight: 80, defaultRowHeight: 60, dayMaxWidth: 56, dayFontSize: 21, compactDayFontSize: 17, monthFontSize: 34, homeMonthFontSize: 46, homeMonthMediumFontSize: 36, chromeHeight: 180, headerHeight: 52, checkinHeight: 120 },
+  calendar: { minRowHeight: 35, maxRowHeight: 80, defaultRowHeight: 60, dayMaxWidth: 56, dayFontSize: 21, compactDayFontSize: 17, monthFontSize: 34, homeMonthFontSize: 46, homeMonthMediumFontSize: 36, chromeHeight: 180, headerHeight: 52, checkinHeight: 120, predictedPeriodOutlineWidth: 1.3 },
 };
 export type ThemeColors = {
   primaryAction: string; primaryActionGradientEnd: string; primaryActionText: string;
@@ -30,7 +30,7 @@ export type ThemeColors = {
   authCardSurface: string;
   cycleDataButtonShadowColor: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline?: string; calendarSpotting?: string; calendarFertile: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline: string; calendarSpotting?: string; calendarFertile: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; symptomChipFill: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   calendarActionFill: string; calendarActionText: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
@@ -50,8 +50,8 @@ export const themes = {
     viewOptions: { border: '#E6C0AD', text: '#4a101d', selected: '#F7DDD4', action: '#8B2332', actionBorder: '#D99D90' },
     authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#81665048',
     background: graceAndBloom.background, surface: '#ffe3df', calendarSurface: '#FFF9F3', calendarEdge: '#ff7d69', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
-    calendarFollicular: '#F5ECE7', calendarLuteal: '#E6D5C7',
-    calendarPeriod: 'rgb(216, 48, 56)', predictedPeriod: '#ffc0c1', calendarFertile: '#9ECC93', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
+    calendarFollicular: '#ffe4e0', symptomChipFill: '#F5ECE7', calendarLuteal: '#E6D5C7',
+    calendarPeriod: 'rgb(208, 57, 92)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#9ECC93', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
     calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#F7DDD4', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#422E28', onFertile: '#422E28', mutedOnFertile: '#71534B',
@@ -64,7 +64,7 @@ export const themes = {
     viewOptions: { border: '#DDC8AC', text: '#35171C', selected: '#F4E4CB', action: '#842438', actionBorder: '#BA9B70' },
     authCardSurface: '#F8EBD5', cycleDataButtonShadowColor: '#21080D48',
     background: '#380808', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#7c4200', calendarInterior: '#fce7c5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
-    calendarFollicular: '#F5E7D4', calendarLuteal: '#E2CCB0',
+    calendarFollicular: '#F5E7D4', symptomChipFill: '#F5E7D4', calendarLuteal: '#E2CCB0',
     calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', calendarInk: '#35171C', selectedDateOutline: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
     onBackground: '#e9d5b2', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
     calendarActionFill: '#E8A0AD', calendarActionText: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', sage: '#4C603B', olive: '#78804A',
@@ -78,10 +78,10 @@ export const themes = {
     viewOptions: { border: '#796675', text: '#d9d9d9', selected: '#3D2A3B', action: '#F0D3FF', actionBorder: '#796675' },
     authCardSurface: '#151019', cycleDataButtonShadowColor: '#080609A0',
     background: '#151019', surface: '#151019', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#130f1b', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
-    calendarFollicular: '#443c53', calendarLuteal: '#594451',
-    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarInk: '#ffeaf8', selectedDateOutline: '#ffc2ea',
+    calendarFollicular: '#443c53', symptomChipFill: '#443c53', calendarLuteal: '#594451',
+    crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', predictedPeriodOutline: '#E4A0AD', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', calendarInk: '#ffeaf8', selectedDateOutline: '#ffc2ea',
     today: '#D6BAA3', todayPeriod: '#ffdaea', todayFertile: '#A6CF89', overlay: '#0B080DD9',
-    onBackground: '#ecd5c7', mutedOnBackground: '#C9AEC6', accentOnBackground: '#D6BAA3',
+    onBackground: '#ecd5c7', mutedOnBackground: '#C9AEC6', accentOnBackground: '#a4a3d6',
     calendarActionFill: '#4B3044', calendarActionText: '#F4EAE1', rose: '#f0d3ff', roseSoft: '#fc84c2', roseWash: '#3D2A3B', sage: '#485244', olive: '#BAC4AB',
     onPeriod: '#d9d9d9', onFertile: '#ffffff', mutedOnFertile: '#394137',
     border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#d7bef8',
@@ -154,7 +154,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   iconHighlight: { width: 38, height: 38, borderRadius: theme.radius.pill, alignItems: 'center', justifyContent: 'center' },
   filledSelection: { backgroundColor: theme.colors.roseWash },
   fertileSelection: { backgroundColor: theme.colors.calendarFertile },
-  symptomChip: { minWidth: 72, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.calendarFollicular },
+  symptomChip: { minWidth: 72, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.symptomChipFill },
   symptomChipSelected: { backgroundColor: theme.colors.roseSoft },
   choiceTileSelected: { backgroundColor: theme.colors.primaryAction, borderColor: theme.colors.primaryAction },
   choiceTileLabel: { fontFamily: theme.fonts.heading, fontSize: 22, color: theme.colors.text, textAlign: 'center' },

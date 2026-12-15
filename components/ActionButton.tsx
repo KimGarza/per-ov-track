@@ -26,7 +26,7 @@ export function ActionButton({ children, onPress, disabled, variant = 'outline',
     borderWidth: variant === 'quiet' ? 0 : 1, borderColor: danger ? c.danger : c.border,
     backgroundColor: variant === 'quiet' ? 'transparent' : hovered ? c.roseWash : c.surface, opacity: disabled ? theme.opacity.disabled : pressed ? 0.8 : 1,
   }, hovered && !disabled && g.interactionHover, focused && g.interactionFocus, style]}>
-    {gradient && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>
+    {gradient && <View style={{ pointerEvents: "none", position: 'absolute', inset: 0, flexDirection: 'row' }}>
       {Array.from({ length: 32 }, (_, i) => <View key={i} style={{ flex: 1, backgroundColor: mixHex(from, to, i / 31) }} />)}
     </View>}
     <Text style={{ color: danger ? c.onDanger : gradient ? c.primaryActionText : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>

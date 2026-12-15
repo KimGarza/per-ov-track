@@ -10,7 +10,7 @@ export function HeaderIcon({ name, color, size = 26 }: {
   color: string;
   size?: number;
 }) {
-  return <Svg width={size} height={size} viewBox={name === "journal" ? "0 0 512 512" : "0 0 32 32"} accessible={false}>
+  return <Svg width={size} height={size} viewBox={name === "journal" ? "0 0 512 512" : "0 0 32 32"} aria-hidden>
     <Path d={name === "journal" ? bookmarks : prayingHands} fill={color} />
   </Svg>;
 }

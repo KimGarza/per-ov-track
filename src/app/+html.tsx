@@ -21,7 +21,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <ScrollViewStyleReset />
 
         {/* Match the initial app palette before the React tree loads. */}
-        <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
+        <style dangerouslySetInnerHTML={{ __html: webStyles }} />
         {/* Add any additional <head> elements that you want globally available on web... */}
       </head>
       <body>{children}</body>
@@ -29,4 +29,10 @@ export default function Root({ children }: { children: ReactNode }) {
   );
 }
 
-const responsiveBackground = `body { background-color: ${themes[defaultThemeName].colors.background}; }`;
+const webStyles = `
+  body { background-color: ${themes[defaultThemeName].colors.background}; }
+  #root :is(input, textarea):focus { outline: none !important; }
+  #root :is(input, textarea):focus-visible:not([data-testid="themed-auth-input"]):not([data-testid="journal-paper-input"]) {
+    box-shadow: 0 0 0 2px currentColor;
+  }
+`;

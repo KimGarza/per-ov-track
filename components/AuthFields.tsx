@@ -38,6 +38,7 @@ export function AuthField({
         ]}
       >
         <TextInput
+          testID="themed-auth-input"
           accessibilityLabel={label}
           accessibilityHint={error}
           value={value}

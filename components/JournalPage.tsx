@@ -76,7 +76,7 @@ export function JournalPage({ number, right, page, formatting, editing, canEdit,
           <Text style={styles.date}>Add date</Text>
         </Pressable>}
     </View>
-    <View pointerEvents="none" style={styles.titleLine}>
+    <View style={[styles.titleLine, { pointerEvents: "none" }]}>
       <Svg width="100%" height={5} viewBox="0 0 120 5" preserveAspectRatio="none">
         <Path d={right ? "M0 1 C9 1 15 4 34 4 H120" : "M0 4 H86 C105 4 111 1 120 1"}
           stroke={placeholder} strokeWidth={0.6} fill="none" />
