@@ -20,7 +20,7 @@ import {
   View,
 } from "react-native";
 import { AuthField } from "./AuthFields";
-import { PasswordReset } from "./PasswordReset";
+import { AccountPasswordReset } from "./PasswordReset";
 
 export const avatarChoices = [
   { id: "flower", icon: "✿" },
@@ -271,8 +271,8 @@ export function AccountContent({
           </ActionButton>
         </>
       )}
-      {section === "password" && (
-        <PasswordReset email={profile?.email ?? ""} onComplete={signOut} />
+      {section === "password" && session && (
+        <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} onComplete={signOut} />
       )}
       {section === "delete-account" && (
         <View style={{ gap: 16 }}>

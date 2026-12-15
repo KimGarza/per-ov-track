@@ -3,7 +3,7 @@ import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
-import { provisionAccount, accountForSubject, freeAccessFor, verifiedEmail } from './accounts.mjs';
+import { provisionAccount, accountForSubject, accountSignInMethods, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
   allowsDevelopmentBrowser,
@@ -93,6 +93,24 @@ async function relay(operation, payload) {
   );
   if (result.FunctionError) throw new Error('External service unavailable');
   return JSON.parse(new TextDecoder().decode(result.Payload));
+}
+async function recoveryServices(db, accountBound = false) {
+  return {
+    db, secret: await freeAccessKey(),
+    lookup: (email, purpose) => relay('recovery-lookup', { email, purpose }),
+    send: async (message) => {
+      const { sent } = await relay('recovery-email', message);
+      if (!sent) throw new Error('Recovery email was not accepted');
+    },
+    setPassword: (username, sub, email, password, purpose) =>
+      relay('recovery-complete', { username, sub, email, password, purpose, accountBound }),
+  };
+}
+function recoveryBody(event) {
+  if (event.isBase64Encoded || typeof event.body !== 'string' || event.body.length > 4096) throw new Error();
+  const body = JSON.parse(event.body);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+  return body;
 }
 async function deleteIdentity(sub, username) {
   if (process.env.EXTERNAL_RELAY_NAME) {
@@ -214,9 +232,7 @@ export async function handler(event) {
   if (recovery) {
     let body;
     try {
-      if (event.isBase64Encoded || typeof event.body !== 'string' || event.body.length > 4096) throw new Error();
-      body = JSON.parse(event.body);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+      body = recoveryBody(event);
     } catch {
       return json(400, { error: 'Invalid password reset request.' });
     }
@@ -224,14 +240,7 @@ export async function handler(event) {
     try {
       const result = await handlePasswordRecovery({
         action: recovery, body, ip: event.requestContext.http.sourceIp ?? 'unknown',
-        db: await rawPool(), secret: await freeAccessKey(),
-        lookup: (email, purpose) => relay('recovery-lookup', { email, purpose }),
-        send: async (message) => {
-          const { sent } = await relay('recovery-email', message);
-          if (!sent) throw new Error('Recovery email was not accepted');
-        },
-        setPassword: (username, sub, email, password, purpose) =>
-          relay('recovery-complete', { username, sub, email, password, purpose }),
+        ...await recoveryServices(await rawPool()),
       });
       if (recovery === 'start' && result.status === 200)
         await new Promise(resolve => setTimeout(resolve, Math.max(0, 800 - (Date.now() - started))));
@@ -374,6 +383,32 @@ export async function handler(event) {
       const result = await (await rawPool()).query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
       if (result.rows[0]?.terms_version !== '2026-12-02') return json(403, { error: 'TERMS_REQUIRED' });
     } catch { return json(503, { error: 'Unable to verify terms acceptance' }); }
+  }
+  const accountRecovery = method === 'POST' && path.match(/(?:^|\/)users\/me\/password-reset\/(start|verify|complete)$/)?.[1];
+  const recoveryOptions = method === 'GET' && path.endsWith('/users/me/password-reset');
+  if (accountRecovery || recoveryOptions) {
+    let body = {};
+    try {
+      if (accountRecovery) body = recoveryBody(event);
+    } catch {
+      return json(400, { error: 'Invalid password reset request.' });
+    }
+    try {
+      const db = await rawPool();
+      const signIn = await accountSignInMethods(db, userId);
+      if (!signIn) return json(404, { error: 'Account not initialized' });
+      if (recoveryOptions) return json(200, { methods: signIn.methods });
+      if (!signIn.native?.username) return json(409, { error: 'Password sign-in is unavailable for this account.' });
+      const result = await handlePasswordRecovery({
+        action: accountRecovery, body,
+        account: { id: signIn.id, lookup: () => relay('recovery-lookup', signIn.native) },
+        ...await recoveryServices(db, true),
+      });
+      return json(result.status, result.body);
+    } catch (error) {
+      console.error('Account password recovery unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Password recovery is temporarily unavailable. Please try again.' });
+    }
   }
   if (isPaidRoute(path)) {
     try {

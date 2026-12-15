@@ -92,6 +92,52 @@ test('a rejected password keeps the reset grant, but an expired grant requires v
  assert.equal(submittedGrants[2], verifiedGrants[1]);
 });
 
+test('signed-in password recovery uses account routes and shows the service retry time', async () => {
+ const ApiError = class extends Error {
+  constructor(status, retryAfterSeconds) {
+   super('Recovery failed');
+   this.status = status;
+   this.retryAfterSeconds = retryAfterSeconds;
+  }
+ };
+ const AuthenticationError = class extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+ };
+ const calls = [];
+ const token = 'signed-in-token';
+ const { getPasswordSignInMethods, requestRecoveryCode, createRecoveryAttempt } = load('src/services/passwordRecovery.ts', {
+  require(name) {
+   if (name === './api') return {
+    ApiError,
+    async apiGet(route, options) {
+     calls.push(route);
+     assert.equal(options.token, token);
+     return { methods: ['google', 'native'] };
+    },
+    async apiPost(route, body, options) {
+     calls.push(route);
+     assert.equal(options.token, token);
+     assert.equal(body.email, undefined);
+     assert.equal(body.purpose, undefined);
+     if (route.endsWith('/start')) throw new ApiError(429, 37);
+     if (route.endsWith('/verify')) return { grant: 'a'.repeat(43) };
+     assert.equal(body.grant, 'a'.repeat(43));
+    },
+   };
+   if (name === './cognito') return { AuthenticationError };
+   return load('utils/authValidation.ts');
+  },
+ });
+ assert.deepEqual((await getPasswordSignInMethods(token)).methods, ['google', 'native']);
+ await assert.rejects(requestRecoveryCode('kim@example.test', 'reset', token),
+  { code: 'RecoveryRateLimited', message: 'Too many requests. Try again in 37 sec.' });
+ await createRecoveryAttempt().complete('kim@example.test', '12345678', 'Good!123', 'reset', token);
+ assert.deepEqual(calls, [
+  '/users/me/password-reset', '/users/me/password-reset/start',
+  '/users/me/password-reset/verify', '/users/me/password-reset/complete',
+ ]);
+});
+
 test('email and password validation enforce their length boundaries', () => {
  const { normalizeEmail, validEmail, validPassword } = load('utils/authValidation.ts');
  const suffix = '@example.test';

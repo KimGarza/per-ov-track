@@ -1,9 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { ApiError } from "@/src/services/api";
 import { AuthenticationError } from "@/src/services/cognito";
 import { userError } from "@/src/services/diagnostics";
-import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
+import { createRecoveryAttempt, getPasswordSignInMethods, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { passwordRequirements, validEmail, validPassword } from "@/utils/authValidation";
 import { AuthButton } from "./AuthButton";
 import { AuthErrorNotice, AuthField } from "./AuthFields";
@@ -13,8 +13,52 @@ import { useAppTheme } from "./ThemeProvider";
 export const resetUnavailableMessage =
   "Check your email address, or use Google or Apple if you signed up that way.";
 
-export function PasswordReset({ email, codeInitiallySent = false, onComplete, onUnavailable }: {
+export function AccountPasswordReset({ email, token, onComplete }: {
   email: string;
+  token: string;
+  onComplete: () => void | Promise<void>;
+}) {
+  const { styles } = useAppTheme();
+  const [check, retry] = useState(0);
+  const [methods, setMethods] = useState<Awaited<ReturnType<typeof getPasswordSignInMethods>>["methods"]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void getPasswordSignInMethods(token).then(
+      result => { if (active) setMethods(result.methods); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [token, check]);
+
+  if (methods?.includes("native")) {
+    return <PasswordReset email={email} token={token} onComplete={onComplete} />;
+  }
+  if (failed || methods?.length === 0) {
+    return <View style={{ gap: 12 }}>
+      <AuthErrorNotice>We couldn’t verify how you sign in. Please try again.</AuthErrorNotice>
+      <AuthButton label="Retry" onPress={() => {
+        setFailed(false);
+        setMethods(undefined);
+        retry(previous => previous + 1);
+      }} />
+    </View>;
+  }
+  if (!methods) {
+    return <Text accessibilityLiveRegion="polite" style={styles.caption}>Checking your sign-in methods…</Text>;
+  }
+  const google = methods.includes("google"), apple = methods.includes("apple");
+  const provider = google && apple ? "Google or Apple" : google ? "Google" : "Apple";
+  return <Text style={styles.body}>
+    {google && apple
+      ? `You sign in with ${provider}. To change your password, go to the account settings for the provider you use.`
+      : `You sign in with ${provider}. To change your password, go to your ${provider} account settings.`}
+  </Text>;
+}
+
+export function PasswordReset({ email, token, codeInitiallySent = false, onComplete, onUnavailable }: {
+  email: string;
+  token?: string;
   codeInitiallySent?: boolean;
   onComplete: () => void | Promise<void>;
   onUnavailable?: () => void;
@@ -32,7 +76,7 @@ export function PasswordReset({ email, codeInitiallySent = false, onComplete, on
   async function submit(action: typeof stage) {
     if (inFlight.current) return;
     setError("");
-    if (!validEmail(email)) {
+    if (!token && !validEmail(email)) {
       setError("Enter a valid email address.");
       return;
     }
@@ -48,7 +92,7 @@ export function PasswordReset({ email, codeInitiallySent = false, onComplete, on
     setBusy(true);
     try {
       if (action === "send") {
-        const { requested } = await requestRecoveryCode(email);
+        const { requested } = await requestRecoveryCode(email, "reset", token);
         if (!requested) {
           setError(resetUnavailableMessage);
           return;
@@ -57,10 +101,10 @@ export function PasswordReset({ email, codeInitiallySent = false, onComplete, on
         setCode("");
         setStage("verify");
       } else if (action === "verify") {
-        await recovery.verify(email, code);
+        await recovery.verify(email, code, "reset", token);
         setStage("password");
       } else {
-        await recovery.complete(email, code, password);
+        await recovery.complete(email, code, password, "reset", token);
         setPassword("");
         setConfirm("");
         await onComplete();

@@ -18,6 +18,7 @@ export class ApiError extends Error {
     public status: number | null,
     public reason: "http" | "network" | "timeout" | "invalid-response",
     message: string,
+    public retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -69,10 +70,14 @@ async function apiRequest<T>(
         status: response.status,
         requestId: response.headers?.get?.("x-amzn-requestid") ?? undefined,
       });
+      const retry = response.status === 429
+        ? (await response.json().catch(() => null))?.retryAfterSeconds
+        : undefined;
       throw new ApiError(
         response.status,
         "http",
         "The app service could not complete this request. Please try again.",
+        Number.isSafeInteger(retry) && retry > 0 ? retry : undefined,
       );
     }
     try {
