@@ -8,6 +8,7 @@ import {
 export function issueOfflineAccess(access, sub, device, secret) {
   if (
     !access.active ||
+    access.termsAccepted === false ||
     (access.accessKind === 'free' && !access.planPromptSeen) ||
     !secret ||
     typeof device !== 'string' ||

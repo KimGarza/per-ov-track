@@ -43,7 +43,7 @@ export function useSubscription() {
   return context;
 }
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
-  const { session, termsAccepted } = useAuth();
+  const { session, termsAccepted, requireTerms } = useAuth();
   const local = !!session && isDevelopmentBrowser();
   const [status, setStatus] = useState<Status>(local ? "active" : "loading");
   const [access, setAccess] = useState<AccessStatus | null>(
@@ -107,6 +107,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         () => id === request.current,
       ).catch((error) => reportError("offline-authorization-cache", error));
       if (id !== request.current) return null;
+      if (verified.termsAccepted === false) requireTerms?.(verified.termsUpdateRequired === true);
       const stillActive = active && deadline > performance.now();
       verified.active = stillActive;
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
@@ -168,7 +169,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setAccess(null);
       return null;
     }
-  }, [session]);
+  }, [session, requireTerms]);
   const refresh = useCallback(
     function refreshAccess(fresh = false): Promise<AccessStatus | null> {
       if (inFlight.current)

@@ -59,6 +59,7 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
                 },
               }),
             };
+          if (name.endsWith("/publishedTerms")) return { usePublishedTerms: () => ({}), prelaunchTerms: { version: "2026-12-02" } };
           if (name === "./DevAccountReset") return { DevAccountReset: () => null };
           if (name.endsWith("/ThemeProvider"))
             return {

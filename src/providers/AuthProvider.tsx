@@ -46,15 +46,17 @@ function sessionProfile(session: Session): Profile {
 type AuthContextValue = {
   ready: boolean;
   termsAccepted: boolean;
+  termsUpdateRequired: boolean;
+  requireTerms: (updated: boolean) => void;
   accountError: string;
   accountPending: boolean;
   retryAccount: () => Promise<void>;
-  acceptTerms: () => Promise<void>;
+  acceptTerms: (version?: string) => Promise<void>;
   session: Session | null;
   profile: Profile | null;
   signIn: (provider: 'Google' | 'SignInWithApple') => Promise<void>;
-  signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
-  signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: boolean) => Promise<void>;
+  signInWithEmail: (email: string, password: string, acceptedTerms?: string | boolean) => Promise<void>;
+  signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: string | boolean) => Promise<void>;
   reauthenticate: (method: 'Google' | 'SignInWithApple' | 'password', password?: string) => Promise<string | undefined>;
   signOut: () => Promise<void>;
 };
@@ -71,6 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [accountError, setAccountError] = useState('');
   const [accountPending, setAccountPending] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsUpdateRequired, setTermsUpdateRequired] = useState(false);
+  const requireTerms = useCallback((updated: boolean) => {
+    setTermsAccepted(false);
+    setTermsUpdateRequired(updated);
+  }, []);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
@@ -90,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             current = { ...current, accountSubject: result.user.account_subject };
             await saveSession(current).catch(() => {});
           }
-          setTermsAccepted(result.termsAccepted);
+          setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true);
         } catch (error) {
           if (!isCurrent()) return;
           const status = accountStatus(error);
@@ -129,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       next: Session,
       attempt = generation.current,
-      acceptedTerms = false,
+      acceptedTerms: string | boolean = false,
     ) => {
       if (attempt !== generation.current) {
         await revokeSession(next, false);
@@ -153,21 +160,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (attempt !== generation.current) return;
       setProfile(sessionProfile(next));
       setSession(next);
-      setTermsAccepted(result.termsAccepted);
+      setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true);
       setAccountPending(false);
       setAccountError('');
     },
     [],
   );
   const signInWithEmail = useCallback(
-    async (email: string, password: string, acceptedTerms = false) => {
+    async (email: string, password: string, acceptedTerms: string | boolean = false) => {
       const attempt = ++generation.current;
       await finishSignIn(await emailSignIn(email, password), attempt, acceptedTerms);
     },
     [finishSignIn],
   );
   const signInVerifiedEmail = useCallback(
-    async (email: string, confirmationSession: string, acceptedTerms: boolean) => {
+    async (email: string, confirmationSession: string, acceptedTerms: string | boolean) => {
       const attempt = ++generation.current;
       await finishSignIn(await signInAfterConfirmation(email, confirmationSession), attempt, acceptedTerms);
     },
@@ -321,7 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const resolved = { ...current, accountSubject: result.user.account_subject ?? current.accountSubject };
       await saveSession(resolved).catch(() => {});
       if (attempt !== generation.current) return;
-      setSession(resolved); setProfile(sessionProfile(resolved)); setTermsAccepted(result.termsAccepted); setAccountPending(false);
+      setSession(resolved); setProfile(sessionProfile(resolved)); setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true); setAccountPending(false);
     } catch (error) {
       if (attempt !== generation.current) return;
       if (accountStatus(error) === 401) {
@@ -336,11 +343,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccountError(error instanceof Error ? error.message : 'Account verification unavailable.');
     }
   }, [session]);
-  const acceptTerms = useCallback(async () => {
+  const acceptTerms = useCallback(async (version?: string) => {
     if (!session) throw new Error('Sign in again to accept the terms.');
     const attempt = generation.current;
-    if (!(await recordTermsAcceptance(session.idToken))) throw new Error('The acceptance could not be confirmed. Please try again.');
-    if (attempt === generation.current) setTermsAccepted(true);
+    if (!(await recordTermsAcceptance(session.idToken, version))) throw new Error('The acceptance could not be confirmed. Please try again.');
+    if (attempt === generation.current) { setTermsAccepted(true); setTermsUpdateRequired(false); }
   }, [session]);
   const signOut = useCallback(async () => {
     const attempt = ++generation.current;
@@ -379,8 +386,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
-    [ready, session, profile, termsAccepted, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
+    () => ({ ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
+    [ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
