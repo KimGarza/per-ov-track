@@ -11,7 +11,7 @@ export function GothicMoonlight({ width, height, x, y = 0 }: MoonlightProps) {
   const sourceX = width * 1.08;
   const sourceY = Math.min(90, width * 0.13);
   return (
-    <View pointerEvents="none" accessible={false} style={{ position: "absolute", left: -x, top: -y, width, height }}>
+    <View accessible={false} style={{ pointerEvents: "none", position: "absolute", left: -x, top: -y, width, height }}>
       <Svg width={width} height={height}>
         <Defs>
           <RadialGradient id={id} cx={sourceX} cy={sourceY} rx={width * 1.12} ry={width * 0.28}

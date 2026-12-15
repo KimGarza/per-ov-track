@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { usePanelNavigationGuard } from "./PanelNavigationGuard";
 import { ApiError } from "@/src/services/api";
 import { AuthenticationError } from "@/src/services/cognito";
 import { userError } from "@/src/services/diagnostics";
@@ -13,9 +14,10 @@ import { useAppTheme } from "./ThemeProvider";
 export const resetUnavailableMessage =
   "Check your email address, or use Google or Apple if you signed up that way.";
 
-export function AccountPasswordReset({ email, token, onComplete }: {
+export function AccountPasswordReset({ email, token, visible, onComplete }: {
   email: string;
   token: string;
+  visible: boolean;
   onComplete: () => void | Promise<void>;
 }) {
   const { styles } = useAppTheme();
@@ -32,7 +34,7 @@ export function AccountPasswordReset({ email, token, onComplete }: {
   }, [token, check]);
 
   if (methods?.includes("native")) {
-    return <PasswordReset email={email} token={token} onComplete={onComplete} />;
+    return <PasswordReset email={email} token={token} visible={visible} onComplete={onComplete} />;
   }
   if (failed || methods?.length === 0) {
     return <View style={{ gap: 12 }}>
@@ -56,9 +58,10 @@ export function AccountPasswordReset({ email, token, onComplete }: {
   </Text>;
 }
 
-export function PasswordReset({ email, token, codeInitiallySent = false, onComplete, onUnavailable }: {
+export function PasswordReset({ email, token, visible = true, codeInitiallySent = false, onComplete, onUnavailable }: {
   email: string;
   token?: string;
+  visible?: boolean;
   codeInitiallySent?: boolean;
   onComplete: () => void | Promise<void>;
   onUnavailable?: () => void;
@@ -72,6 +75,20 @@ export function PasswordReset({ email, token, codeInitiallySent = false, onCompl
   const [busy, setBusy] = useState(false);
   const [recovery] = useState(createRecoveryAttempt);
   const inFlight = useRef(false);
+  const active = useRef(false);
+  const navigationGuard = usePanelNavigationGuard();
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const [previousVisibility, setPreviousVisibility] = useState(visible);
+  if (previousVisibility !== visible) {
+    setPreviousVisibility(visible);
+    if (!visible) {
+      setPassword("");
+      setConfirm("");
+    }
+  }
 
   async function submit(action: typeof stage) {
     if (inFlight.current) return;
@@ -89,6 +106,7 @@ export function PasswordReset({ email, token, codeInitiallySent = false, onCompl
       return;
     }
     inFlight.current = true;
+    const releaseNavigation = token ? navigationGuard(() => {}) : undefined;
     setBusy(true);
     try {
       if (action === "send") {
@@ -107,7 +125,7 @@ export function PasswordReset({ email, token, codeInitiallySent = false, onCompl
         await recovery.complete(email, code, password, "reset", token);
         setPassword("");
         setConfirm("");
-        await onComplete();
+        if (active.current) await onComplete();
       }
     } catch (problem) {
       if (problem instanceof AuthenticationError && problem.code === "InvalidResetGrant") {
@@ -121,6 +139,7 @@ export function PasswordReset({ email, token, codeInitiallySent = false, onCompl
         : userError(problem, "Could not complete this request. Please try again."));
     } finally {
       inFlight.current = false;
+      releaseNavigation?.();
       setBusy(false);
     }
   }
@@ -129,7 +148,8 @@ export function PasswordReset({ email, token, codeInitiallySent = false, onCompl
     <View style={{ gap: 12 }}>
       <Text style={styles.caption}>
         {stage === "send" ? "Request a code for your email sign-in."
-          : stage === "verify" ? "Enter the verification code from your email."
+          : stage === "verify" ? (token ? "Enter the verification code from your email."
+            : "If this email can reset a password, we’ll send a code. Enter it here.")
           : "Choose and confirm a new password."}
       </Text>
       {!!error && <AuthErrorNotice>{error}</AuthErrorNotice>}

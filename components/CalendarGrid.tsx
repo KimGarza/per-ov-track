@@ -292,6 +292,7 @@ export function CalendarGrid({
                   selected={!isToday && (key === selected || inRange)}
                   estimated={!!estimated}
                   predictedPeriodOutline={c.predictedPeriodOutline}
+                  predictedOutlineWidth={theme.calendar.predictedPeriodOutlineWidth}
                   fill={
                     kind
                       ? historical && !richPeriodShades && !(period && estimated) ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
@@ -340,9 +341,8 @@ export function CalendarGrid({
               {isToday && (
                 <View
                   testID="today-marker"
-                  pointerEvents="none"
                   accessible={false}
-                  style={{
+                  style={{ pointerEvents: "none",
                     position: "absolute",
                     bottom: 2,
                     width: todayDotSize,
@@ -365,6 +365,7 @@ export function DayVisual({
   selected,
   estimated,
   predictedPeriodOutline,
+  predictedOutlineWidth,
   selectedDateOutline,
   fill,
   surface,
@@ -375,7 +376,8 @@ export function DayVisual({
   phase?: EstimatedPhase;
   selected: boolean;
   estimated: boolean;
-  predictedPeriodOutline?: string;
+  predictedPeriodOutline: string;
+  predictedOutlineWidth: number;
   selectedDateOutline?: string;
   fill: string;
   surface: string;
@@ -385,12 +387,9 @@ export function DayVisual({
   const periodOutline = estimated && kind === "menstrual" ? predictedPeriodOutline : undefined;
   const shape = (color: string, outline?: string) =>
     kind === "menstrual" ? (
-      <DropMarker color={color} outline={outline} />
+      <DropMarker color={color} outline={outline} outlineWidth={predictedOutlineWidth} />
     ) : kind === "ovulation" ? (
-      <View style={StyleSheet.absoluteFill}>
-        <FlowerMarker color={color} />
-        {estimated && <View style={{ position: "absolute", inset: "18%", transform: [{ rotate: "36deg" }] }}><FlowerMarker color={mixColor(color, border, 0.35)} /></View>}
-      </View>
+      <FlowerMarker color={color} />
     ) : (
       <View
         style={[
@@ -410,25 +409,20 @@ export function DayVisual({
         top: `${(100 - size) / 2}%`,
       }}
     >
-      {shape(color, key === "fill" ? periodOutline : undefined)}
+      {key === "fill" && phase === "follicular" && !kind
+        ? <View style={[StyleSheet.absoluteFill, { borderRadius: 100, borderWidth: 1.3, borderColor: color }]} />
+        : shape(color, key === "fill" ? periodOutline : undefined)}
     </View>
   );
   return (
     <View
-      pointerEvents="none"
       accessible={false}
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}
     >
       {selected && (
         <>
           {layer(100, selectedDateOutline ?? border, "selection")}
           {layer(91, surface, "selection-gap")}
-        </>
-      )}
-      {estimated && !periodOutline && (
-        <>
-          {layer(82, mixColor(fill, border, 0.18), "estimated-edge")}
-          {layer(77, surface, "estimated-inner")}
         </>
       )}
       {(kind || phase) && layer(estimated ? 73 : 82, fill, "fill")}
@@ -453,10 +447,9 @@ export function MoonDisc({
     terminator = Math.cos(angle);
   return (
     <View
-      pointerEvents="none"
       accessible={false}
       testID="luteal-moon"
-      style={{
+      style={{ pointerEvents: "none",
         position: "absolute",
         width: "82%",
         height: "82%",
@@ -501,7 +494,7 @@ export function CalendarLegend() {
         return (
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
-            <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} size={13} />
+            <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={13} />
             <FlowerMarker color={shade(c.calendarFertile)} size={13} />
             <View style={{ width: 13, height: 13 }}>
               <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarInk} />

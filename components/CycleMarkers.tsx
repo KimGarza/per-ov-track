@@ -20,10 +20,9 @@ export function DropMarker({ color, size, outline, outlineWidth = 0.7 }: {
 }) {
   return (
     <View
-      pointerEvents="none"
       accessible={false}
       testID="menstrual-drop"
-      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
+      style={[size ? { width: size, height: size } : StyleSheet.absoluteFill, { pointerEvents: "none" }]}
     >
       <View
         style={{
@@ -54,16 +53,15 @@ export function FlowerMarker({
   size?: number;
   outlined?: boolean;
 }) {
-  if (outlined) return <View accessible={false} pointerEvents="none" style={{ width: size, height: size }}>
+  if (outlined) return <View accessible={false} style={{ pointerEvents: "none", width: size, height: size }}>
     <Svg width="100%" height="100%" viewBox="-2 -2 104 104">
       <Path d={flowerPerimeter} fill="none" stroke={color} strokeWidth={3.3} />
     </Svg>
   </View>;
   return (
     <View
-      pointerEvents="none"
       accessible={false}
-      style={size ? { width: size, height: size } : StyleSheet.absoluteFill}
+      style={[size ? { width: size, height: size } : StyleSheet.absoluteFill, { pointerEvents: "none" }]}
     >
       {Array.from({ length: 5 }, (_, index) => {
         const angle = ((index * 72 - 90) * Math.PI) / 180;
@@ -104,10 +102,9 @@ const flowerPerimeter = "M74.1 16.8 A26 26 0 0 1 89 62.7 A26 26 0 0 1 50 91 A26 
 export function TodayOutline({ kind, color }: { kind?: CycleKind; color: string }) {
   return (
     <View
-      pointerEvents="none"
       accessible={false}
       testID="today-outline"
-      style={{ position: "absolute", inset: "3%" }}
+      style={{ pointerEvents: "none", position: "absolute", inset: "3%" }}
     >
       {kind === "menstrual" ? (
         <DropMarker color="transparent" outline={color} outlineWidth={1.3} />
@@ -125,10 +122,9 @@ export function TodayOutline({ kind, color }: { kind?: CycleKind; color: string 
 export function OtherBleedingMarker({ bleeding, red }: { bleeding: BleedingAmount; red: string }) {
   return (
     <View
-      pointerEvents="none"
       accessible={false}
       testID="other-bleeding-marker"
-      style={{ position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}
+      style={{ pointerEvents: "none", position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}
     >
       <DropMarker color={bleedingColor(bleeding, red)} />
     </View>

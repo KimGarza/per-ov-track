@@ -129,6 +129,7 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
       return { status: 422, body: { error: 'Your password does not meet the requirements.' } };
 
     const client = await db.connect();
+    let resetLock;
     try {
       await client.query('BEGIN');
       const findReset = (lock = false) => client.query(
@@ -145,6 +146,16 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
         await client.query('ROLLBACK');
         return deny();
       }
+      if (purpose === 'reset') {
+        const { rows: [lock] } = await client.query(
+          'SELECT pg_try_advisory_lock(hashtextextended($1, 20261215)) AS acquired', [candidate.account_sub],
+        );
+        if (!lock.acquired) {
+          await client.query('ROLLBACK');
+          return { status: 503, body: { error: 'Password change is already processing. Try again shortly.' } };
+        }
+        resetLock = candidate.account_sub;
+      }
       await lockAccountLifecycle(client, candidate.account_sub);
       const lockedReset = async () => {
         const { rows: [reset] } = await findReset(true);
@@ -157,9 +168,22 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
         await client.query('ROLLBACK');
         return deny();
       }
+      let previousCutoff;
+      const restoreCutoff = async () => {
+        if (previousCutoff) await client.query(
+          'UPDATE auth_password_reset_cutoffs SET reset_at=$2::timestamptz WHERE cognito_sub=$1',
+          [candidate.account_sub, previousCutoff],
+        );
+        else await client.query('DELETE FROM auth_password_reset_cutoffs WHERE cognito_sub=$1', [candidate.account_sub]);
+      };
       if (purpose === 'reset') {
         // The cutoff must survive an API crash and cover the external Lambda's
         // execution window. Later sign-ins are accepted even after an interruption.
+        const { rows: [previous] } = await client.query(
+          'SELECT reset_at::text AS cutoff FROM auth_password_reset_cutoffs WHERE cognito_sub=$1',
+          [candidate.account_sub],
+        );
+        previousCutoff = previous?.cutoff;
         await client.query(
           `INSERT INTO auth_password_reset_cutoffs(cognito_sub,reset_at)
            VALUES($1,clock_timestamp()+INTERVAL '1 minute')
@@ -171,15 +195,15 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
         await lockAccountLifecycle(client, candidate.account_sub);
         reset = await lockedReset();
         if (!reset) {
-          await client.query('ROLLBACK');
+          if (!await hasDeletionRecord(client, candidate.account_sub)) await restoreCutoff();
+          await client.query('COMMIT');
           return deny();
         }
       }
       const result = await setPassword(reset.username, reset.subject, email, password, purpose);
-      // A definite response ends the temporary block. A thrown error leaves
-      // the bounded cutoff in place, preserving revocation of earlier sessions.
       if (purpose === 'reset') {
-        await client.query(
+        if (!result.updated) await restoreCutoff();
+        else await client.query(
           'UPDATE auth_password_reset_cutoffs SET reset_at=clock_timestamp() WHERE cognito_sub=$1',
           [reset.account_sub],
         );
@@ -197,25 +221,39 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
       await client.query('ROLLBACK');
       throw error;
     } finally {
+      if (resetLock) {
+        try {
+          await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 20261215))', [resetLock]);
+        } catch (error) {
+          client.release(error);
+          throw error;
+        }
+      }
       client.release();
     }
   }
 
   if (action === 'start') {
+    const publicReset = !account && purpose === 'reset';
+    const acknowledged = success({ requested: true });
     const recipient = identity ?? await lookup(email, purpose);
-    if (!recipient) return success({ requested: false });
+    if (!recipient) return publicReset ? acknowledged : success({ requested: false });
     const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
     const reservation = { emailKey, identity: recipient, purpose, codeDigest: digest(secret, 'code', [emailKey, code]),
       cooldownKey: digest(secret, 'cooldown', email), deliveryKey: digest(secret, 'request', email) };
     const blocked = await reserveCode(db, reservation);
-    if (blocked) return blocked;
+    if (blocked) return publicReset ? acknowledged : blocked;
     try {
       await send({ email, code, deliver: true, purpose });
     } catch (error) {
       await releaseUndeliveredCode(db, reservation);
+      if (publicReset) {
+        console.error('Password reset delivery could not be confirmed', { name: error.name });
+        return acknowledged;
+      }
       throw error;
     }
-    return success({ requested: true });
+    return acknowledged;
   }
 
   if (typeof body.code !== 'string' || !/^\d{8}$/.test(body.code)) return deny();

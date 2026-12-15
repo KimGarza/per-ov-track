@@ -312,7 +312,7 @@ export function CycleEditor({
               </Text>
             </Pressable>
           </View>
-          <View pointerEvents={busy ? "none" : "auto"}>
+          <View style={{ pointerEvents: busy ? "none" : "auto" }}>
             <MonthNavigation
               month={month}
               onChange={changeMonth}

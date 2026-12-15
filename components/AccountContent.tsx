@@ -10,7 +10,8 @@ import { AuthenticationError } from "@/src/services/cognito";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePanelNavigationGuard } from "./PanelNavigationGuard";
 import {
   ActivityIndicator,
   Alert,
@@ -47,6 +48,27 @@ export function AccountContent({
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [panelState, setPanelState] = useState({ section, passwordVisited: section === "password" });
+  const passwordVisited = panelState.passwordVisited || section === "password";
+  if (panelState.section !== section) {
+    setPanelState({ section, passwordVisited });
+    if (section !== "delete-account") {
+      setShowReauthentication(false);
+      setReauthPassword("");
+      setMessage("");
+    }
+  }
+  const deletion = useRef<"idle" | "verifying" | "confirming" | "deleting">("idle");
+  const active = useRef(false);
+  const navigationGuard = usePanelNavigationGuard();
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => {
+    if (section !== "delete-account") deletion.current = "idle";
+  }, [section]);
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   const { store, write } = useSync();
   const avatar = (store ? visible(store, "avatar")?.id : "flower") ?? "flower";
@@ -65,31 +87,42 @@ export function AccountContent({
     }
   }
   const confirmDelete = (token: string) => {
+    if (!active.current) return;
+    deletion.current = "confirming";
+    const cancel = () => {
+      if (deletion.current === "confirming") deletion.current = "idle";
+    };
+    const confirm = () => {
+      if (!active.current || deletion.current !== "confirming") return;
+      deletion.current = "deleting";
+      void deleteAccount(token);
+    };
     if (Platform.OS === "web") {
       if (
         globalThis.confirm(
           "Permanently delete your account and saved cycle data? This cannot be undone.",
         )
       )
-        void deleteAccount(token);
+        confirm();
+      else cancel();
       return;
     }
     Alert.alert(
       "Delete your account permanently?",
       "This permanently deletes your Crimson Rhythm account and its saved cycle data. This cannot be undone. Internet is required.",
       [
-        { text: "Cancel", style: "cancel" },
+        { text: "Cancel", style: "cancel", onPress: cancel },
         {
           text: "Delete account",
           style: "destructive",
-          onPress: () => {
-            void deleteAccount(token);
-          },
+          onPress: confirm,
         },
       ],
+      { cancelable: true, onDismiss: cancel },
     );
   };
   function beginDeletion() {
+    if (deletion.current !== "idle") return;
     if (!session || !base) {
       setMessage("Connect to the internet to delete your account.");
       return;
@@ -102,11 +135,14 @@ export function AccountContent({
   }
 
   async function reauthenticateForDeletion(method: "password" | "Google" | "SignInWithApple") {
+    if (deletion.current !== "idle") return;
+    deletion.current = "verifying";
+    const releaseNavigation = navigationGuard(() => {});
     setBusy(true);
     setMessage("");
     try {
       const token = await reauthenticate(method, reauthPassword);
-      if (token) {
+      if (token && active.current && deletion.current === "verifying") {
         setShowReauthentication(false);
         setReauthPassword("");
         confirmDelete(token);
@@ -114,12 +150,15 @@ export function AccountContent({
     } catch (error) {
       setMessage(error instanceof AuthenticationError ? error.message : userError(error, "Could not verify your sign-in. Please try again."));
     } finally {
+      if (deletion.current === "verifying") deletion.current = "idle";
+      releaseNavigation();
       setBusy(false);
     }
   }
 
   async function deleteAccount(token: string) {
-    setBusy(true);
+    const releaseNavigation = navigationGuard(() => {});
+    setDeleting(true);
     setMessage("");
     try {
       const result = await apiDelete<{ deleted: boolean; pending?: boolean }>("/users/me", { token });
@@ -143,9 +182,11 @@ export function AccountContent({
             () => {},
           );
       }
-      if (result.pending) setSignedOutNotice("Your account is disabled and deletion is still processing.");
-      await signOut().catch(() => {});
-      router.replace("/welcome");
+      if (active.current) {
+        if (result.pending) setSignedOutNotice("Your account is disabled and deletion is still processing.");
+        await signOut().catch(() => {});
+        router.replace("/welcome");
+      }
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         setShowReauthentication(true);
@@ -154,7 +195,9 @@ export function AccountContent({
         setMessage(userError(error, "Could not confirm deletion. Try again or contact support."));
       }
     } finally {
-      setBusy(false);
+      releaseNavigation();
+      deletion.current = "idle";
+      setDeleting(false);
     }
   }
   return (
@@ -271,8 +314,10 @@ export function AccountContent({
           </ActionButton>
         </>
       )}
-      {section === "password" && session && (
-        <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} onComplete={signOut} />
+      {passwordVisited && session && (
+        <View style={section === "password" ? undefined : { display: "none" }}>
+          <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} visible={section === "password"} onComplete={signOut} />
+        </View>
       )}
       {section === "delete-account" && (
         <View style={{ gap: 16 }}>
@@ -283,11 +328,12 @@ export function AccountContent({
           </Text>
           <ActionButton
             variant="danger"
-            disabled={busy}
+            disabled={busy || deleting}
             onPress={beginDeletion}
           >
-            Delete account
+            {deleting ? "Deleting account…" : "Delete account"}
           </ActionButton>
+          {deleting && <Text accessibilityLiveRegion="polite" style={g.caption}>Deleting your account and saved records…</Text>}
           {showReauthentication && (
             <View style={{ gap: 8 }}>
               <Text style={{ color: theme.colors.text }}>Verify your sign-in to continue.</Text>

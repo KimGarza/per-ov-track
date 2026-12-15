@@ -25,7 +25,7 @@ export function FlowerMood({ mood, selected = false, small = false }: { mood: st
   const sleepy = mood === 'Calm' || mood === 'Tired';
   const worried = mood === 'Emotional' || mood === 'Anxious';
   const ink = theme.colors.text;
-  return <View accessible={false} pointerEvents="none" style={{ width: size, height: size }}>
+  return <View accessible={false} style={{ pointerEvents: "none", width: size, height: size }}>
     <PiFlowerFill size={size} color={selected ? theme.colors.roseSoft : theme.colors.roseWash} />
     <View style={{ position: 'absolute', left: size * 0.2, top: size * 0.2, width: size * 0.6, height: size * 0.6, borderRadius: size, borderWidth: 0.8, borderColor: ink, backgroundColor: theme.colors.surface, alignItems: 'center' }}>
       <View style={{ flexDirection: 'row', gap: size * 0.11, marginTop: size * 0.19 }}>

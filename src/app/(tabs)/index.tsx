@@ -42,9 +42,10 @@ import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import { dateKey, parseDate, type JournalEntry } from "@/utils/cycle";
 import { dailyVerse } from "@/utils/faith";
 import { cycleTimeline, cycleViewRange } from "@/utils/cycleModel";
+import { calendarViewLabels, calendarViewReducer, calendarViews, initialCalendarView, type CalendarView } from "@/utils/calendarView";
 import { ChapelArtworkCard } from "@/components/ChapelArtworkCard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   Image,
   Pressable,
@@ -59,9 +60,6 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
-const calendarViews = ["month", "agenda", "cycle"] as const;
-const calendarViewLabels = { month: "Month", cycle: "Cycle", agenda: "Day-by-day" };
-type CalendarView = (typeof calendarViews)[number];
 type Editor = { type: "day"; day: string; field?: keyof JournalEntry } | null;
 export default function HomeScreen() {
   const { name, theme, styles: g } = useAppTheme();
@@ -91,7 +89,7 @@ export default function HomeScreen() {
     setCalendarOffset(current => current?.x === x && current.y === y ? current : { x, y });
   };
   const calendarMoonlight = name === "sanctuary" && calendarOffset && (
-    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}>
+    <View accessible={false} style={[{ pointerEvents: "none" }, StyleSheet.absoluteFill, { overflow: "hidden", borderRadius: theme.radius.card }]}>
       <GothicMoonlight width={viewport.width} height={moonlightHeight} x={moonlightInset + calendarOffset.x} y={calendarOffset.y} />
     </View>
   );
@@ -102,8 +100,7 @@ export default function HomeScreen() {
   });
   const { profile } = useAuth();
   const preferenceKey = profile?.sub ? `crimson:calendar-view:${profile.sub}` : undefined;
-  const [view, setView] = useState<CalendarView>("month");
-  const [defaultView, setDefaultView] = useState<CalendarView>("month");
+  const [{ view, defaultView }, dispatchView] = useReducer(calendarViewReducer, initialCalendarView);
   const [expanded, setExpanded] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
   const [focus, setFocus] = useState(() => parseDate(today));
@@ -111,10 +108,7 @@ export default function HomeScreen() {
     if (!preferenceKey) return;
     let active = true;
     void AsyncStorage.getItem(preferenceKey).then((saved) => {
-      if (active && calendarViews.some((option) => option === saved)) {
-        setDefaultView(saved as CalendarView);
-        setView((current) => current === "month" ? saved as CalendarView : current);
-      }
+      if (active) dispatchView({ type: "loaded", value: saved });
     }).catch(() => {});
     return () => { active = false; };
   }, [preferenceKey]);
@@ -125,7 +119,7 @@ export default function HomeScreen() {
     setPreferenceError(false);
     try {
       await AsyncStorage.setItem(preferenceKey, option);
-      setDefaultView(option);
+      dispatchView({ type: "saved", value: option });
     } catch {
       setPreferenceError(true);
     } finally {
@@ -316,7 +310,7 @@ export default function HomeScreen() {
                               }}
                               onPress={() => {
                                 if (option === "cycle" && selected) setFocus(parseDate(selected));
-                                setView(option);
+                                dispatchView({ type: "select", value: option });
                               }}
                               onLongPress={() => void saveDefaultView(option)}
                               style={s.viewTabSelect}
@@ -363,7 +357,7 @@ export default function HomeScreen() {
                   <CalendarArtwork />
                   {calendarMoonlight}
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
-                  <View pointerEvents="box-none" style={s.calendarContent}>
+                  <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
                     {calendarHeader}
                     <View style={s.gridContent}>
                       <CalendarGrid

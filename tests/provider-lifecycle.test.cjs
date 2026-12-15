@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm"),
   fs = require("node:fs"),
   ts = require("typescript");
-function harness(file, modules) {
+function harness(file, modules, { native = {}, env = {} } = {}) {
   const slots = [];
   let cursor = 0,
     pending = [];
@@ -54,7 +54,7 @@ function harness(file, modules) {
   let monotonic = 100;
   const context = {
     exports,
-    process: { env: {} },
+    process: { env },
     Date,
     performance: { now: () => monotonic },
     setTimeout: (fn, ms) => {
@@ -86,6 +86,7 @@ function harness(file, modules) {
                     },
                   },
                   Platform: { OS: "android" },
+                  ...native,
                 }
               : modules(name),
   };
@@ -115,6 +116,60 @@ function harness(file, modules) {
     setMonotonic: (value) => (monotonic = value),
   };
 }
+
+test("Account options preserve the mounted password form on Back and prevent duplicate deletion", async () => {
+  const alerts = [];
+  let requests = 0;
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const h = harness("components/AccountContent.tsx", name => {
+    if (name.endsWith("/AuthProvider")) return {
+      useAuth: () => ({ profile: { sub: "account", email: "user@example.test" },
+        session: { idToken: "token" }, signOut: async () => {} }),
+    };
+    if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
+    if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
+    if (name.endsWith("/ActionButton")) return { ActionButton: "action" };
+    if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true };
+    if (name.endsWith("/api")) return { apiDelete: () => { requests += 1; return pending; } };
+    if (name === "./PasswordReset") return { AccountPasswordReset: "password-reset" };
+    if (name === "./PanelNavigationGuard") return { usePanelNavigationGuard: () => () => () => {} };
+    if (name.includes("sync/engine")) return { removeAccountStore: async () => {} };
+    if (name === "@react-native-async-storage/async-storage") return { default: { removeItem: async () => {}, multiRemove: async () => {} }, __esModule: true };
+    if (name === "expo-secure-store") return { deleteItemAsync: async () => {} };
+    if (name === "expo-router") return { router: { replace() {} } };
+    return {};
+  }, {
+    native: { View: "view", Text: "text", Alert: { alert: (_, __, buttons) => alerts.push(buttons) } },
+    env: { EXPO_PUBLIC_API_URL: "https://api.example.test" },
+  });
+  const render = section => h.render("AccountContent", { section, onNavigate() {} });
+  const locate = (node, check) => {
+    if (Array.isArray(node)) return node.map(child => locate(child, check)).find(Boolean);
+    if (!node || typeof node !== "object") return undefined;
+    if (check(node)) return node;
+    return locate(node.props?.children, check);
+  };
+  const passwordForm = section => locate(render(section), node => node.type === "password-reset");
+  assert.equal(passwordForm("password").props.visible, true);
+  assert.equal(passwordForm("account-options").props.visible, false);
+  assert.equal(passwordForm("password").props.visible, true);
+  const action = () => locate(render("delete-account"), node => node.type === "action" && node.props.variant === "danger").props;
+  const first = action();
+  first.onPress();
+  first.onPress();
+  assert.equal(alerts.length, 1);
+  alerts[0][0].onPress();
+  action().onPress();
+  assert.equal(alerts.length, 2);
+  alerts[1][1].onPress();
+  alerts[1][1].onPress();
+  assert.equal(requests, 1);
+  assert.equal(action().children, "Deleting account…");
+  finish({ deleted: true });
+  await h.flush();
+});
+
 const session = {
   idToken: "token",
   accessToken: "access",

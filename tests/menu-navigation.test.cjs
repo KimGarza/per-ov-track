@@ -40,3 +40,19 @@ test('switching from a nested account page clears its history; close clears ever
   assert.equal(closed.open, false);
   assert.equal(reduce(closed, { type: 'open' }).pages.length, 0);
 });
+
+test('calendar View options preserve an explicit view or new default when an old preference loads late', () => {
+  const result = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').join(__dirname, '../utils/calendarView.ts'), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: result });
+  const { calendarViews, calendarViewReducer, initialCalendarView } = result;
+  assert.deepEqual(Array.from(calendarViews), ['month', 'agenda', 'cycle']);
+  assert.equal(calendarViewReducer(initialCalendarView, { type: 'loaded', value: 'cycle' }).view, 'cycle');
+  assert.equal(calendarViewReducer(initialCalendarView, { type: 'loaded', value: 'day' }), initialCalendarView);
+  const selected = calendarViewReducer(initialCalendarView, { type: 'select', value: 'month' });
+  const loaded = calendarViewReducer(selected, { type: 'loaded', value: 'cycle' });
+  assert.equal(loaded.view, 'month');
+  assert.equal(loaded.defaultView, 'cycle');
+  const saved = calendarViewReducer(loaded, { type: 'saved', value: 'agenda' });
+  assert.equal(calendarViewReducer(saved, { type: 'loaded', value: 'cycle' }), saved);
+});

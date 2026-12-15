@@ -225,7 +225,7 @@ function DayEditorForm({
         onClose={onClose}
       >
         <View style={[g.card, g.stack, { alignItems: "center" }]}>
-          {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
+          {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
           <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
           <Text style={g.caption}>You can log this day when it arrives.</Text>
         </View>

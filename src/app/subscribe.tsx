@@ -25,7 +25,7 @@ export default function SubscribeScreen() {
   return (
     <SafeAreaView style={g.screen}>
       {blocked && (
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", inset: 0, padding: 18 }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ pointerEvents: "none", position: "absolute", inset: 0, padding: 18 }}>
           <View style={g.card}>
             <Text style={g.heading}>{parseDate(today).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
             <CalendarGrid month={parseDate(today)} today={today} days={{}} onSelect={() => {}} />
