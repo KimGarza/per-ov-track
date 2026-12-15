@@ -134,6 +134,7 @@ function RootLayoutNav() {
         <Stack initialRouteName="index" screenOptions={textured ? { contentStyle: { backgroundColor: "transparent" } } : undefined}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+          <Stack.Screen name="consumer-health-privacy" options={{ title: "Consumer Health Data Privacy Policy" }} />
           <Stack.Screen name="terms" options={{ title: "Terms of Use" }} />
           <Stack.Screen
             name="delete-account"

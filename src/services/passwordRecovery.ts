@@ -33,9 +33,10 @@ async function recover<T>(action: RecoveryAction, email: string, purpose: Recove
   }
 }
 
-export async function requestRecoveryCode(email: string, purpose: RecoveryPurpose = "reset", token?: string) {
+export async function requestRecoveryCode(email: string, purpose: RecoveryPurpose = "reset", token?: string, ageTicket?: string) {
   try {
-    const result = await recover<{ requested: boolean; retryAfterSeconds?: number }>('start', email, purpose, {}, token);
+    const result = await recover<{ requested: boolean; retryAfterSeconds?: number }>('start', email, purpose,
+      purpose === "signup" && ageTicket ? { ageTicket } : {}, token);
     if (!result.requested && typeof result.retryAfterSeconds === 'number' && result.retryAfterSeconds >= 1) {
       throw new AuthenticationError(
         'RecoveryInProgress',

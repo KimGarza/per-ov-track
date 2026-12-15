@@ -95,7 +95,7 @@ async function saveSignInMethod(client, userId, provider, subject) {
 }
 
 // Called within a transaction, only with verified gateway claims.
-export async function provisionAccount(client, claims, { hasNativePassword = false } = {}) {
+export async function provisionAccount(client, claims, { hasNativePassword = false, authorizeEnrollment, saveEnrollment } = {}) {
   const sub = claims.sub;
   if (!sub) throw new Error('Identity missing');
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : null;
@@ -124,6 +124,7 @@ export async function provisionAccount(client, claims, { hasNativePassword = fal
     throw new Error('Account unavailable');
   if (user && user.account_status !== 'active') throw new Error('Account unavailable');
 
+  const enrollment = await authorizeEnrollment?.(user);
   const created = !user;
   if (created) {
     const inserted = await client.query(
@@ -161,6 +162,7 @@ export async function provisionAccount(client, claims, { hasNativePassword = fal
     for (const { provider, subject } of signInMethods(claims, identities, hasNativePassword))
       await saveSignInMethod(client, user.id, provider, subject);
   }
+  await saveEnrollment?.(user.id, enrollment);
   return { user, created };
 }
 

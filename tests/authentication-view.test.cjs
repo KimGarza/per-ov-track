@@ -60,6 +60,10 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
               }),
             };
           if (name === "./DevAccountReset") return { DevAccountReset: () => null };
+          if (name === "./AgeEnrollment") return { AgeEnrollment: () => null };
+          if (name === "./PrivacyNotices") return {
+            HealthPrivacyLink: () => React.createElement(native.Text, null, "Consumer Health Data Privacy Policy"),
+          };
           if (name.endsWith("/ThemeProvider"))
             return {
               useAppTheme: () => ({
@@ -128,7 +132,10 @@ test("signin, verification and password recovery expose the appropriate dedicate
     }
     if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
     if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New password|Confirm password)"/);
-    if (mode === "signin") assert.doesNotMatch(html, /role="checkbox"|Privacy Policy|Terms and Conditions/i);
+    if (mode === "signin") {
+      assert.doesNotMatch(html, /role="checkbox"|Terms and Conditions/i);
+      assert.match(html, /Consumer Health Data Privacy Policy/);
+    }
   }
 });
 

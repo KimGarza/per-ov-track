@@ -52,8 +52,8 @@ type AuthContextValue = {
   acceptTerms: () => Promise<void>;
   session: Session | null;
   profile: Profile | null;
-  signIn: (provider: 'Google' | 'SignInWithApple') => Promise<void>;
-  signInWithEmail: (email: string, password: string, acceptedTerms?: boolean) => Promise<void>;
+  signIn: (provider: 'Google' | 'SignInWithApple', enrollmentTicket: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string, acceptedTerms?: boolean, enrollmentTicket?: string) => Promise<void>;
   signInVerifiedEmail: (email: string, confirmationSession: string, acceptedTerms: boolean) => Promise<void>;
   reauthenticate: (method: 'Google' | 'SignInWithApple' | 'password', password?: string) => Promise<string | undefined>;
   signOut: () => Promise<void>;
@@ -130,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       next: Session,
       attempt = generation.current,
       acceptedTerms = false,
+      enrollment?: { ticket: string; federated?: boolean },
     ) => {
       if (attempt !== generation.current) {
         await revokeSession(next, false);
@@ -137,9 +138,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       let result;
       try {
-        result = await initializeAccount(next.idToken, acceptedTerms);
+        result = await initializeAccount(next.idToken, acceptedTerms, enrollment);
       } catch (error) {
         reportError('auth.account-initialization', error);
+        if (accountStatus(error) === 412) {
+          await revokeSession(next, false);
+          throw new AuthenticationError('AgeEnrollmentRequired', 'Complete the age check or parent approval for this account.');
+        }
         if (accountStatus(error) === 409) throw new AuthenticationError('AccountConflict', 'There was a problem creating your account.');
         if (accountStatus(error) === 403) throw new AuthenticationError('AccountUnavailable', 'This account is unavailable. Contact support if you need help.');
         throw new AuthenticationError('AccountInitializationFailed', 'You signed in, but we couldn’t open your account. Please try again.');
@@ -160,9 +165,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
   const signInWithEmail = useCallback(
-    async (email: string, password: string, acceptedTerms = false) => {
+    async (email: string, password: string, acceptedTerms = false, enrollmentTicket?: string) => {
       const attempt = ++generation.current;
-      await finishSignIn(await emailSignIn(email, password), attempt, acceptedTerms);
+      await finishSignIn(await emailSignIn(email, password), attempt, acceptedTerms,
+        enrollmentTicket ? { ticket: enrollmentTicket } : undefined);
     },
     [finishSignIn],
   );
@@ -212,10 +218,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
-  const signIn = useCallback(async (provider: 'Google' | 'SignInWithApple') => {
+  const signIn = useCallback(async (provider: 'Google' | 'SignInWithApple', enrollmentTicket: string) => {
     const attempt = ++generation.current;
     const next = await federatedSession(provider);
-    if (next) await finishSignIn(next, attempt);
+    if (next) await finishSignIn(next, attempt, false, { ticket: enrollmentTicket, federated: true });
   }, [federatedSession, finishSignIn]);
 
   useEffect(() => {

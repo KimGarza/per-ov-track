@@ -28,6 +28,7 @@ import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
 import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
+import { approveParent, cleanEnrollment, enrollmentAction, enrollmentForAccount, enrollmentRequired, parentAccount, recordEnrollment, startNativeEnrollment, withdrawPendingConsent } from './age-enrollment.mjs';
 
 const secrets = new SecretsManagerClient({});
 const emailClient = new SESv2Client({});
@@ -112,6 +113,8 @@ function recoveryBody(event) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
   return body;
 }
+const sendParentMail = (message) => relay('parent-consent-email', message);
+
 async function deleteIdentity(sub, username) {
   if (process.env.EXTERNAL_RELAY_NAME) {
     await relay('delete-identity', { sub, username });
@@ -134,6 +137,31 @@ async function deleteIdentity(sub, username) {
   );
 }
 export async function handler(event) {
+  if (!event?.requestContext && ['start-native-enrollment', 'approve-parent-consent', 'export-child-account', 'delete-child-account'].includes(event?.internalOperation)) {
+    try {
+      const db = await rawPool();
+      const secret = await freeAccessKey();
+      if (event.internalOperation === 'start-native-enrollment')
+        return { allowed: await startNativeEnrollment(db, secret, event) };
+      if (event.internalOperation === 'approve-parent-consent') {
+        const approved = await approveParent({ db, secret, input: event, sendParentMail });
+        return json(approved.status, approved.body);
+      }
+      const subject = await parentAccount(db, secret, event);
+      if (!subject && event.internalOperation === 'delete-child-account' && await withdrawPendingConsent(db, secret, event))
+        return json(202, { accepted: true });
+      if (!subject) return json(404, { error: 'Verified parent and child account could not be matched.' });
+      if (event.internalOperation === 'export-child-account') {
+        const page = await exportAccountPage(db, subject, event.cursor);
+        return json(page.status, page.body);
+      }
+      await requestDeletion(db, subject);
+      return json(202, { accepted: true });
+    } catch (error) {
+      console.error('Account enrollment operation unavailable', { operation: event.internalOperation, code: error.code });
+      return json(503, { error: 'Enrollment operation unavailable.' });
+    }
+  }
   // Browsers send preflight without bearer credentials. API Gateway owns CORS headers.
   if (event?.requestContext?.http?.method === 'OPTIONS') {
     return {
@@ -203,11 +231,26 @@ export async function handler(event) {
     await compactSync(await rawPool());
     const db = await rawPool();
     await cleanPasswordRecovery(db);
+    await cleanEnrollment(db);
     await db.query('DELETE FROM auth_session_revocations WHERE expires_at<=NOW()');
     return json(200, result);
   }
   const method = event.requestContext?.http?.method;
   const path = event.rawPath ?? '';
+  if (method === 'POST' && path.endsWith('/auth/enrollment')) {
+    let input;
+    try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid enrollment request.' }); }
+    try {
+      const enrollment = await enrollmentAction({
+        db: await rawPool(), secret: await freeAccessKey(), input,
+        ip: event.requestContext.http.sourceIp ?? 'unknown', sendParentMail,
+      });
+      return json(enrollment.status, enrollment.body);
+    } catch (error) {
+      console.error('Account enrollment unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Account enrollment is temporarily unavailable.' });
+    }
+  }
   if (method === 'GET' && path.endsWith('/health'))
     return json(200, { status: 'ok' });
   // Internal database health check. API Gateway's catch-all route still requires Cognito JWT.
@@ -238,6 +281,9 @@ export async function handler(event) {
     }
     const started = Date.now();
     try {
+      if (recovery === 'start' && body.purpose === 'signup' && !await startNativeEnrollment(
+        await rawPool(), await freeAccessKey(), { email: body.email, ticket: body.ageTicket },
+      )) return json(412, { error: enrollmentRequired().message });
       const result = await handlePasswordRecovery({
         action: recovery, body, ip: event.requestContext.http.sourceIp ?? 'unknown',
         ...await recoveryServices(await rawPool()),
@@ -257,7 +303,11 @@ export async function handler(event) {
   let userId;
   try {
     const db = await rawPool();
-    userId = (await accountForSubject(db, authSubject))?.cognito_sub ?? authSubject;
+    const account = await accountForSubject(db, authSubject);
+    userId = account?.cognito_sub ?? authSubject;
+    if (!account && !path.endsWith('/users/me/sync') && !path.endsWith('/auth/sign-out') &&
+        !(method === 'DELETE' && path.endsWith('/users/me')))
+      return json(412, { error: enrollmentRequired().message });
     if (!(method === 'DELETE' && path.endsWith('/users/me')) &&
         (await hasDeletionRecord(db, authSubject) ||
           (userId !== authSubject && await hasDeletionRecord(db, userId))))
@@ -508,10 +558,20 @@ export async function handler(event) {
       const client = await db.connect();
       try {
         await client.query('BEGIN');
-        const { user, created } = await provisionAccount(client, identityClaims, { hasNativePassword: profile?.hasNativePassword });
+        const secret = await freeAccessKey();
+        const federated = /^(google|signinwithapple)_/i.test(username ?? '');
+        const { user, created } = await provisionAccount(client, identityClaims, {
+          hasNativePassword: profile?.hasNativePassword,
+          authorizeEnrollment: (existing) => existing && !input?.ageTicket ? null : enrollmentForAccount(client, secret, {
+            ticket: input?.ageTicket, accountEmail: claims.email,
+            method: federated || (identityClaims.identities && input?.federatedEnrollment === true) ? 'federated' : 'native',
+            user: existing,
+          }),
+          saveEnrollment: (id, enrollment) => recordEnrollment(client, id, enrollment),
+        });
         const acceptedCurrentTerms = input?.termsAccepted === true && input.termsVersion === '2026-12-02';
         if (acceptedCurrentTerms) await client.query('UPDATE users SET terms_version=$2, terms_accepted_at=COALESCE(terms_accepted_at,NOW()) WHERE cognito_sub=$1', [user.cognito_sub, input.termsVersion]);
-        await freeAccessFor(client, user, claims, await freeAccessKey());
+        await freeAccessFor(client, user, claims, secret);
         const consent = await client.query('SELECT terms_version FROM users WHERE cognito_sub=$1', [user.cognito_sub]);
         await client.query('COMMIT');
         return json(200, {
@@ -532,6 +592,7 @@ export async function handler(event) {
         client.release();
       }
     } catch (error) {
+      if (error.code === 'AGE_ENROLLMENT_REQUIRED') return json(412, { error: error.message });
       if (error.code === 'ACCOUNT_LINK_CONFLICT' || error.code === '23505')
         return json(409, { error: 'This sign-in method could not be linked. Contact support.' });
       if (error.code === 'TERMS_REQUIRED') return json(428, { error: 'TERMS_REQUIRED' });

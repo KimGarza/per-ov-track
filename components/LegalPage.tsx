@@ -2,9 +2,10 @@ import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
 import { ActionButton } from './ActionButton';
 import { LegalContent } from './LegalContent';
+import { PrivacyNotice } from './PrivacyNotices';
 import { useAppTheme } from './ThemeProvider';
 
-export function LegalPage({ terms = false }: { terms?: boolean }) {
+export function LegalPage({ terms = false, health = false }: { terms?: boolean; health?: boolean }) {
   const { styles: g } = useAppTheme();
   return (
     <ScrollView style={g.screen} contentContainerStyle={g.content}>
@@ -14,7 +15,7 @@ export function LegalPage({ terms = false }: { terms?: boolean }) {
       }}>
         Back
       </ActionButton>
-      <LegalContent terms={terms} />
+      {health ? <PrivacyNotice health /> : <LegalContent terms={terms} />}
     </ScrollView>
   );
 }

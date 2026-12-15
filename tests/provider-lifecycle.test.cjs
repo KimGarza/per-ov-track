@@ -576,6 +576,7 @@ test("late account initialization cannot overwrite a newer sign-in", async () =>
 });
 
 function recoveryFormFixture() {
+  const enrollmentTicket = "a".repeat(43);
   class AuthenticationError extends Error {
     constructor(code, message) {
       super(message);
@@ -649,6 +650,9 @@ function recoveryFormFixture() {
     find(props => props.accessibilityRole === "checkbox").onPress();
     action("Create account").onPress();
     await h.flush();
+    assert.equal(requests.length, 0);
+    find(props => props.method === "native" && props.onContinue).onContinue(enrollmentTicket);
+    await h.flush();
   };
   return { start, field, action, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
     setSendFailure: value => { failSend = value; }, clears: () => clearCount };
@@ -692,7 +696,7 @@ test("password enrollment falls back to sign-in if automatic sign-in fails", asy
   form.action("Verify email").onPress();
   await form.flush();
   assert.deepEqual(form.completions, [["first@example.test", "12345678", "Good!123", "signup"]]);
-  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", true]]);
+  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", true, "a".repeat(43)]]);
   assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "yes"]]);
   assert.equal(form.replacements.length, 1);
   assert.equal(form.replacements[0].pathname, "/sign-in");
