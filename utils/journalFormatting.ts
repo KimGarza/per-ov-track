@@ -1,29 +1,43 @@
-import type { DiaryFontRun, DiaryFormatting, DiaryStyle } from "./cycle";
+import type { DiaryTextRun, DiaryFormatting, DiaryStyle } from "./cycle";
 
 export type JournalRecord = { entry: string; format: DiaryStyle };
 
-function compact(runs: DiaryFontRun[]) {
-  const result: DiaryFontRun[] = [];
+function compact(runs: DiaryTextRun[]) {
+  const result: DiaryTextRun[] = [];
   for (const run of runs.sort((a, b) => a.start - b.start)) {
     const previous = result.at(-1);
-    if (previous?.end === run.start && previous.font === run.font) previous.end = run.end;
+    if (previous?.end === run.start && previous.font === run.font && previous.ink === run.ink && previous.highlight === run.highlight) previous.end = run.end;
     else result.push({ ...run });
   }
   return result;
 }
 
-export function applyJournalFont(runs: DiaryFontRun[], start: number, end: number, font: DiaryFormatting["font"]) {
-  return compact([
-    ...runs.flatMap(run => [
-      ...(run.start < start ? [{ ...run, end: Math.min(run.end, start) }] : []),
-      ...(run.end > end ? [{ ...run, start: Math.max(run.start, end) }] : []),
-    ]),
-    { start, end, font },
-  ]);
+export function styleJournalRange(runs: DiaryTextRun[], start: number, end: number, formatting: Partial<DiaryFormatting>) {
+  if (end <= start || !Object.keys(formatting).length) return runs;
+  const boundaries = [...new Set([start, end, ...runs.flatMap(run => [run.start, run.end])])].sort((a, b) => a - b);
+  let index = 0;
+  return compact(boundaries.slice(0, -1).flatMap((from, i) => {
+    const to = boundaries[i + 1];
+    while (index < runs.length && runs[index].end <= from) index++;
+    const run = runs[index]?.start <= from ? runs[index] : undefined;
+    const inside = from >= start && to <= end;
+    return run || inside ? [{ ...run, ...(inside ? formatting : {}), start: from, end: to }] : [];
+  }));
 }
 
-export function adjustJournalFonts(runs: DiaryFontRun[], before: string, after: string) {
-  if (before === after || !runs.length) return runs;
+export function applyJournalFont(runs: DiaryTextRun[], start: number, end: number, font: DiaryFormatting["font"]) {
+  return styleJournalRange(runs, start, end, { font });
+}
+
+export function changedJournalRange(before: string, after: string, selection?: { start: number; end: number }) {
+  // Use the actual selection when possible, including insertion into repeated
+  // text where the same before/after strings could describe several positions.
+  if (selection && selection.start >= 0 && selection.end <= before.length) {
+    const { start, end: oldEnd } = selection;
+    const newEnd = after.length - (before.length - oldEnd);
+    if (newEnd >= start && before.slice(0, start) === after.slice(0, start) &&
+        before.slice(oldEnd) === after.slice(newEnd)) return { start, oldEnd, newEnd };
+  }
   let start = 0;
   let oldEnd = before.length;
   let newEnd = after.length;
@@ -32,6 +46,13 @@ export function adjustJournalFonts(runs: DiaryFontRun[], before: string, after: 
     oldEnd--;
     newEnd--;
   }
+  return { start, oldEnd, newEnd };
+}
+
+export function adjustJournalFonts(runs: DiaryTextRun[], before: string, after: string,
+  range = changedJournalRange(before, after)) {
+  if (before === after || !runs.length) return runs;
+  const { start, oldEnd, newEnd } = range;
   const shift = newEnd - oldEnd;
   return compact(runs.flatMap(run => [
     ...(run.start < start ? [{ ...run, end: Math.min(run.end, start) }] : []),
@@ -40,14 +61,14 @@ export function adjustJournalFonts(runs: DiaryFontRun[], before: string, after: 
   ]));
 }
 
-type TextWithFonts = {
+type TextWithFormatting = {
   title?: string;
   entry?: string;
-  titleFonts?: DiaryFontRun[];
-  entryFonts?: DiaryFontRun[];
+  titleFonts?: DiaryTextRun[];
+  entryFonts?: DiaryTextRun[];
 };
 
-function reconcileFields<T extends TextWithFonts>(base: TextWithFonts, local: TextWithFonts, remote: TextWithFonts, merged: T): T {
+function reconcileFields<T extends TextWithFormatting>(base: TextWithFormatting, local: TextWithFormatting, remote: TextWithFormatting, merged: T): T {
   const result = { ...merged };
   for (const field of ["title", "entry"] as const) {
     const key = field === "title" ? "titleFonts" : "entryFonts";

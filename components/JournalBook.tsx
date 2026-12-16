@@ -7,12 +7,12 @@ import { Text } from "@/components/Themed";
 import Svg, { Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
-import { maxJournalFontRuns } from "@/server/api/journal-marks.mjs";
+import { maxJournalRuns } from "@/server/api/journal-marks.mjs";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
 import { reportError } from "@/src/services/diagnostics";
 import { DraftResetError } from "@/src/services/sync/engine";
 import { type DiaryFormatting, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
-import { adjustJournalFonts, applyJournalFont, reconcileJournalDraft, type JournalRecord } from "@/utils/journalFormatting";
+import { adjustJournalFonts, changedJournalRange, styleJournalRange, reconcileJournalDraft, type JournalRecord } from "@/utils/journalFormatting";
 import { JournalInputStyles, JournalPage, type JournalSelection, type JournalTextField } from "./JournalPage";
 import { FaithBackdrop } from "./FaithBackdrop";
 import { HeaderIcon } from "./HeaderIcons";
@@ -84,8 +84,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     day: firstDay, number: openForReview ? 1 : 0,
   });
   const [activePage, setActivePage] = useState(1);
-  const [editingPage, setEditingPage] = useState<number>();
+  const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
   const selection = useRef<JournalSelection | undefined>(undefined);
+  const [typingStyle, setTypingStyle] = useState<Partial<DiaryFormatting>>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
@@ -180,8 +181,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     void navigate(async () => {
       await play(direction, turns);
       setActivePage(target.number || 1);
-      setEditingPage(undefined);
+      setEditing(undefined);
       selection.current = undefined;
+      setTypingStyle({});
       const firstOnSpread = target.number > 0 ? 2 * Math.ceil(target.number / 2) - 1 : 0;
       setAddress({ day: target.day, number: firstOnSpread });
       if (firstOnSpread === 0) {
@@ -206,46 +208,55 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
 
   const applyFormatting = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
     const range = selection.current;
-    if (slot === "font" && range?.page === activePage && range.end > range.start) {
+    if (range?.page === activePage && range.end > range.start) {
       const current = draft.pendingCommit()?.value ?? draft.value;
       const page = pageAt(current, activePage);
       const field = range.field === "title" ? "titleFonts" : "entryFonts";
       const end = Math.min(range.end, page[range.field].length);
       if (end > range.start) {
-        const runs = applyJournalFont(page[field] ?? [], range.start, end, value.font);
-        if (runs.length > maxJournalFontRuns) {
-          setInputError("This field has reached its font formatting limit.");
+        const runs = styleJournalRange(page[field] ?? [], range.start, end, { [slot]: value[slot] });
+        if (runs.length > maxJournalRuns) {
+          setInputError("This field has reached its formatting limit.");
           return;
         }
         updatePage(activePage, { [field]: runs });
-        setEditingPage(undefined);
-        selection.current = undefined;
         return;
       }
     }
-    const { font, ink, highlight } = value;
-    if (activePage === 1)
-      updateRecord(previous => ({ ...previous, format: { ...previous.format, font, ink, highlight } }));
-    else
-      updatePage(activePage, { style: { font, ink, highlight } });
+    setTypingStyle(style => ({ ...style, [slot]: value[slot] }));
   };
 
   const changeText = (pageNumber: number, field: JournalTextField, value: string) =>
     updateRecord(previous => {
       const page = pageAt(previous, pageNumber);
-      const fontField = field === "title" ? "titleFonts" : "entryFonts";
-      const runs = adjustJournalFonts(page[fontField] ?? [], page[field], value);
-      return changePage(previous, pageNumber, { [field]: value, [fontField]: runs.length ? runs : undefined });
+      const markField = field === "title" ? "titleFonts" : "entryFonts";
+      const range = selection.current;
+      const edit = changedJournalRange(page[field], value, range?.page === pageNumber && range.field === field ? range : undefined);
+      const existing = page[markField] ?? [];
+      const adjusted = adjustJournalFonts(existing, page[field], value, edit);
+      const adjacent = existing.find(run => run.start < edit.start && run.end >= edit.start);
+      const { font, ink, highlight } = adjacent ?? {};
+      const inherited = { ...(font && { font }), ...(ink && { ink }), ...(highlight && { highlight }) };
+      const next = value !== page[field]
+        ? styleJournalRange(adjusted, edit.start, edit.newEnd, { ...inherited, ...typingStyle })
+        : adjusted;
+      return changePage(previous, pageNumber, {
+        [field]: value, [markField]: next.length > maxJournalRuns ? adjusted : next,
+      });
     });
 
   const writingPage = (pageNumber: number, right: boolean) =>
     <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
       date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
-      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editingPage === pageNumber}
-      onActivate={() => {
-        setActivePage(pageNumber);
-        setEditingPage(pageNumber);
-        selection.current = undefined;
+      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editing?.page === pageNumber}
+      focusField={editing?.page === pageNumber ? editing.field : undefined}
+      onActivate={field => {
+        if (activePage !== pageNumber) {
+          setActivePage(pageNumber);
+          setTypingStyle({});
+          selection.current = undefined;
+        }
+        setEditing({ page: pageNumber, field });
       }}
       onChange={(field, value) => changeText(pageNumber, field, value)}
       onDate={() => updatePage(pageNumber, { dated: true })}
@@ -284,7 +295,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
                 {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
-                    <JournalTools value={formatFor(format, activePage)} disabled={!editable}
+                    <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => showPage(

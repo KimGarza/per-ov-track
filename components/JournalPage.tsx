@@ -1,14 +1,16 @@
-import { createElement, Fragment } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text as NativeText, TextInput, View } from "react-native";
+import { createElement } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
-import type { DiaryFontRun, DiaryFormatting, DiaryPage } from "@/utils/cycle";
-import { diaryFont, diaryHighlight, diaryInk } from "./JournalTools";
+import type { DiaryFormatting, DiaryPage } from "@/utils/cycle";
+import { JournalField, journalPlaceholderInk } from "./JournalField";
+import { JournalLettering } from "./JournalLettering";
+import { diaryFont, diaryInk } from "./JournalTools";
 
 export type JournalTextField = "title" | "entry";
 export type JournalSelection = { page: number; field: JournalTextField; start: number; end: number };
-const placeholder = "#8B6559";
+const placeholder = journalPlaceholderInk;
 
 export function JournalInputStyles() {
   return Platform.OS === "web" ? createElement("style", null, `
@@ -19,6 +21,12 @@ export function JournalInputStyles() {
       box-shadow: none !important;
       background: transparent !important;
     }
+    div[data-testid="journal-paper-input"]:empty::before {
+      content: attr(data-placeholder);
+      color: #8B6559;
+      pointer-events: none;
+    }
+    div[data-testid="journal-paper-input"],
     textarea[data-testid="journal-paper-input"],
     [data-testid="journal-paper-scroll"] {
       scrollbar-width: thin;
@@ -27,27 +35,17 @@ export function JournalInputStyles() {
   `) : null;
 }
 
-function Lettering({ value, runs }: { value: string; runs?: DiaryFontRun[] }) {
-  let position = 0;
-  return <>{runs?.map(run => {
-    const gap = value.slice(position, run.start);
-    position = run.end;
-    return <Fragment key={run.start}>{gap}<NativeText style={{ fontFamily: diaryFont(run.font) }}>
-      {value.slice(run.start, run.end)}
-    </NativeText></Fragment>;
-  })}{value.slice(position)}</>;
-}
-
-export function JournalPage({ number, right, page, formatting, editing, canEdit, date, onActivate,
+export function JournalPage({ number, right, page, formatting, editing, focusField, canEdit, date, onActivate,
   onChange, onDate, onSelection }: {
   number: number;
   right: boolean;
   page: DiaryPage;
   formatting: DiaryFormatting;
   editing: boolean;
+  focusField?: JournalTextField;
   canEdit: boolean;
   date: string;
-  onActivate: () => void;
+  onActivate: (field: JournalTextField) => void;
   onChange: (field: JournalTextField, value: string) => void;
   onDate: () => void;
   onSelection: (value: JournalSelection) => void;
@@ -56,18 +54,16 @@ export function JournalPage({ number, right, page, formatting, editing, canEdit,
   const ink = { color: diaryInk[formatting.ink], fontFamily: diaryFont(formatting.font) };
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
-  return <View style={[styles.page, right ? styles.right : styles.left, { backgroundColor: diaryHighlight[formatting.highlight] }]}>
+  return <View style={[styles.page, right ? styles.right : styles.left]}>
     <View style={styles.titleRow}>
-      {editing ? <TextInput testID="journal-paper-input" accessibilityLabel={location + " page title"}
-        underlineColorAndroid="transparent" value={page.title} editable={canEdit}
-        maxLength={journalLimits.titleLength} placeholder="Title (optional)" placeholderTextColor={placeholder}
-        onFocus={() => selection("title", 0, 0)}
-        onSelectionChange={({ nativeEvent: { selection: range } }) => selection("title", range.start, range.end)}
-        onChangeText={value => onChange("title", value)} style={[styles.title, ink]} />
-        : <Pressable style={styles.titlePreview} disabled={!canEdit} onPress={onActivate}
+      {editing ? <JournalField autoFocus={focusField === "title"} label={location + " page title"} value={page.title} editable={canEdit}
+        maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
+        onSelection={(start, end) => selection("title", start, end)}
+        onChange={value => onChange("title", value)} style={styles.title} />
+        : <Pressable style={styles.titlePreview} disabled={!canEdit} onPress={() => onActivate("title")}
           accessibilityRole="button" accessibilityLabel={`Edit ${location.toLowerCase()} page title`}>
           <Text numberOfLines={1} style={[styles.title, ink, !page.title && styles.placeholder]}>
-            <Lettering value={page.title || "Title (optional)"} runs={page.titleFonts} />
+            {page.title ? <JournalLettering value={page.title} formatting={formatting} runs={page.titleFonts} /> : "Title (optional)"}
           </Text>
         </Pressable>}
       {page.dated ? <Text numberOfLines={1} style={styles.date}>{date}</Text>
@@ -82,18 +78,16 @@ export function JournalPage({ number, right, page, formatting, editing, canEdit,
           stroke={placeholder} strokeWidth={0.6} fill="none" />
       </Svg>
     </View>
-    {editing ? <TextInput testID="journal-paper-input" accessibilityLabel={location + " diary entry"}
-      underlineColorAndroid="transparent" editable={canEdit} multiline value={page.entry}
+    {editing ? <JournalField autoFocus={focusField === "entry"} label={location + " diary entry"} editable={canEdit} multiline value={page.entry}
       maxLength={number === 1 ? 20000 : journalLimits.pageLength} placeholder="What is on your heart today?"
-      placeholderTextColor={placeholder} onFocus={() => selection("entry", 0, 0)}
-      onSelectionChange={({ nativeEvent: { selection: range } }) => selection("entry", range.start, range.end)}
-      onChangeText={value => onChange("entry", value)} style={[styles.body, styles.input, ink]} />
+      formatting={formatting} runs={page.entryFonts} onSelection={(start, end) => selection("entry", start, end)}
+      onChange={value => onChange("entry", value)} style={[styles.body, styles.input]} />
       : <ScrollView testID="journal-paper-scroll" nestedScrollEnabled indicatorStyle="black"
         style={styles.body} contentContainerStyle={styles.readContent}>
         <Pressable style={styles.readContent} accessibilityRole="button"
-          accessibilityLabel={`Edit ${location.toLowerCase()} diary entry`} disabled={!canEdit} onPress={onActivate}>
+          accessibilityLabel={`Edit ${location.toLowerCase()} diary entry`} disabled={!canEdit} onPress={() => onActivate("entry")}>
           <Text style={[styles.writing, ink, !page.entry && styles.placeholder]}>
-            <Lettering value={page.entry || "What is on your heart today?"} runs={page.entryFonts} />
+            {page.entry ? <JournalLettering value={page.entry} formatting={formatting} runs={page.entryFonts} /> : "What is on your heart today?"}
           </Text>
         </Pressable>
       </ScrollView>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Keyboard, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/Themed";
 import { designTokens } from "@/constants/Theme";
 import type { DiaryFormatting } from "@/utils/cycle";
@@ -22,7 +22,7 @@ const choices = {
     { id: "system", label: "Simple & soft" },
   ],
   ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }],
-  highlight: [{ id: "none", label: "No page highlight" }, { id: "rose", label: "Blush page wash" }, { id: "sage", label: "Sage page wash" }],
+  highlight: [{ id: "none", label: "No highlight" }, { id: "rose", label: "Blush highlight" }, { id: "sage", label: "Sage highlight" }],
 } as const;
 const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink color" }, { slot: "highlight", label: "Highlight" }] as const;
 
@@ -42,7 +42,6 @@ export function JournalTools({ value, onChange, disabled }: {
           <Pressable accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
             accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
             onPress={event => {
-              Keyboard.dismiss();
               event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
             }}
             style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingHorizontal: 6 }}>
