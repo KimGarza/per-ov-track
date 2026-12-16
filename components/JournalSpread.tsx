@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage } from "react-native-svg";
+import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage, RadialGradient, Rect, Stop } from "react-native-svg";
 import type { ThemeName } from "@/constants/Theme";
 
 type JournalArtwork = {
@@ -34,10 +34,13 @@ const journalArtwork: Record<ThemeName, JournalArtwork> = {
 const singleCorner = require("../assets/images/journal/single-daisy-corner.webp");
 const doubleCorner = require("../assets/images/journal/double-daisy-corner.webp");
 export const bookRatio = 1188 / 780;
+// Transparent margins around the visible binding in the source artwork.
+export const bookLeftInset = (theme: ThemeName) => theme === "burgundy" ? 30 / 1188 : 42 / 1782;
+export const bookTopInset = (theme: ThemeName) => theme === "burgundy" ? 54 / 780 : 82 / 1170;
 export type PlayTurn = (direction: number, turns?: number) => Promise<void>;
 
 function PageFlowers() {
-  return <View accessible={false} style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
+  return <View accessible={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
     <Image source={singleCorner} resizeMode="contain" style={[spread.flourish, spread.flourishTop, spread.flourishLeft]} />
     <Image source={singleCorner} resizeMode="contain"
       style={[spread.flourish, spread.flourishTop, spread.flourishRight, { transform: [{ scaleX: -1 }] }]} />
@@ -135,43 +138,58 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
       accessible={!lower} aria-hidden={lower} importantForAccessibility={lower ? "no" : "auto"} tabIndex={lower ? -1 : 0}
       style={[spread.corner, direction < 0 ? spread.leftCorner : spread.rightCorner,
         lower ? spread.bottomCorner : spread.topCorner]}
+      hitSlop={6}
       onPress={() => turn(direction)}
     />
   );
 
-  return <GestureDetector gesture={swipe} touchAction="pan-y"><View collapsable={false}
-    onLayout={event => setWidth(event.nativeEvent.layout.width)} style={spread.book}
-  >
-    <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
-      {width > 0 && <Svg width={width} height={height} accessible={false}>
-        {useLegacyTint && <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
-          <FeColorMatrix type="matrix" values={warmTint} />
-        </Filter></Defs>}
-        <G filter={useLegacyTint ? `url(#${filterId})` : undefined}>
-          {frame ? <SvgImage href={turnSheets[frame.sheet]} width={width * 4} height={height * 4}
-            x={-(frame.index % 4) * width} y={-Math.floor(frame.index / 4) * height} preserveAspectRatio="none" />
-            : <SvgImage href={openBook} width={width} height={height} preserveAspectRatio="none" />}
-        </G>
-      </Svg>}
-      {turnSheets.map((source, sheet) => <Image key={sheet} source={source} accessible={false} fadeDuration={0}
-        onLoad={() => setLoaded(value => value.map((ready, which) => ready || which === sheet))}
-        style={spread.preload} />)}
+  const shadowId = filterId + "-shadow";
+  return <View>
+    <View accessible={false} style={[spread.shadow, { pointerEvents: "none" }]}>
+      <Svg width="100%" height="100%">
+        <Defs><RadialGradient id={shadowId}>
+          <Stop offset="0%" stopColor="#28151E" stopOpacity={0.4} />
+          <Stop offset="58%" stopColor="#28151E" stopOpacity={0.22} />
+          <Stop offset="100%" stopColor="#28151E" stopOpacity={0} />
+        </RadialGradient></Defs>
+        <Rect width="100%" height="100%" fill={`url(#${shadowId})`} />
+      </Svg>
     </View>
-    {!frame && <><PageFlowers />{children(play)}</>}
-    {!frame && canGoBack && <>{corner(-1)}{corner(-1, true)}</>}
-    {!frame && canGoNext && <>{corner(1)}{corner(1, true)}</>}
-  </View></GestureDetector>;
+    <GestureDetector gesture={swipe} touchAction="pan-y">
+      <View collapsable={false} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={spread.book}>
+        <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
+          {width > 0 && <Svg width={width} height={height} accessible={false}>
+            {useLegacyTint && <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
+              <FeColorMatrix type="matrix" values={warmTint} />
+            </Filter></Defs>}
+            <G filter={useLegacyTint ? `url(#${filterId})` : undefined}>
+              {frame ? <SvgImage href={turnSheets[frame.sheet]} width={width * 4} height={height * 4}
+                x={-(frame.index % 4) * width} y={-Math.floor(frame.index / 4) * height} preserveAspectRatio="none" />
+                : <SvgImage href={openBook} width={width} height={height} preserveAspectRatio="none" />}
+            </G>
+          </Svg>}
+          {turnSheets.map((source, sheet) => <Image key={sheet} source={source} accessible={false} fadeDuration={0}
+            onLoad={() => setLoaded(value => value.map((ready, which) => ready || which === sheet))}
+            style={spread.preload} />)}
+        </View>
+        {!frame && <><PageFlowers />{children(play)}</>}
+        {!frame && canGoBack && <>{corner(-1)}{corner(-1, true)}</>}
+        {!frame && canGoNext && <>{corner(1)}{corner(1, true)}</>}
+      </View>
+    </GestureDetector>
+  </View>;
 }
 
 const spread = StyleSheet.create({
   book: { aspectRatio: bookRatio, width: "100%", position: "relative", overflow: "hidden" },
+  shadow: { position: "absolute", left: "4%", right: "4%", bottom: "-2%", height: "14%" },
   preload: { position: "absolute", width: 1, height: 1, opacity: 0 },
   flourish: { position: "absolute", width: "13%", height: "16%", opacity: 0.54 },
   flourishTop: { top: "5.75%" },
   flourishBottom: { bottom: "5.75%" },
   flourishLeft: { left: "7.5%" },
   flourishRight: { right: "7.5%" },
-  corner: { position: "absolute", width: "7%", height: "14%", minWidth: 22, minHeight: 22 },
+  corner: { position: "absolute", width: "7%", height: "14%", minWidth: 32, minHeight: 32 },
   leftCorner: { left: "3%" },
   rightCorner: { right: "3%" },
   topCorner: { top: "6%" },

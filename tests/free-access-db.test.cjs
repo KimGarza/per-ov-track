@@ -39,6 +39,23 @@ test('verified email gets one 72-hour window, survives deletion, and RLS denies 
   assert.equal(expired.active,false);assert.equal(expired.accessKind,'none');
   const renewed=entitledPool(adapter,'new-sub','prod');
   await assert.rejects(renewed.query("INSERT INTO cycle_profiles(user_id) SELECT id FROM users WHERE cognito_sub='new-sub'"),/row-level security/);
+  const sandbox = {
+   ...args, userId: 'new-sub', apiKey: 'secret',
+   fetchImpl: async () => ({ ok: true, json: async () => ({ subscriber: {
+    entitlements: { premium: { product_identifier: 'crimson_monthly', expires_date: new Date(Date.now() + 86400000).toISOString() } },
+    subscriptions: { crimson_monthly: { store: 'app_store', is_sandbox: true } },
+   } }) }),
+  };
+  for (const environment of ['dev', 'stage']) {
+   const verified = await verifyAndSaveAccess({ ...sandbox, environment });
+   assert.equal(verified.subscriptionActive, true);
+   assert.equal(verified.accessKind, 'subscription');
+   assert.equal((await entitledPool(adapter, 'new-sub', environment).query('SELECT * FROM cycle_profiles')).rows.length, 0);
+   await assert.rejects(renewed.query("INSERT INTO cycle_profiles(user_id) SELECT id FROM users WHERE cognito_sub='new-sub'"), /row-level security/);
+   await entitledPool(adapter, 'new-sub', environment).query("INSERT INTO cycle_profiles(user_id) SELECT id FROM users WHERE cognito_sub='new-sub'");
+   await db.query("DELETE FROM cycle_profiles WHERE user_id=(SELECT id FROM users WHERE cognito_sub='new-sub')");
+  }
+  assert.equal((await verifyAndSaveAccess(sandbox)).subscriptionActive, false);
   // A valid paid subscription overrides expiry, never the client/device clock.
   const subscribed=await verifyAndSaveAccess({...args,userId:'new-sub',apiKey:'secret',fetchImpl:async()=>({ok:true,json:async()=>({subscriber:{entitlements:{premium:{product_identifier:'crimson_monthly',expires_date:new Date(Date.now()+86400000).toISOString()}},subscriptions:{crimson_monthly:{store:'app_store',is_sandbox:false}}}})})});
   assert.equal(subscribed.subscriptionActive,true);assert.equal(subscribed.accessKind,'subscription');

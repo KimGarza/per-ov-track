@@ -28,7 +28,8 @@ import {
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
-import { consumeDeletionGrant, verifyDeletionEmail } from './account-deletion-verification.mjs';
+import { handleAccountSecurityRoutes } from './account-security-routes.mjs';
+import { consumeDeletionGrant } from './account-deletion-verification.mjs';
 import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
 
 const secrets = new SecretsManagerClient({});
@@ -388,58 +389,15 @@ export async function handler(event) {
       return json(409, { error: 'Reload the current Terms of Service before accepting.' });
     } catch (error) { console.error('Terms acceptance unavailable', { name: error.name, code: error.code }); return json(503, { error: 'Terms acceptance could not be saved' }); }
   }
-  const consentExempt = path.endsWith('/users/me/sync') || path.endsWith('/users/me/terms') || path.endsWith('/billing/status') || path.endsWith('/auth/sign-out') || (method === 'DELETE' && path.endsWith('/users/me'));
+  const accountSecurity = await handleAccountSecurityRoutes({
+    method, path, event, tokenFamily, authSubject, userId, getDb: rawPool, relay, recoveryBody, recoveryServices, json,
+  });
+  if (accountSecurity) return accountSecurity;
+  const consentExempt = path.endsWith('/users/me/sync') || path.endsWith('/users/me/terms') || path.endsWith('/billing/status') || path.endsWith('/auth/sign-out') || (['GET', 'DELETE'].includes(method) && path.endsWith('/users/me'));
   if (!consentExempt) {
     try {
       if (!(await termsStatus(await rawPool(), userId)).termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
     } catch { return json(503, { error: 'Unable to verify terms acceptance' }); }
-  }
-  const deletionVerification = method === 'POST' && path.match(/(?:^|\/)users\/me\/deletion-verification\/(start|verify)$/)?.[1];
-  if (deletionVerification) {
-    let input;
-    try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid verification request' }); }
-    if (!tokenFamily) return json(403, { error: 'Sign in again before deleting your account.' });
-    try {
-      const db = await rawPool();
-      const signIn = await accountSignInMethods(db, userId);
-      if (!signIn?.native?.username) return json(409, { error: 'Email verification is unavailable for this account' });
-      const services = await recoveryServices(db, true);
-      const result = await verifyDeletionEmail({
-        db, secret: services.secret, userId: signIn.id, session: [authSubject, tokenFamily],
-        action: deletionVerification, code: input.code, send: services.send,
-        resolveEmail: async () => (await relay('recovery-lookup', signIn.native))?.email,
-      });
-      return json(result.status, result.body);
-    } catch (error) {
-      console.error('Deletion verification unavailable', { name: error.name, code: error.code });
-      return json(503, { error: 'Account verification is temporarily unavailable' });
-    }
-  }
-  const accountRecovery = method === 'POST' && path.match(/(?:^|\/)users\/me\/password-reset\/(start|verify|complete)$/)?.[1];
-  const recoveryOptions = method === 'GET' && path.endsWith('/users/me/password-reset');
-  if (accountRecovery || recoveryOptions) {
-    let body = {};
-    try {
-      if (accountRecovery) body = recoveryBody(event);
-    } catch {
-      return json(400, { error: 'Invalid password reset request.' });
-    }
-    try {
-      const db = await rawPool();
-      const signIn = await accountSignInMethods(db, userId);
-      if (!signIn) return json(404, { error: 'Account not initialized' });
-      if (recoveryOptions) return json(200, { methods: signIn.methods });
-      if (!signIn.native?.username) return json(409, { error: 'Password sign-in is unavailable for this account.' });
-      const result = await handlePasswordRecovery({
-        action: accountRecovery, body,
-        account: { id: signIn.id, lookup: () => relay('recovery-lookup', signIn.native) },
-        ...await recoveryServices(db, true),
-      });
-      return json(result.status, result.body);
-    } catch (error) {
-      console.error('Account password recovery unavailable', { name: error.name, code: error.code });
-      return json(503, { error: 'Password recovery is temporarily unavailable. Please try again.' });
-    }
   }
   if (isPaidRoute(path)) {
     try {

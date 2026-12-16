@@ -189,6 +189,9 @@ test('deletion email codes verify once and confirmation is bound to the original
       resolveEmail: async () => 'one@example.test',
       send: async ({ code }) => { delivered = code; },
     };
+    await assert.rejects(verifyDeletionEmail({
+      ...args, action: 'start', send: async () => { throw new Error('Delivery failed'); },
+    }), /Delivery failed/);
     assert.equal((await verifyDeletionEmail({ ...args, action: 'start' })).status, 200);
     assert.equal((await verifyDeletionEmail({ ...args, action: 'start' })).status, 429);
     assert.equal((await verifyDeletionEmail({ ...args, action: 'verify', code: delivered, session: ['one', 'new-session'] })).status, 400);
@@ -208,6 +211,29 @@ test('deletion email codes verify once and confirmation is bound to the original
     assert.equal(await attempt(session, grant), true);
     assert.equal((await db.query("SELECT account_status FROM users WHERE cognito_sub='one'")).rows[0].account_status, 'disabled');
     assert.equal((await db.query('SELECT * FROM account_deletion_verification')).rowCount, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+
+test('the Terms wording exercise only publishes on dev and requires new acceptance', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
+    const previous = await currentTerms(adapter);
+    assert.equal(previous.version, '2026-12-02');
+    assert.equal(await acceptTermsVersion(adapter, 'one', previous.version), true);
+    const migration = fs.readFileSync(path.join(__dirname, '../server/api/migrations/030_dev_terms_reacceptance.sql'), 'utf8');
+    await db.exec(migration.replace('current_database()', "'crimrhyth_stage'"));
+    assert.equal((await currentTerms(adapter)).version, previous.version);
+    await db.exec(migration.replace('current_database()', "'crimrhyth_dev'"));
+    const current = await currentTerms(adapter);
+    assert.equal(current.version, '2026-12-16-dev-1');
+    assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
+    assert.equal(await acceptTermsVersion(adapter, 'one', previous.version), false);
+    assert.equal(await acceptTermsVersion(adapter, 'one', current.version), true);
+    assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: true, termsUpdateRequired: false });
   } finally {
     await db.close();
   }

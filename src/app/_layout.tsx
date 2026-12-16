@@ -150,8 +150,10 @@ function RootLayoutNav() {
           <Stack.Protected guard={!!session && termsAccepted}>
             <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
             <Stack.Screen name="subscribe" options={{ headerShown: false }} />
-            <Stack.Screen name="account" options={{ title: "My Account" }} />
             <Stack.Screen name="support" options={{ title: "Help & Support" }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session && !accountPending}>
+            <Stack.Screen name="account" options={{ title: "My Account" }} />
           </Stack.Protected>
           <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
             <Stack.Screen name="terms-consent" options={{ headerShown: false }} />

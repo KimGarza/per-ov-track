@@ -110,6 +110,9 @@ export default function TermsConsent() {
           >
             {busy ? "Saving…" : "I agree and continue"}
           </ActionButton>
+          <ActionButton variant="quiet" disabled={busy} onPress={() => router.push("/account")}>
+            My Account &amp; Privacy
+          </ActionButton>
           <ActionButton
             disabled={busy}
             onPress={() => {

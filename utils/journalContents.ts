@@ -1,10 +1,12 @@
 import { parseDate, type CycleData } from "./cycle";
 
 export type PageAddress = { day: string; number: number };
-export type ContentsEntry = PageAddress & { title?: string };
+export type ContentsEntry = PageAddress & { title?: string; bookNumber?: number; modifiedAt?: string };
 
 const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+export const modifiedDateLabel = (timestamp: string) => shortDate.format(new Date(timestamp));
 
 export function dateLabel(day: string, short = false) {
   return (short ? shortDate : longDate).format(parseDate(day));
@@ -14,11 +16,14 @@ export function contentsFor(data: CycleData, initialDay: string, today: string):
   const dates = new Set([initialDay, today, ...Object.keys(data.diary ?? {}), ...Object.keys(data.diaryStyles ?? {})]);
   return [...dates].sort().reverse().flatMap(day => {
     const style = data.diaryStyles?.[day];
-    const pages = Object.entries(style?.pages ?? {}).map(([number, page]) => ({
-      day, number: Number(number), title: page.title,
-    })).sort((a, b) => a.number - b.number);
+    const entry = (number: number, title?: string): ContentsEntry => ({
+      day, number, title, bookNumber: style?.bookPages?.[number]?.number,
+      modifiedAt: style?.bookPages?.[number]?.modifiedAt,
+    });
+    const pages = Object.entries(style?.pages ?? {}).map(([number, page]) =>
+      entry(Number(number), page.title)).sort((a, b) => a.number - b.number);
     const includeFirst = day === initialDay || day === today || !!data.diary?.[day] || !!style?.title || !!style?.dated;
-    return includeFirst ? [{ day, number: 1, title: style?.title }, ...pages] : pages;
+    return includeFirst ? [entry(1, style?.title), ...pages] : pages;
   });
 }
 
@@ -31,7 +36,7 @@ export function filterContents(entries: ContentsEntry[], query: string) {
   const iso = /\b\d{4}-\d{2}(?:-\d{2})?\b/.exec(dateQuery)?.[0];
   const filters = normalize(iso ? dateQuery.replace(iso, " ") : dateQuery).split(" ").filter(Boolean);
   return entries.filter(entry => {
-    if (page && entry.number !== Number(page[1])) return false;
+    if (page && (entry.bookNumber ?? entry.number) !== Number(page[1])) return false;
     if (iso && !entry.day.startsWith(iso)) return false;
     if (!filters.length) return true;
     const values = normalize(`${dateLabel(entry.day)} ${dateLabel(entry.day, true)} ${entry.title ?? ""}`).split(" ");
@@ -42,4 +47,4 @@ export function filterContents(entries: ContentsEntry[], query: string) {
 }
 
 export const contentsSlots = (bookHeight: number, fontScale: number) =>
-  Math.max(1, Math.floor((bookHeight * 0.73 - 30 * fontScale - Math.max(36, 20 * fontScale + 12)) / (39 * Math.max(1, fontScale))));
+  Math.max(1, Math.floor((bookHeight * 0.73 - 30 * fontScale - Math.max(36, 20 * fontScale + 12)) / (52 * Math.max(1, fontScale))));
