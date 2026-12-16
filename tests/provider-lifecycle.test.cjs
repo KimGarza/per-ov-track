@@ -576,7 +576,6 @@ test("late account initialization cannot overwrite a newer sign-in", async () =>
 });
 
 function recoveryFormFixture() {
-  const enrollmentTicket = "a".repeat(43);
   class AuthenticationError extends Error {
     constructor(code, message) {
       super(message);
@@ -644,7 +643,6 @@ function recoveryFormFixture() {
   const find = predicate => findIn(predicate, tree());
   const field = label => find(props => props.label === label && props.onChange);
   const action = label => find(props => props.label === label && props.onPress);
-  const finishAge = () => find(props => props.method === "native" && props.onContinue).onContinue(enrollmentTicket);
   const start = async () => {
     field("Email").onChange("first@example.test");
     field("Create password").onChange("Good!123");
@@ -652,11 +650,8 @@ function recoveryFormFixture() {
     find(props => props.accessibilityRole === "checkbox").onPress();
     action("Create account").onPress();
     await h.flush();
-    assert.equal(requests.length, 0);
-    finishAge();
-    await h.flush();
   };
-  return { start, field, action, finishAge, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
+  return { start, field, action, flush: h.flush, replacements, savedTerms, completions, requests, signIns,
     setSendFailure: value => { failSend = value; }, clears: () => clearCount };
 }
 
@@ -687,10 +682,7 @@ test("editing the signup email clears the previous recovery attempt", async () =
   assert.ok(form.action("Create account"));
   form.action("Create account").onPress();
   await form.flush();
-  assert.equal(form.requests.length, 1);
-  form.finishAge();
-  await form.flush();
-  assert.deepEqual(form.requests.at(-1), ["second@example.test", "signup", undefined, "a".repeat(43)]);
+  assert.deepEqual(form.requests.at(-1), ["second@example.test", "signup"]);
   assert.equal(form.field("Verification code").value, "");
 });
 
@@ -701,8 +693,8 @@ test("password enrollment falls back to sign-in if automatic sign-in fails", asy
   form.action("Verify email").onPress();
   await form.flush();
   assert.deepEqual(form.completions, [["first@example.test", "12345678", "Good!123", "signup"]]);
-  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", true, "a".repeat(43)]]);
-  assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "yes"]]);
+  assert.deepEqual(form.signIns, [["first@example.test", "Good!123", "2026-12-02"]]);
+  assert.deepEqual(form.savedTerms, [["crimson:terms-pending:first@example.test", "2026-12-02"]]);
   assert.equal(form.replacements.length, 1);
   assert.equal(form.replacements[0].pathname, "/sign-in");
   assert.match(form.replacements[0].params.notice, /^Password saved/);
