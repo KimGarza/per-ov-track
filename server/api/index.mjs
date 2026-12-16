@@ -1,3 +1,4 @@
+import { acceptTermsVersion, currentTerms, termsStatus } from './terms.mjs';
 import { exportAccountPage } from './account-export.mjs';
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
@@ -404,8 +405,7 @@ export async function handler(event) {
   if (method === 'GET' && path.endsWith('/billing/status')) {
     try {
       const access = await verifyAccess();
-      const consent = await (await rawPool()).query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
-      access.termsAccepted = consent.rows[0]?.terms_version === '2026-12-02';
+      Object.assign(access, await termsStatus(await rawPool(), userId));
       return json(200, {
         ...access,
         ...issueOfflineAccess(
@@ -424,18 +424,17 @@ export async function handler(event) {
   if (method === 'POST' && path.endsWith('/users/me/terms')) {
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
-    if (input?.agree !== true || input.version !== '2026-12-02') return json(400, { error: 'TERMS_ACCEPTANCE_REQUIRED' });
+    if (input?.agree !== true || typeof input.version !== 'string' || input.version.length > 100) return json(400, { error: 'TERMS_ACCEPTANCE_REQUIRED' });
     try {
       const db = await rawPool();
-      const result = await db.query('UPDATE users SET terms_version=$2, terms_accepted_at=NOW() WHERE cognito_sub=$1 RETURNING id', [userId, input.version]);
-      return result.rowCount ? json(200, { accepted: true }) : json(404, { error: 'Account not initialized' });
+      if (await acceptTermsVersion(db, userId, input.version)) return json(200, { accepted: true });
+      return json(409, { error: 'Reload the current Terms of Service before accepting.' });
     } catch (error) { console.error('Terms acceptance unavailable', { name: error.name, code: error.code }); return json(503, { error: 'Terms acceptance could not be saved' }); }
   }
   const consentExempt = path.endsWith('/users/me/sync') || path.endsWith('/users/me/terms') || path.endsWith('/billing/status') || path.endsWith('/auth/sign-out') || (method === 'DELETE' && path.endsWith('/users/me'));
   if (!consentExempt) {
     try {
-      const result = await (await rawPool()).query('SELECT terms_version FROM users WHERE cognito_sub=$1', [userId]);
-      if (result.rows[0]?.terms_version !== '2026-12-02') return json(403, { error: 'TERMS_REQUIRED' });
+      if (!(await termsStatus(await rawPool(), userId)).termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
     } catch { return json(503, { error: 'Unable to verify terms acceptance' }); }
   }
   const accountRecovery = method === 'POST' && path.match(/(?:^|\/)users\/me\/password-reset\/(start|verify|complete)$/)?.[1];
@@ -585,7 +584,7 @@ export async function handler(event) {
             account_subject: user.cognito_sub,
           },
           created,
-          termsAccepted: consent.rows[0]?.terms_version === '2026-12-02',
+          ...consent,
         });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});

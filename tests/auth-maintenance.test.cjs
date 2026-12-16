@@ -34,7 +34,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
   };
   const unused = new Set([
     '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
-    './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
+    './terms.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
   ]);
   const exports = {};
   const file = join(__dirname, '../server/api/index.mjs');

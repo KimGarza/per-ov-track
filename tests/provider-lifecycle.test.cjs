@@ -595,6 +595,7 @@ function recoveryFormFixture() {
   let clearCount = 0;
   let failSend = false;
   const h = harness("components/AuthForm.tsx", name => {
+    if (name.endsWith("/publishedTerms")) return { usePublishedTerms: () => ({}), prelaunchTerms: { version: "2026-12-02" } };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({
       signInWithEmail: async (...args) => {
         signIns.push(args);

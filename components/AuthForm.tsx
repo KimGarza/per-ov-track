@@ -2,6 +2,7 @@ import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalContent } from "./LegalContent";
+import { prelaunchTerms, usePublishedTerms } from "@/src/services/publishedTerms";
 import { useAuth } from "@/src/providers/AuthProvider";
 import {
   AuthenticationError,
@@ -68,7 +69,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [agreed, setAgreed] = useState(false);
+  const { document } = usePublishedTerms(mode === "signup");
+  const signupTerms = document ?? prelaunchTerms;
+  const [agreedVersion, setAgreedVersion] = useState<string>();
+  const agreed = agreedVersion === signupTerms.version;
   const [signupCodePending, setSignupCodePending] = useState(false);
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   const [enrollment, setEnrollment] = useState<"signup" | "signin" | "Google" | "SignInWithApple" | null>(null);
@@ -169,7 +173,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           try {
             await signInWithEmail(address, password, agreed, signupTicket);
           } catch {
-            if (agreed) await AsyncStorage.setItem(`crimson:terms-pending:${address}`, "yes").catch(() => {});
+            if (agreed) await AsyncStorage.setItem(`crimson:terms-pending:${address}`, signupTerms.version).catch(() => {});
             setSignupCodePending(false);
             setCode("");
             setPassword("");
@@ -206,7 +210,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             if (pending.expiresAt <= now) pendingConfirmations.delete(key);
           pendingConfirmations.set(address, { session: Session, expiresAt: now + 180_000 });
         }
-        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, "yes").catch(() => {});
+        await AsyncStorage.setItem(`crimson:terms-pending:${address}`, signupTerms.version).catch(() => {});
         setPassword("");
         setConfirm("");
         router.push({ pathname: "/verify-email", params: { email: address } });
@@ -238,8 +242,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
         pendingConfirmations.delete(address);
         if (Session) {
           try {
-            const terms = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null)) === "yes";
-            await signInVerifiedEmail(address, Session, terms);
+            const terms = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null));
+            await signInVerifiedEmail(address, Session, terms === "yes" ? true : terms ?? false);
             if (terms) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`).catch(() => {});
             return;
           } catch {
@@ -284,7 +288,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <View style={{ alignItems: "flex-end", paddingHorizontal: 16 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Close legal document" onPress={() => setLegal(null)} style={{ padding: 14 }}><Text style={g.heading}>×</Text></Pressable>
           </View>
-          <ScrollView contentContainerStyle={g.content}><LegalContent terms={legal === "terms"} /></ScrollView>
+          <ScrollView contentContainerStyle={g.content}><LegalContent terms={legal === "terms"} termsDocument={legal === "terms" ? signupTerms : undefined} /></ScrollView>
         </SafeAreaView>
       </Modal>}
 
@@ -424,7 +428,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     accessibilityLabel="Agree to the Terms and Conditions and Privacy Policy"
                     accessibilityState={{ checked: agreed }}
                     disabled={busy}
-                    onPress={() => setAgreed((value) => !value)}
+                    onPress={() => setAgreedVersion(agreed ? undefined : signupTerms.version)}
                     style={{
                       minWidth: 32,
                       minHeight: 32,

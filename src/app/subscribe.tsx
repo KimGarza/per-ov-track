@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Themed';
 import { ActionButton } from '@/components/ActionButton';
 import { useAuth } from '@/src/providers/AuthProvider';
+import { LegalLinks } from "@/components/LegalContent";
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
@@ -98,6 +99,7 @@ export default function SubscribeScreen() {
           {!blocked && <ActionButton onPress={() => router.push('/account')}>
             My Account &amp; Privacy
           </ActionButton>}
+          <LegalLinks />
           <ActionButton onPress={() => router.push('/support')}>
             Help &amp; Support
           </ActionButton>
