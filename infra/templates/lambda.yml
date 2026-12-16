@@ -15,6 +15,7 @@ Parameters:
   RevenueCatAnnualProductId:
     Type: String
     Default: crimson_annual
+  ParentPrivacyUrl: {Type: String, Default: 'https://crimsonrhythm.app/privacy'}
 Conditions:
   IsDevelopment: !Equals [!Ref env, dev]
   HasRevenueCatSecret: !Not [!Equals [!Ref RevenueCatSecretArn, '']]
@@ -80,6 +81,7 @@ Resources:
           APP_ENV: !Ref env
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
           SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
+          PARENT_PRIVACY_URL: !Ref ParentPrivacyUrl
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
   ExecutionRole:
     Type: AWS::IAM::Role

@@ -33,6 +33,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AuthButton } from "./AuthButton";
 import { AuthErrorNotice, AuthField } from "./AuthFields";
 import { PasswordReset, resetUnavailableMessage } from "./PasswordReset";
+import { AgeEnrollment } from "./AgeEnrollment";
+import { HealthPrivacyLink } from "./PrivacyNotices";
 
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
@@ -73,6 +75,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const agreed = agreedVersion === signupTerms.version;
   const [signupCodePending, setSignupCodePending] = useState(false);
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
+  const [enrollment, setEnrollment] = useState<"signup" | "signin" | "Google" | "SignInWithApple" | null>(null);
+  const [signupTicket, setSignupTicket] = useState<string>();
   if (session) return <Redirect href="/" />;
   if (mode === "reset" && !validEmail(normalizeEmail(email))) return <Redirect href="/forgot-password" />;
   const emailError =
@@ -143,7 +147,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     });
   }
 
-  function submit() {
+  function submit(ticket?: string) {
     setSubmitted(true);
     setError("");
     if (
@@ -157,13 +161,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
       requestVerification();
       return;
     }
+    if (mode === "signup" && !signupCodePending && !ticket) {
+      setEnrollment("signup");
+      return;
+    }
     void run(async () => {
       const address = normalizeEmail(email);
       if (mode === "signup") {
         if (signupCodePending) {
           await recovery.complete(address, code, password, "signup");
           try {
-            await signInWithEmail(address, password, agreed ? signupTerms.version : false);
+            await signInWithEmail(address, password, agreed, signupTicket);
           } catch {
             if (agreed) await AsyncStorage.setItem(`crimson:terms-pending:${address}`, signupTerms.version).catch(() => {});
             setSignupCodePending(false);
@@ -177,10 +185,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
           }
           return;
         }
-        const signup = await createEmailAccount(address, password).catch(async (error) => {
+        if (!ticket) return;
+        setSignupTicket(ticket);
+        const signup = await createEmailAccount(address, password, ticket).catch(async (error) => {
           if (error instanceof AuthenticationError &&
               error.code === "UsernameExistsException") {
-            const result = await requestRecoveryCode(address, "signup");
+            const result = await requestRecoveryCode(address, "signup", undefined, ticket);
             if (result.requested) {
               setSignupCodePending(true);
               setSubmitted(false);
@@ -206,8 +216,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
         router.push({ pathname: "/verify-email", params: { email: address } });
       }
       if (mode === "signin") {
-        const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null));
-        await signInWithEmail(address, password, pendingSignup === "yes" ? true : pendingSignup ?? false);
+        const pendingSignup = (await AsyncStorage.getItem(`crimson:terms-pending:${address}`).catch(() => null)) === "yes";
+        try {
+          await signInWithEmail(address, password, pendingSignup, ticket);
+        } catch (e) {
+          if (e instanceof AuthenticationError && e.code === "AgeEnrollmentRequired" && !ticket) {
+            setEnrollment("signin");
+            return;
+          }
+          throw e;
+        }
         if (pendingSignup) await AsyncStorage.removeItem(`crimson:terms-pending:${address}`).catch(() => {});
       }
       if (mode === "verify") {
@@ -254,6 +272,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const social = mode === "signin" || mode === "signup";
   return (
     <SafeAreaView style={g.screen}>
+      {enrollment && <AgeEnrollment
+        method={enrollment === "signup" || enrollment === "signin" ? "native" : "federated"}
+        email={enrollment === "signup" || enrollment === "signin" ? normalizeEmail(email) : undefined}
+        onClose={() => setEnrollment(null)}
+        onContinue={(ticket) => {
+          const target = enrollment;
+          setEnrollment(null);
+          if (target === "signup" || target === "signin") submit(ticket);
+          else void run(() => signIn(target, ticket));
+        }}
+      />}
       {legal && <Modal visible animationType="none" onRequestClose={() => setLegal(null)}>
         <SafeAreaView style={g.screen}>
           <View style={{ alignItems: "flex-end", paddingHorizontal: 16 }}>
@@ -328,7 +357,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   error={emailError}
                   showErrorText={false}
                   disabled={busy}
-                  onSubmit={mode === "forgot" ? submit : undefined}
+                  onSubmit={mode === "forgot" ? () => submit() : undefined}
                 />
               )}
               {needsCode && (
@@ -340,7 +369,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   showErrorText={false}
                   disabled={busy}
                   code
-                  onSubmit={submit}
+                  onSubmit={() => submit()}
                 />
               )}
               {mode === "verify" && verificationRequested && (
@@ -364,7 +393,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   error={passwordError}
                   showErrorText={false}
                   disabled={busy}
-                  onSubmit={mode === "signin" ? submit : undefined}
+                  onSubmit={mode === "signin" ? () => submit() : undefined}
                 />
               )}
               {choosingPassword && (
@@ -382,7 +411,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     error={confirmError}
                     showErrorText={false}
                     disabled={busy}
-                    onSubmit={submit}
+                    onSubmit={() => submit()}
                   />
                 </>
               )}
@@ -445,13 +474,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         forgot: "Send verification code",
                       }[mode]
                 }
-                onPress={submit}
+                onPress={() => submit()}
               />}
 
               {signupCodePending && (
                 <AuthButton label="Resend verification code" disabled={busy} onPress={() =>
                   requestCode(async () => {
-                    const { requested } = await requestRecoveryCode(email, "signup");
+                    const { requested } = await requestRecoveryCode(email, "signup", undefined, signupTicket);
                     if (!requested) {
                       setSignupCodePending(false);
                       recovery.clear();
@@ -500,7 +529,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         label="Google"
                         provider="google"
                         disabled={busy}
-                        onPress={() => void run(() => signIn("Google"))}
+                        onPress={() => setEnrollment("Google")}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -508,7 +537,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         label="Apple"
                         provider="apple"
                         disabled={busy}
-                        onPress={() => void run(() => signIn("SignInWithApple"))}
+                        onPress={() => setEnrollment("SignInWithApple")}
                       />
                     </View>
                   </View>
@@ -520,6 +549,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 </>
               )}
               {social && <DevAccountReset />}
+              {social && <View style={{ gap: 8 }}>
+                <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
+                <HealthPrivacyLink />
+              </View>}
             </View>
           </View>
         </ScrollView>

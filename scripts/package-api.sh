@@ -8,5 +8,5 @@ test -s rds-ca.pem
 for module in *.mjs; do node --check "$module"; done
 # A fresh archive prevents obsolete modules or partial previous builds from surviving.
 rm -f "$OUTPUT"
-zip -qr "$OUTPUT" ./*.mjs package.json terms-prelaunch.json migrations rds-ca.pem node_modules
+zip -qr "$OUTPUT" ./*.mjs package.json privacy-contact.json migrations rds-ca.pem node_modules
 node "$ROOT/scripts/verify-api-artifact.mjs" "$OUTPUT"

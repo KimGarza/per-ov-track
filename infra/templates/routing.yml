@@ -74,11 +74,11 @@ Resources:
       RouteKey: 'GET /health'
       AuthorizationType: NONE
       Target: !Sub 'integrations/${Integration}'
-  CurrentTermsRoute:
+  AccountEnrollmentRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApi
-      RouteKey: 'GET /terms/current'
+      RouteKey: 'POST /auth/enrollment'
       AuthorizationType: NONE
       Target: !Sub 'integrations/${Integration}'
   PasswordResetStartRoute:

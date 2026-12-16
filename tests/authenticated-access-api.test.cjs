@@ -71,7 +71,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       compactSync: async () => {},
       deliverSupport: async () => ({ sent: 0 }),
       ...(await import('../server/api/password-recovery.mjs')),
-      ...(await import('../server/api/terms.mjs')),
+      ...(await import('../server/api/age-enrollment.mjs')),
       SecretsManagerClient: Secrets,
       SESv2Client: EmptyClient,
       LambdaClient: EmptyClient,
@@ -114,7 +114,14 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       'cognito:username': 'Google_person',
     };
     const terms = { termsAccepted: true, termsVersion: '2026-12-02' };
-    const first = await invoke('POST', '/users/me/sync', googleClaims, terms);
+    const authorize = async (method, email) => {
+      const response = await invoke('POST', '/auth/enrollment', {}, { action: 'authorize', ageBand: '18plus', method, email });
+      assert.equal(response.statusCode, 200);
+      return JSON.parse(response.body).ticket;
+    };
+    assert.equal((await invoke('POST', '/users/me/sync', googleClaims, terms)).statusCode, 412);
+    assert.equal((await invoke('GET', '/billing/status', googleClaims)).statusCode, 412);
+    const first = await invoke('POST', '/users/me/sync', googleClaims, { ...terms, ageTicket: await authorize('federated') });
     assert.equal(first.statusCode, 200);
     assert.equal(JSON.parse(first.body).created, true);
     const published = await invoke('GET', '/terms/current');
@@ -149,12 +156,12 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.deepEqual((await db.query(
       'SELECT provider FROM account_sign_in_methods WHERE user_id=$1 ORDER BY provider', [account],
     )).rows.map(row => row.provider), ['google', 'native']);
-    const incomplete = await invoke('POST', '/users/me/sync', {sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'}, {});
+    const incomplete = await invoke('POST', '/users/me/sync', {sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'}, { ageTicket: await authorize('native', 'incomplete@example.test') });
     assert.equal(incomplete.statusCode, 200);
     assert.equal(JSON.parse(incomplete.body).termsAccepted, false);
     assert.equal((await invoke('GET','/sync',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'})).statusCode,403);
     assert.equal((await invoke('POST','/users/me/terms',{sub:'incomplete-user',email:'incomplete@example.test',origin_jti:'incomplete-session'},{agree:true,version:'2026-12-02'})).statusCode,200);
-    const signup = await invoke('POST', '/users/me/sync', { 'cognito:username': 'api-native' }, terms);
+    const signup = await invoke('POST', '/users/me/sync', { 'cognito:username': 'api-native' }, { ...terms, ageTicket: await authorize('native', 'kim@example.test') });
     assert.equal(signup.statusCode, 200);
     assert.equal(JSON.parse(signup.body).created, true);
     assert.deepEqual(JSON.parse((await invoke('GET', recoveryPath)).body).methods, ['native']);
