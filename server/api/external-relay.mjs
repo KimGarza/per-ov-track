@@ -11,7 +11,6 @@ import {
   GetSecretValueCommand,
 } from '@aws-sdk/client-secrets-manager';
 import { fetchBillingStatus } from './billing.mjs';
-import privacyContact from './privacy-contact.json' with { type: 'json' };
 // IAM-only, outside the VPC. No database permissions and no public function URL.
 const options = {
   maxAttempts: 1,
@@ -57,39 +56,6 @@ async function setPermanentPassword(client, username, password) {
   }
 }
 export async function handler(event) {
-  if (event.operation === 'parent-consent-email') {
-    const { email, reference, approvalCode } = event;
-    if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        typeof reference !== 'string' || !/^[\da-f-]{36}$/i.test(reference) ||
-        (approvalCode !== undefined && (typeof approvalCode !== 'string' || !/^[\da-f-]{36}\.[\da-f]{32}$/i.test(approvalCode))))
-      throw new Error('Invalid parent consent email');
-    const message = approvalCode ? [
-      'Your signed consent form was reviewed. Give this code to your child to finish creating the approved account:',
-      approvalCode,
-      'Use the code within 14 days to activate the account you approved. After activation, the code can be used to confirm your approval for Google or Apple sign-in to that same account. Keep this reference for requests about your child’s information: ' + reference,
-    ] : [
-      'A child asked to create a Crimson Rhythm account. Kim Garza operates Crimson Rhythm. Your email is used to send this notice and, if you approve, to verify your authority for future privacy requests.',
-      [privacyContact.address, privacyContact.phone, privacyContact.email].join(' · '),
-      'With your consent, we collect the child’s email and sign-in identifiers, age bracket, optional reproductive health logs and predictions, journal and reflection entries, preferences, and any support messages they send. We use these to secure the account, provide tracking and predictions, and sync across devices. AWS hosts the app and handles authentication and email. Apple or Google handles sign-in or purchases when selected, and RevenueCat checks subscriptions using a billing identifier and purchase information. We do not send cycle or journal entries to the sign-in or billing providers.',
-      'Privacy policy: ' + process.env.PARENT_PRIVACY_URL,
-      'To approve, print the statement below, fill it in and sign it by hand, then email a scan or photo of the signed form from this address to support@crimsonrhythm.app. Do not include a government ID, password, date of birth, or health records.',
-      'Consent request reference: ' + reference,
-      'I am the parent or legal guardian of the child covered by this request. I read the notice and consent to Crimson Rhythm collecting and using my child’s information as described, including sharing with providers necessary to operate the features I choose.',
-      'Parent or legal guardian name: ____________________',
-      'Email address the child will use to sign in: ____________________',
-      'Parent signature and date: ____________________',
-      'You can refuse consent by ignoring this message. Unapproved online requests expire after 14 days. If you approve, contact support@crimsonrhythm.app from this address using the reference above to review or delete the child’s information or withdraw consent and stop further collection.',
-    ];
-    await new SESv2Client(options).send(new SendEmailCommand({
-      FromEmailAddress: process.env.SUPPORT_SENDER_EMAIL,
-      Destination: { ToAddresses: [email] },
-      Content: { Simple: {
-        Subject: { Data: approvalCode ? 'Crimson Rhythm parent approval code' : 'Crimson Rhythm notice and parent consent form' },
-        Body: { Text: { Data: message.filter(Boolean).join('\n\n') } },
-      } },
-    }));
-    return { sent: true };
-  }
   if (event.requestContext) throw new Error('IAM invocation required');
   if (event.operation === 'billing') {
     if (typeof event.billingId !== 'string' || event.billingId.length > 200)

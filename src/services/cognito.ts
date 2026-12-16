@@ -37,12 +37,7 @@ export async function cognitoRequest<T = Record<string, unknown>>(action: string
     throw new AuthenticationError('ConnectionFailed', 'Could not connect. Check your connection and try again.');
   } finally { clearTimeout(timeout); }
 }
-export const createEmailAccount = (email: string, password: string, enrollmentTicket: string) =>
-  cognitoRequest<{ Session?: string }>('SignUp', {
-    Username: normalizeEmail(email), Password: password,
-    ClientMetadata: { ageEnrollment: enrollmentTicket },
-    UserAttributes: [{ Name: 'email', Value: normalizeEmail(email) }],
-  });
+export const createEmailAccount = (email: string, password: string) => cognitoRequest<{ Session?: string }>('SignUp', { Username: normalizeEmail(email), Password: password, UserAttributes: [{ Name: 'email', Value: normalizeEmail(email) }] });
 export const confirmEmailAccount = (email: string, code: string, session?: string) =>
   cognitoRequest<{ Session?: string }>('ConfirmSignUp', {
     Username: normalizeEmail(email), ConfirmationCode: code.trim(), ...(session && { Session: session }),

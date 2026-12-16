@@ -13,7 +13,6 @@ export function AuthField({
   disabled = false,
   onSubmit,
   showErrorText = true,
-  input,
 }: {
   label: string;
   value: string;
@@ -24,7 +23,6 @@ export function AuthField({
   disabled?: boolean;
   onSubmit?: () => void;
   showErrorText?: boolean;
-  input?: "age" | "text";
 }) {
   const { styles: g, theme } = useAppTheme();
   const [visible, setVisible] = useState(false);
@@ -52,10 +50,10 @@ export function AuthField({
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={
-            code || input === "age" ? "number-pad" : password || input === "text" ? "default" : "email-address"
+            code ? "number-pad" : password ? "default" : "email-address"
           }
           autoComplete={
-            input ? "off" : code
+            code
               ? "one-time-code"
               : password
                 ? label.includes("Confirm") ||
@@ -67,7 +65,7 @@ export function AuthField({
           }
           onSubmitEditing={onSubmit}
           returnKeyType={onSubmit ? "done" : "next"}
-          maxLength={input === "age" ? 3 : code ? 8 : password ? 256 : 254}
+          maxLength={code ? 8 : password ? 256 : 254}
           placeholderTextColor={theme.colors.placeholder}
           style={g.fieldInput}
         />

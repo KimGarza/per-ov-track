@@ -14,8 +14,7 @@ test('native email auth completes signup verification with the returned Cognito 
   calls.push({url,action:request.headers['X-Amz-Target'].split('.').at(-1),body:JSON.parse(request.body)});
   return {ok:true,json:async()=>({AuthenticationResult:{AccessToken:'access',IdToken:'id',RefreshToken:'refresh',ExpiresIn:3600}})};
  }});
- const enrollmentTicket = 'a'.repeat(43);
- await auth.createEmailAccount(' Kim@Example.test ','SecurePassword!123',enrollmentTicket);
+ await auth.createEmailAccount(' Kim@Example.test ','SecurePassword!123');
  await auth.confirmEmailAccount('kim@example.test','123456','signup-session');
  await auth.resendEmailCode('kim@example.test');
  await auth.signInAfterConfirmation('kim@example.test','confirmation-session');
@@ -23,8 +22,6 @@ test('native email auth completes signup verification with the returned Cognito 
  assert.equal(session.idToken,'id');
  assert.deepEqual(calls.map(x=>x.action),['SignUp','ConfirmSignUp','ResendConfirmationCode','InitiateAuth','InitiateAuth']);
  assert.equal(calls[0].body.Username,'kim@example.test');
- assert.deepEqual(calls[0].body.ClientMetadata,{ageEnrollment:enrollmentTicket});
- assert.ok(calls.slice(1).every(call => call.body.ClientMetadata === undefined));
  assert.deepEqual(calls[0].body.UserAttributes,[{Name:'email',Value:'kim@example.test'}]);
  assert.equal(calls[1].body.Session,'signup-session');
  assert.equal(calls[3].body.AuthFlow,'USER_AUTH');

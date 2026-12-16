@@ -60,11 +60,10 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
               }),
             };
           if (name.endsWith("/publishedTerms")) return { usePublishedTerms: () => ({}), prelaunchTerms: { version: "2026-12-02" } };
-          if (name === "./DevAccountReset") return { DevAccountReset: () => null };
-          if (name === "./AgeEnrollment") return { AgeEnrollment: () => null };
           if (name === "./PrivacyNotices") return {
             HealthPrivacyLink: () => React.createElement(native.Text, null, "Consumer Health Data Privacy Policy"),
           };
+          if (name === "./DevAccountReset") return { DevAccountReset: () => null };
           if (name.endsWith("/ThemeProvider"))
             return {
               useAppTheme: () => ({
