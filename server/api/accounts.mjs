@@ -21,6 +21,11 @@ function providerIdentities(claims) {
   }
 }
 
+export function hasAppleIdentity(claims) {
+  return /^signinwithapple_/i.test(String(claims['cognito:username'] ?? '')) ||
+    providerIdentities(claims).some(identity => identity.provider === 'apple');
+}
+
 export async function accountForSubject(client, sub) {
   const { rows: [user] } = await client.query(
     `SELECT u.* FROM users u

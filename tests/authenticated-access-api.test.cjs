@@ -42,11 +42,13 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       .replace('export async function handler', 'async function handler');
     let hasNativePassword = false;
     const poolSubjects = new Set();
+    let deferDeleteIdentity = false;
     const recoveryEmails = [];
     const context = {
       relayFixture: async (operation, { sub, username, email, code }) => {
         if (operation === 'list-dev-reset-subjects') return { subjects: [...poolSubjects], next: null };
         if (operation === 'delete-identity') {
+          if (deferDeleteIdentity) throw new Error('Identity provider temporarily unavailable');
           poolSubjects.delete(sub);
           return { deleted: true };
         }
@@ -270,8 +272,24 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.equal((await invoke('GET', '/billing/status', {
       origin_jti: 'fresh-login', auth_time: 2001,
     })).statusCode, 200);
-    await deletion.requestDeletion(adapter, 'api-user');
-    await deletion.finishDeletion(adapter, 'api-user', async () => {});
+    await db.query(`INSERT INTO account_sign_in_methods(user_id,provider,provider_subject)
+      SELECT id,'apple','linked-apple' FROM users WHERE cognito_sub='api-user'`);
+    // The request uses the native identity, so a linked Apple method must be
+    // discovered from the account before its sign-in methods are removed.
+    context.process.env.EXTERNAL_RELAY_NAME = 'fixture-relay';
+    deferDeleteIdentity = true;
+    const deferredDeletion = await invoke('DELETE', '/users/me', {
+      origin_jti: 'delete-session', auth_time: Math.floor(Date.now() / 1000),
+    });
+    assert.equal(deferredDeletion.statusCode, 202);
+    assert.deepEqual(JSON.parse(deferredDeletion.body), { deleted: false, pending: true, appleDisconnectRequired: true });
+    deferDeleteIdentity = false;
+    const completedDeletion = await invoke('DELETE', '/users/me', {
+      origin_jti: 'delete-session-retry', auth_time: Math.floor(Date.now() / 1000),
+      'cognito:username': 'SignInWithApple_linked-apple',
+    });
+    assert.equal(completedDeletion.statusCode, 200);
+    assert.deepEqual(JSON.parse(completedDeletion.body), { deleted: true, appleDisconnectRequired: true });
     const otherSession = {origin_jti: 'previously-issued-session'};
     assert.equal((await invoke('POST', '/users/me/sync', otherSession)).statusCode, 403);
     assert.equal((await invoke('GET', '/billing/status', otherSession)).statusCode, 403);

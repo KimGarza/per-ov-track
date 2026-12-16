@@ -119,6 +119,7 @@ function harness(file, modules, { native = {}, env = {} } = {}) {
 
 test("Account options preserve the mounted password form on Back and prevent duplicate deletion", async () => {
   const alerts = [];
+  const signedOutNotices = [];
   let requests = 0;
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
@@ -130,7 +131,7 @@ test("Account options preserve the mounted password form on Back and prevent dup
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
     if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
     if (name.endsWith("/ActionButton")) return { ActionButton: "action" };
-    if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true };
+    if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true, setSignedOutNotice: message => signedOutNotices.push(message) };
     if (name.endsWith("/api")) return { apiDelete: () => { requests += 1; return pending; } };
     if (name === "./PasswordReset") return { AccountPasswordReset: "password-reset" };
     if (name === "./PanelNavigationGuard") return { usePanelNavigationGuard: () => () => () => {} };
@@ -166,8 +167,10 @@ test("Account options preserve the mounted password form on Back and prevent dup
   alerts[1][1].onPress();
   assert.equal(requests, 1);
   assert.equal(action().children, "Deleting account…");
-  finish({ deleted: true });
+  finish({ deleted: true, appleDisconnectRequired: true });
   await h.flush();
+  assert.match(signedOutNotices.join(" "), /account was deleted/);
+  assert.match(signedOutNotices.join(" "), /account\.apple\.com.*Sign in with Apple/);
 });
 
 const session = {

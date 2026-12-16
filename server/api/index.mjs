@@ -4,7 +4,7 @@ import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
-import { provisionAccount, accountForSubject, accountSignInMethods, freeAccessFor, verifiedEmail } from './accounts.mjs';
+import { provisionAccount, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
   allowsDevelopmentBrowser,
@@ -569,8 +569,18 @@ export async function handler(event) {
     if (!Number.isFinite(authenticatedAt) || authenticatedAt < now - 300 || authenticatedAt > now + 30)
       return json(403, { error: 'Sign in again before deleting your account.' });
     let db;
+    let appleDisconnectRequired = hasAppleIdentity(claims);
     try {
       db = await rawPool();
+      if (!appleDisconnectRequired) {
+        try {
+          const signIn = await accountSignInMethods(db, userId);
+          appleDisconnectRequired = signIn?.methods.includes('apple') === true;
+        } catch (error) {
+          // Apple guidance must never block account deletion.
+          console.warn('Sign-in methods unavailable during deletion', { name: error.name });
+        }
+      }
       await requestDeletion(
         db, authSubject, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
       );
@@ -580,10 +590,10 @@ export async function handler(event) {
     }
     try {
       await finishDeletion(db, authSubject, deleteIdentity);
-      return json(200, { deleted: true });
+      return json(200, { deleted: true, ...(appleDisconnectRequired && { appleDisconnectRequired }) });
     } catch (error) {
       console.error('Account deletion pending', { name: error.name });
-      return json(202, { deleted: false, pending: true });
+      return json(202, { deleted: false, pending: true, ...(appleDisconnectRequired && { appleDisconnectRequired }) });
     }
   }
   if (method === 'PATCH' && path.endsWith('/users/me')) {
