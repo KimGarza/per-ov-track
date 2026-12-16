@@ -36,6 +36,15 @@ export default function DeleteAccount() {
         require separate processing. Deleting your account does not cancel an
         Apple or Google subscription; cancel through the store.
       </Text>
+      <Text style={g.body}>
+        If you used Sign in with Apple, you can also disconnect Crimson Rhythm
+        in your Apple Account settings after submitting the deletion request.
+      </Text>
+      <ActionButton variant="quiet" onPress={() => {
+        void Linking.openURL("https://support.apple.com/en-us/102571");
+      }}>
+        Apple instructions for disconnecting
+      </ActionButton>
     </ScrollView>
   );
 }

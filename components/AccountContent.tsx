@@ -161,7 +161,7 @@ export function AccountContent({
     setDeleting(true);
     setMessage("");
     try {
-      const result = await apiDelete<{ deleted: boolean; pending?: boolean }>("/users/me", { token });
+      const result = await apiDelete<{ deleted: boolean; pending?: boolean; appleDisconnectRequired?: boolean }>("/users/me", { token });
       if (!result.deleted && !result.pending) throw new Error("Account deletion was not confirmed.");
       // A durable pending deletion already disables account access.
       if (profile?.sub) {
@@ -184,6 +184,10 @@ export function AccountContent({
       }
       if (active.current) {
         if (result.pending) setSignedOutNotice("Your account is disabled and deletion is still processing.");
+        else if (result.appleDisconnectRequired) setSignedOutNotice("Your Crimson Rhythm account was deleted.");
+        if (result.appleDisconnectRequired) {
+          setSignedOutNotice("To disconnect Crimson Rhythm from Apple, go to Settings → your name → Sign in with Apple on iPhone, or account.apple.com → Sign-In & Security → Sign in with Apple on the web. Choose Crimson Rhythm and stop using Sign in with Apple.");
+        }
         await signOut().catch(() => {});
         router.replace("/welcome");
       }
