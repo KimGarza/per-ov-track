@@ -15,7 +15,7 @@ export const validNewPassword = (password) =>
   typeof password === 'string' && password.length >= 8 && password.length <= 256 &&
   /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
 
-async function withinLimit(db, key, maximum, seconds) {
+export async function withinLimit(db, key, maximum, seconds) {
   const { rows } = await db.query(
     `INSERT INTO auth_recovery_limits(key,hits,expires_at)
      VALUES($1,1,NOW()+$3::integer*INTERVAL '1 second')

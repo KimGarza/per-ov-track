@@ -28,6 +28,7 @@ import {
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
+import { consumeDeletionGrant, verifyDeletionEmail } from './account-deletion-verification.mjs';
 import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
 
 const secrets = new SecretsManagerClient({});
@@ -204,6 +205,7 @@ export async function handler(event) {
     await compactSync(await rawPool());
     const db = await rawPool();
     await cleanPasswordRecovery(db);
+    await db.query("DELETE FROM account_deletion_verification WHERE expires_at<=NOW()");
     await db.query('DELETE FROM auth_session_revocations WHERE expires_at<=NOW()');
     return json(200, result);
   }
@@ -392,6 +394,27 @@ export async function handler(event) {
       if (!(await termsStatus(await rawPool(), userId)).termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
     } catch { return json(503, { error: 'Unable to verify terms acceptance' }); }
   }
+  const deletionVerification = method === 'POST' && path.match(/(?:^|\/)users\/me\/deletion-verification\/(start|verify)$/)?.[1];
+  if (deletionVerification) {
+    let input;
+    try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid verification request' }); }
+    if (!tokenFamily) return json(403, { error: 'Sign in again before deleting your account.' });
+    try {
+      const db = await rawPool();
+      const signIn = await accountSignInMethods(db, userId);
+      if (!signIn?.native?.username) return json(409, { error: 'Email verification is unavailable for this account' });
+      const services = await recoveryServices(db, true);
+      const result = await verifyDeletionEmail({
+        db, secret: services.secret, userId: signIn.id, session: [authSubject, tokenFamily],
+        action: deletionVerification, code: input.code, send: services.send,
+        resolveEmail: async () => (await relay('recovery-lookup', signIn.native))?.email,
+      });
+      return json(result.status, result.body);
+    } catch (error) {
+      console.error('Deletion verification unavailable', { name: error.name, code: error.code });
+      return json(503, { error: 'Account verification is temporarily unavailable' });
+    }
+  }
   const accountRecovery = method === 'POST' && path.match(/(?:^|\/)users\/me\/password-reset\/(start|verify|complete)$/)?.[1];
   const recoveryOptions = method === 'GET' && path.endsWith('/users/me/password-reset');
   if (accountRecovery || recoveryOptions) {
@@ -566,8 +589,13 @@ export async function handler(event) {
   if (method === 'DELETE' && path.endsWith('/users/me')) {
     const now = Math.floor(Date.now() / 1000);
     const authenticatedAt = Number(claims.auth_time);
-    if (!Number.isFinite(authenticatedAt) || authenticatedAt < now - 300 || authenticatedAt > now + 30)
-      return json(403, { error: 'Sign in again before deleting your account.' });
+    const recent = Number.isFinite(authenticatedAt) && authenticatedAt >= now - 300 && authenticatedAt <= now + 30;
+    let grant;
+    if (!recent) {
+      try { grant = recoveryBody(event).grant; } catch {}
+      if (!tokenFamily || typeof grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(grant))
+        return json(403, { error: 'Verify your sign-in before deleting your account.' });
+    }
     let db;
     let appleDisconnectRequired = hasAppleIdentity(claims);
     try {
@@ -581,9 +609,14 @@ export async function handler(event) {
           console.warn('Sign-in methods unavailable during deletion', { name: error.name });
         }
       }
-      await requestDeletion(
+      const secret = recent ? undefined : await freeAccessKey();
+      const requested = await requestDeletion(
         db, authSubject, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
+        { authorize: recent ? undefined : (client, accountSubject) => consumeDeletionGrant(client, {
+          secret, session: [authSubject, tokenFamily], grant, accountSubject,
+        }) },
       );
+      if (requested === false) return json(403, { error: 'Verify your sign-in before deleting your account.' });
     } catch (error) {
       console.error('Account deletion request failed', { name: error.name });
       return json(503, { error: 'Deletion could not be confirmed. Try again.' });

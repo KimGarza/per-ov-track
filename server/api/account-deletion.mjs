@@ -26,7 +26,7 @@ async function transaction(db, work) {
   }
 }
 
-export async function requestDeletion(db, sub, username = null, { reopenCompleted = false } = {}) {
+export async function requestDeletion(db, sub, username = null, { reopenCompleted = false, authorize } = {}) {
   return transaction(db, async (client) => {
     const { rows: [identity] } = await client.query(
       `SELECT u.cognito_sub FROM user_identities i JOIN users u ON u.id=i.user_id
@@ -43,6 +43,7 @@ export async function requestDeletion(db, sub, username = null, { reopenComplete
       return;
     }
 
+    if (authorize && !await authorize(client, accountSub)) return false;
     const { rows } = await client.query(
       `SELECT i.provider_subject,i.cognito_username FROM users u JOIN user_identities i ON i.user_id=u.id
        WHERE u.cognito_sub=$1 AND i.provider='cognito' ORDER BY i.provider_subject`,
@@ -64,6 +65,7 @@ export async function requestDeletion(db, sub, username = null, { reopenComplete
        WHERE $4 AND account_deletions.completed_at IS NOT NULL`,
       [accountSub, subjects, subjects.map(subject => usernames.get(subject) ?? null), reopenCompleted],
     );
+    return true;
   });
 }
 

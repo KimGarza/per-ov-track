@@ -158,3 +158,54 @@ test('offline authorization is signed, device-bound, and capped by both 24 hours
     {},
   );
 });
+
+test('the restricted runtime records Terms acceptance and cannot publish a version', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
+    await db.exec('SET ROLE crimson_api_runtime');
+    const terms = await currentTerms(adapter);
+    assert.equal(await acceptTermsVersion(adapter, 'one', 'stale'), false);
+    assert.equal(await acceptTermsVersion(adapter, 'one', terms.version), true);
+    assert.equal((await termsStatus(adapter, 'one')).termsAccepted, true);
+    await assert.rejects(db.query('UPDATE terms_publication SET version=version'), error => error.code === '42501');
+  } finally {
+    await db.close();
+  }
+});
+
+test('deletion email codes verify once and confirmation is bound to the original session', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { consumeDeletionGrant, verifyDeletionEmail } = await import('../server/api/account-deletion-verification.mjs');
+    const { requestDeletion } = await import('../server/api/account-deletion.mjs');
+    const { rows: [{ id }] } = await db.query("SELECT id FROM users WHERE cognito_sub='one'");
+    await db.exec('SET ROLE crimson_api_runtime');
+    const secret = 'local-test-verification-key';
+    const session = ['one', 'original-session'];
+    let delivered;
+    const args = {
+      db: adapter, secret, session, userId: id,
+      resolveEmail: async () => 'one@example.test',
+      send: async ({ code }) => { delivered = code; },
+    };
+    assert.equal((await verifyDeletionEmail({ ...args, action: 'start' })).status, 200);
+    assert.equal((await verifyDeletionEmail({ ...args, action: 'start' })).status, 429);
+    assert.equal((await verifyDeletionEmail({ ...args, action: 'verify', code: delivered, session: ['one', 'new-session'] })).status, 400);
+    const verified = await verifyDeletionEmail({ ...args, action: 'verify', code: delivered });
+    assert.equal(verified.status, 200);
+    assert.equal((await verifyDeletionEmail({ ...args, action: 'verify', code: delivered })).status, 400);
+    const { grant } = verified.body;
+    const attempt = (session, grant) => requestDeletion(adapter, 'one', null, {
+      authorize: (client, accountSubject) => consumeDeletionGrant(client, { secret, session, grant, accountSubject }),
+    });
+    assert.equal(await attempt(['one', 'new-session'], grant), false);
+    assert.equal(await attempt(session, 'wrong-grant'), false);
+    assert.equal((await db.query("SELECT account_status FROM users WHERE cognito_sub='one'")).rows[0].account_status, 'active');
+    assert.equal(await attempt(session, grant), true);
+    assert.equal((await db.query("SELECT account_status FROM users WHERE cognito_sub='one'")).rows[0].account_status, 'disabled');
+    assert.equal((await db.query('SELECT * FROM account_deletion_verification')).rowCount, 0);
+  } finally {
+    await db.close();
+  }
+});

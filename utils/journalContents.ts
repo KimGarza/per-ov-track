@@ -42,4 +42,4 @@ export function filterContents(entries: ContentsEntry[], query: string) {
 }
 
 export const contentsSlots = (bookHeight: number, fontScale: number) =>
-  Math.max(1, Math.floor((bookHeight * 0.73 - 30 * fontScale) / (39 * Math.max(1, fontScale))));
+  Math.max(1, Math.floor((bookHeight * 0.73 - 30 * fontScale - Math.max(36, 20 * fontScale + 12)) / (39 * Math.max(1, fontScale))));

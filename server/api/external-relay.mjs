@@ -117,7 +117,8 @@ export async function handler(event) {
         FromEmailAddress: process.env.SUPPORT_SENDER_EMAIL,
         Destination: { ToAddresses: [event.email] },
         Content: { Simple: {
-          Subject: { Data: event.purpose === 'signup' ? 'Crimson Rhythm sign-up verification code' : 'Crimson Rhythm password reset code' },
+          Subject: { Data: event.purpose === 'delete-account' ? 'Crimson Rhythm account deletion code'
+            : event.purpose === 'signup' ? 'Crimson Rhythm sign-up verification code' : 'Crimson Rhythm password reset code' },
           Body: { Text: { Data: `Your verification code is ${event.code}. It expires in 10 minutes. If you did not request it, ignore this email.` } },
         } },
       }));

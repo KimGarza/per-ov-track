@@ -22,8 +22,8 @@ import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 
 import { bookRatio, JournalSpread, type PlayTurn } from "./JournalSpread";
-import { JournalContents, JournalContentsControls } from "./JournalContents";
-import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
+import { JournalContents, JournalContentsPagination } from "./JournalContents";
+import { contentsFor, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
 
 const blankPage: DiaryPage = { entry: "", title: "" };
 
@@ -109,6 +109,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const [contentsPage, setContentsPage] = useState(0);
   const [contentsQuery, setContentsQuery] = useState("");
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
+  // The book images include transparent margins around the cover.
+  const coverLeft = paperWidth * (name === "burgundy" ? 30 / 1188 : 42 / 1782);
+  const coverTop = paperWidth / bookRatio * 0.07;
   const contentsEntries = useMemo(() => front ? contentsFor(data, firstDay, today) : [], [front, data, firstDay, today]);
   const contents = useMemo(() => filterContents(contentsEntries, contentsQuery), [contentsEntries, contentsQuery]);
   const perSpread = rowsPerSheet * 2;
@@ -272,7 +275,6 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
-              <Text style={[g.caption, spread.headerDate, { maxWidth: paperWidth, color: theme.colors.onBackground }]}>{dateLabel(day)}</Text>
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
@@ -281,11 +283,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
-                {front ? <JournalContentsControls query={contentsQuery} page={indexPage}
-                  count={spreads} disabled={busy}
-                  onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
-                  onPage={setContentsPage} />
-                  : <View style={spread.bookToolbar}>
+                {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
                     <JournalTools value={formatFor(format, activePage)} disabled={!editable}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
@@ -315,13 +313,15 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                   }}
                 >
                   {play => front ? <JournalContents items={visibleContents} rowsPerSheet={rowsPerSheet}
-                    isSearching={!!contentsQuery.trim()} disabled={busy || !draft.ready}
+                    query={contentsQuery} disabled={busy || !draft.ready}
+                    onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
                     onToday={() => showPage({ day: today, number: 1 }, play, 1)}
                     onChoose={item => {
                       const position = contentsEntries.indexOf(item);
                       showPage(item, play, 1, Math.max(1, Math.ceil((position + 1) / 2) + indexPage));
                     }} /> : <>{writingPage(number, false)}{writingPage(number + 1, true)}</>}
                 </JournalSpread>
+                {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
               </View>
             </ScrollView>
           </View>
@@ -344,7 +344,6 @@ const spread = StyleSheet.create({
   bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
   glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 0, paddingBottom: 16 },
+  screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
-  headerDate: { width: "100%", marginBottom: 8 },
 });

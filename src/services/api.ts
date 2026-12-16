@@ -129,7 +129,7 @@ export function checkApiHealth(): Promise<{ status: string }> {
 
 export function apiDelete<T>(
   path: string,
-  options: { token?: string; timeoutMs?: number } = {},
+  options: { token?: string; timeoutMs?: number; body?: unknown } = {},
 ) {
   return apiRequest<T>(path, { ...options, method: "DELETE" });
 }

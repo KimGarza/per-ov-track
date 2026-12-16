@@ -96,9 +96,9 @@ export default function SubscribeScreen() {
               )}
             </>
           )}
-          {!blocked && <ActionButton onPress={() => router.push('/account')}>
+          <ActionButton onPress={() => router.push('/account')}>
             My Account &amp; Privacy
-          </ActionButton>}
+          </ActionButton>
           <LegalLinks />
           <ActionButton onPress={() => router.push('/support')}>
             Help &amp; Support
