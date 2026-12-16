@@ -1,5 +1,5 @@
 import { userError } from "@/src/services/diagnostics";
-import { apiDelete, ApiError } from "@/src/services/api";
+import { apiDelete, apiPost, ApiError } from "@/src/services/api";
 import { hasRecentAuthentication, setSignedOutNotice } from "@/src/services/auth";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { removeAccountStore } from "@/src/services/sync/engine";
@@ -20,6 +20,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { getPasswordSignInMethods } from "@/src/services/passwordRecovery";
 import { AuthField } from "./AuthFields";
 import { AccountPasswordReset } from "./PasswordReset";
 
@@ -44,7 +45,9 @@ export function AccountContent({
   const { profile, session, reauthenticate, signOut } = useAuth();
   const { theme, styles: g } = useAppTheme();
   const [showReauthentication, setShowReauthentication] = useState(false);
-  const [reauthPassword, setReauthPassword] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [methods, setMethods] = useState<Awaited<ReturnType<typeof getPasswordSignInMethods>>["methods"]>([]);
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +58,9 @@ export function AccountContent({
     setPanelState({ section, passwordVisited });
     if (section !== "delete-account") {
       setShowReauthentication(false);
-      setReauthPassword("");
+      setVerificationCode("");
+      setCodeSent(false);
+      setMethods([]);
       setMessage("");
     }
   }
@@ -86,7 +91,7 @@ export function AccountContent({
       setBusy(false);
     }
   }
-  const confirmDelete = (token: string) => {
+  const confirmDelete = (token: string, grant?: string) => {
     if (!active.current) return;
     deletion.current = "confirming";
     const cancel = () => {
@@ -95,7 +100,7 @@ export function AccountContent({
     const confirm = () => {
       if (!active.current || deletion.current !== "confirming") return;
       deletion.current = "deleting";
-      void deleteAccount(token);
+      void deleteAccount(token, grant);
     };
     if (Platform.OS === "web") {
       if (
@@ -128,40 +133,86 @@ export function AccountContent({
       return;
     }
     if (!hasRecentAuthentication(session.idToken)) {
-      setShowReauthentication(true);
+      void loadDeletionMethods(session.idToken);
       return;
     }
     confirmDelete(session.idToken);
   }
 
-  async function reauthenticateForDeletion(method: "password" | "Google" | "SignInWithApple") {
+  async function verifyDeletion(work: () => Promise<void>, failure: string) {
     if (deletion.current !== "idle") return;
     deletion.current = "verifying";
     const releaseNavigation = navigationGuard(() => {});
     setBusy(true);
     setMessage("");
     try {
-      const token = await reauthenticate(method, reauthPassword);
-      if (token && active.current && deletion.current === "verifying") {
-        setShowReauthentication(false);
-        setReauthPassword("");
-        confirmDelete(token);
-      }
+      await work();
     } catch (error) {
-      setMessage(error instanceof AuthenticationError ? error.message : userError(error, "Could not verify your sign-in. Please try again."));
+      if (!active.current) return;
+      if (error instanceof ApiError && error.status === 429 && error.retryAfterSeconds) {
+        setMessage(`Please wait ${error.retryAfterSeconds} seconds before requesting another code.`);
+      } else {
+        setMessage(failure);
+      }
     } finally {
       if (deletion.current === "verifying") deletion.current = "idle";
       releaseNavigation();
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
 
-  async function deleteAccount(token: string) {
+  async function requestDeletionCode(token: string) {
+    await apiPost("/users/me/deletion-verification/start", {}, { token, timeoutMs: 18000 });
+    if (active.current) {
+      setVerificationCode("");
+      setCodeSent(true);
+    }
+  }
+
+  function loadDeletionMethods(token: string) {
+    return verifyDeletion(async () => {
+      const { methods: linked } = await getPasswordSignInMethods(token);
+      if (!linked.length) throw new Error("No linked sign-in methods");
+      if (!active.current) return;
+      setMethods(linked);
+      setShowReauthentication(true);
+      if (linked.length === 1 && linked[0] === "native") {
+        try { await requestDeletionCode(token); }
+        catch (error) {
+          if (error instanceof ApiError && error.status === 429) throw error;
+          if (active.current) setMessage("Couldn’t send a verification code. Please try again.");
+        }
+      }
+    }, "Couldn’t check how you sign in. Please try again.");
+  }
+
+  function reauthenticateForDeletion(method: "Google" | "SignInWithApple") {
+    return verifyDeletion(async () => {
+      const token = await reauthenticate(method);
+      if (!token) throw new Error("Verification interrupted");
+      if (active.current && deletion.current === "verifying") confirmDelete(token);
+    }, "Couldn’t verify your sign-in. Please try again.");
+  }
+
+  function verifyDeletionCode(token: string) {
+    return verifyDeletion(async () => {
+      const { grant } = await apiPost<{ grant: string }>("/users/me/deletion-verification/verify",
+        { code: verificationCode.trim() }, { token });
+      if (!grant) throw new Error("Verification incomplete");
+      if (active.current && deletion.current === "verifying") {
+        setVerificationCode("");
+        setCodeSent(false);
+        confirmDelete(token, grant);
+      }
+    }, "That code is incorrect, expired, or already used. Please try again.");
+  }
+
+  async function deleteAccount(token: string, grant?: string) {
     const releaseNavigation = navigationGuard(() => {});
     setDeleting(true);
     setMessage("");
     try {
-      const result = await apiDelete<{ deleted: boolean; pending?: boolean; appleDisconnectRequired?: boolean }>("/users/me", { token });
+      const result = await apiDelete<{ deleted: boolean; pending?: boolean; appleDisconnectRequired?: boolean }>("/users/me", { token, body: grant ? { grant } : undefined });
       if (!result.deleted && !result.pending) throw new Error("Account deletion was not confirmed.");
       // A durable pending deletion already disables account access.
       if (profile?.sub) {
@@ -193,8 +244,10 @@ export function AccountContent({
       }
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        setShowReauthentication(true);
-        setMessage("Verify your sign-in to continue deleting this account.");
+        setShowReauthentication(false);
+        setCodeSent(false);
+        setVerificationCode("");
+        setMessage("Verification expired. Tap Delete account to verify again.");
       } else {
         setMessage(userError(error, "Could not confirm deletion. Try again or contact support."));
       }
@@ -330,28 +383,32 @@ export function AccountContent({
             undone. You may be asked to verify your sign-in. Deleting your account does not cancel a store subscription;
             cancel it in Subscription / Billing first.
           </Text>
-          <ActionButton
+          {(!showReauthentication || deleting) && <ActionButton
             variant="danger"
             disabled={busy || deleting}
             onPress={beginDeletion}
           >
             {deleting ? "Deleting account…" : "Delete account"}
-          </ActionButton>
+          </ActionButton>}
           {deleting && <Text accessibilityLiveRegion="polite" style={g.caption}>Deleting your account and saved records…</Text>}
-          {showReauthentication && (
+          {showReauthentication && !deleting && (
             <View style={{ gap: 8 }}>
               <Text style={{ color: theme.colors.text }}>Verify your sign-in to continue.</Text>
-              {profile?.email && (
+              {methods.includes("native") && session && (
                 <>
-                  <AuthField label="Password" value={reauthPassword} onChange={setReauthPassword} password disabled={busy} />
-                  <ActionButton disabled={busy || !reauthPassword} onPress={() => void reauthenticateForDeletion("password")}>
-                    Verify password
-                  </ActionButton>
+                  {codeSent && <AuthField label="Verification code" value={verificationCode}
+                    onChange={setVerificationCode} code disabled={busy}
+                    onSubmit={() => { if (/^\d{8}$/.test(verificationCode.trim())) void verifyDeletionCode(session.idToken); }} />}
+                  {codeSent && <ActionButton disabled={busy || !/^\d{8}$/.test(verificationCode.trim())}
+                    onPress={() => void verifyDeletionCode(session.idToken)}>Verify code</ActionButton>}
+                  <ActionButton disabled={busy} onPress={() => void verifyDeletion(
+                    () => requestDeletionCode(session.idToken), "Couldn’t send a verification code. Please try again.",
+                  )}>{codeSent ? "Resend verification code" : "Send verification code"}</ActionButton>
                 </>
               )}
-              <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("Google")}>Verify with Google</ActionButton>
-              <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("SignInWithApple")}>Verify with Apple</ActionButton>
-              <ActionButton disabled={busy} onPress={() => { setShowReauthentication(false); setReauthPassword(""); }}>
+              {methods.includes("google") && <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("Google")}>Verify with Google</ActionButton>}
+              {methods.includes("apple") && <ActionButton disabled={busy} onPress={() => void reauthenticateForDeletion("SignInWithApple")}>Verify with Apple</ActionButton>}
+              <ActionButton disabled={busy} onPress={() => { setShowReauthentication(false); setCodeSent(false); setVerificationCode(""); }}>
                 Cancel
               </ActionButton>
             </View>
