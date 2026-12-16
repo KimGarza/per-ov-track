@@ -129,6 +129,7 @@ test("entry retains the signed-in access check; legal pages stay accessible sign
   for (const session of [null, { idToken: "test" }]) {
     const routes = layout(session, false).names;
     assert.ok(routes.includes("privacy"));
+    assert.ok(routes.includes("consumer-health-privacy"));
     assert.ok(routes.includes("terms"));
     assert.ok(!routes.includes("(tabs)"));
     const { default: Entry } = load("src/app/index.tsx", {
@@ -141,7 +142,7 @@ test("entry retains the signed-in access check; legal pages stay accessible sign
   }
 });
 
-test("both legal routes offer Back with history and an entry-route exit on direct links", () => {
+test("legal routes offer Back with history and an entry-route exit on direct links", () => {
   for (const hasHistory of [false, true]) {
     const calls = [];
     const { LegalPage } = load("components/LegalPage.tsx", {
@@ -155,11 +156,13 @@ test("both legal routes offer Back with history and an entry-route exit on direc
       "react-native": { ScrollView: "scroll" },
       "./ActionButton": { ActionButton: "button" },
       "./LegalContent": { LegalContent: "legal" },
+      "./PrivacyNotices": { PrivacyNotice: "privacy-notice" },
       "./ThemeProvider": { useAppTheme: () => ({ styles: {} }) },
     });
-    for (const [file, terms] of [
-      ["privacy", false],
-      ["terms", true],
+    for (const [file, terms, health] of [
+      ["privacy", false, false],
+      ["terms", true, false],
+      ["consumer-health-privacy", false, true],
     ]) {
       const route = load(`src/app/${file}.tsx`, {
         "@/components/LegalPage": { LegalPage },
@@ -167,7 +170,9 @@ test("both legal routes offer Back with history and an entry-route exit on direc
       const element = route.default();
       const content = element.type(element.props);
       const [button, policy] = React.Children.toArray(content.props.children);
-      assert.equal(policy.props.terms, terms);
+      assert.equal(policy.type, health ? "privacy-notice" : "legal");
+      if (health) assert.equal(policy.props.health, true);
+      else assert.equal(policy.props.terms, terms);
       button.props.onPress();
       assert.equal(calls.at(-1), hasHistory ? "back" : "/");
     }
