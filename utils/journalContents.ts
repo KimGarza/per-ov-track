@@ -36,9 +36,11 @@ export function filterContents(entries: ContentsEntry[], query: string) {
   const iso = /\b\d{4}-\d{2}(?:-\d{2})?\b/.exec(dateQuery)?.[0];
   const filters = normalize(iso ? dateQuery.replace(iso, " ") : dateQuery).split(" ").filter(Boolean);
   return entries.filter(entry => {
-    if (page && (entry.bookNumber ?? entry.number) !== Number(page[1])) return false;
+    const displayNumber = entry.bookNumber ?? entry.number;
+    if (page && displayNumber !== Number(page[1])) return false;
     if (iso && !entry.day.startsWith(iso)) return false;
     if (!filters.length) return true;
+    if (!page && !iso && /^\d+$/.test(query.trim()) && Number(query.trim()) === displayNumber) return true;
     const values = normalize(`${dateLabel(entry.day)} ${dateLabel(entry.day, true)} ${entry.title ?? ""}`).split(" ");
     return filters.every(filter => /^\d+$/.test(filter)
       ? values.includes(filter.replace(/^0+(?=\d)/, ""))

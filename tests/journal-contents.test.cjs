@@ -13,7 +13,7 @@ function load(file, require) {
   return exports;
 }
 const cycle = load("utils/cycle.ts");
-const { contentsFor, contentsSlots } = load("utils/journalContents.ts", () => cycle);
+const { contentsFor, contentsSlots, filterContents } = load("utils/journalContents.ts", () => cycle);
 
 test("Contents paginates many dates and retains a saved page's date, address and book number", () => {
   const first = "2025-01-01";
@@ -34,4 +34,9 @@ test("Contents paginates many dates and retains a saved page's date, address and
   assert.equal(entries[0].bookNumber, undefined);
   const savedPage = entries.at(-1);
   assert.deepEqual({ ...savedPage }, { day: first, number: 4, bookNumber: 48, title: "Fourth entry", modifiedAt });
+  assert.deepEqual(Array.from(filterContents(entries, "2025-01-01 page 48"), item => [item.day, item.number]),
+    [[first, 4]]);
+  assert.deepEqual(Array.from(filterContents(entries, "jan 1 2025"), item => item.number), [1, 4]);
+  assert.equal(filterContents(entries, "page 99").length, 0);
+  assert.equal(filterContents(entries, "48")[0].bookNumber, 48);
 });
