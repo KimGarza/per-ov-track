@@ -8,18 +8,25 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
   queue = result.catch(() => {});
   return result;
 }
-export function billingTestMode() { return process.env.EXPO_PUBLIC_APP_ENV === 'dev' || process.env.EXPO_PUBLIC_APP_ENV === 'stage' || (!process.env.EXPO_PUBLIC_APP_ENV && __DEV__); }
+export function billingTestMode() {
+  const environment = process.env.EXPO_PUBLIC_APP_ENV;
+  const nonProduction = environment === 'dev' || environment === 'stage';
+  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true') return 'store-sandbox';
+  return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
+}
 function billingKey() {
-  return billingTestMode() ? process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
+  return billingTestMode() === 'test-store' ? process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 }
 export function billingUnavailableReason(): string | null {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return 'Open the installed Android or iPhone app to subscribe.';
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return 'Use a Crimson Rhythm development build to test purchases.';
-  if (billingTestMode() && !__DEV__) return 'Test purchases require a development build. Real payments are disabled in this environment.';
-  if (process.env.EXPO_PUBLIC_APP_ENV && !['dev','stage','prod'].includes(process.env.EXPO_PUBLIC_APP_ENV)) return 'Billing environment is not configured correctly.';
+  const environment = process.env.EXPO_PUBLIC_APP_ENV;
+  if (environment && !['dev', 'stage', 'prod'].includes(environment)) return 'Billing environment is not configured correctly.';
+  const mode = billingTestMode();
+  if ((environment === 'dev' || environment === 'stage') && !mode) return 'Store purchase testing is disabled in this build.';
   const key = billingKey()?.trim();
-  if (billingTestMode() && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured. No real payments will be made.';
-  if (!billingTestMode() && key?.startsWith('test_')) return 'Test Store keys cannot be used in production.';
+  if (mode === 'test-store' && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured.';
+  if (mode !== 'test-store' && key?.startsWith('test_')) return 'This build requires a platform-specific RevenueCat key.';
   return key ? null : 'Subscriptions are not available in this build yet.';
 }
 async function sdkFor(userId: string) {

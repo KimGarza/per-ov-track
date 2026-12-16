@@ -46,7 +46,7 @@ export default function SubscribeScreen() {
                 {status === 'error'
                   ? 'We couldn’t check your access. Try again to continue.'
                   : free
-                    ? 'You have 3 days of free access. After that, you’ll need an active subscription to keep using Crimson Rhythm.'
+                    ? 'You have 72 hours of free access. You won’t be charged unless you choose a plan.'
                     : access?.subscriptionActive
                       ? 'Your subscription includes full access to Crimson Rhythm.'
                       : 'An active subscription is needed to continue using Crimson Rhythm.'}
@@ -60,6 +60,7 @@ export default function SubscribeScreen() {
               <BillingContent paywall />
               {free && (
                 <ActionButton
+                  variant="quiet"
                   disabled={busy}
                   onPress={() => {
                     setBusy(true);
@@ -99,7 +100,6 @@ export default function SubscribeScreen() {
           {!blocked && <ActionButton onPress={() => router.push('/account')}>
             My Account &amp; Privacy
           </ActionButton>}
-          <LegalLinks />
           <ActionButton onPress={() => router.push('/support')}>
             Help &amp; Support
           </ActionButton>
@@ -111,6 +111,7 @@ export default function SubscribeScreen() {
           >
             Sign out
           </ActionButton>
+          <LegalLinks />
         </View>
       </ScrollView>
     </SafeAreaView>
