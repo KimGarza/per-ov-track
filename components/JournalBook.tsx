@@ -86,6 +86,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const [activePage, setActivePage] = useState(1);
   const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
   const selection = useRef<JournalSelection | undefined>(undefined);
+  const [resumeEditing, setResumeEditing] = useState<{ page: number; field: JournalTextField; revision: number }>();
   const [typingStyle, setTypingStyle] = useState<Partial<DiaryFormatting>>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -182,6 +183,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       await play(direction, turns);
       setActivePage(target.number || 1);
       setEditing(undefined);
+      setResumeEditing(undefined);
       selection.current = undefined;
       setTypingStyle({});
       const firstOnSpread = target.number > 0 ? 2 * Math.ceil(target.number / 2) - 1 : 0;
@@ -208,6 +210,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
 
   const applyFormatting = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
     const range = selection.current;
+    if (range?.page === activePage) {
+      setResumeEditing(previous => ({ page: range.page, field: range.field, revision: (previous?.revision ?? 0) + 1 }));
+    }
     if (range?.page === activePage && range.end > range.start) {
       const current = draft.pendingCommit()?.value ?? draft.value;
       const page = pageAt(current, activePage);
@@ -250,6 +255,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
       formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editing?.page === pageNumber}
       focusField={editing?.page === pageNumber ? editing.field : undefined}
+      resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
       onActivate={field => {
         if (activePage !== pageNumber) {
           setActivePage(pageNumber);

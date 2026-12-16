@@ -16,14 +16,13 @@ export function JournalLettering({ value, formatting, runs = [] }: {
   formatting: DiaryFormatting;
   runs?: DiaryTextRun[];
 }) {
-  let position = 0;
   const baseStyle = letteringStyle(formatting);
-  return <>{runs.map(({ start, end, ...style }) => {
-    const gap = value.slice(position, start);
-    position = end;
+  const tail = value.slice(runs.at(-1)?.end ?? 0);
+  return <>{runs.map(({ start, end, ...style }, index) => {
+    const gap = value.slice(runs[index - 1]?.end ?? 0, start);
     return <Fragment key={start}>
       {!!gap && <Text style={baseStyle}>{gap}</Text>}
       <Text style={letteringStyle({ ...formatting, ...style })}>{value.slice(start, end)}</Text>
     </Fragment>;
-  })}{position < value.length && <Text style={baseStyle}>{value.slice(position)}</Text>}</>;
+  })}{!!tail && <Text style={baseStyle}>{tail}</Text>}</>;
 }

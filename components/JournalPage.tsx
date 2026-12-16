@@ -35,7 +35,7 @@ export function JournalInputStyles() {
   `) : null;
 }
 
-export function JournalPage({ number, right, page, formatting, editing, focusField, canEdit, date, onActivate,
+export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, date, onActivate,
   onChange, onDate, onSelection }: {
   number: number;
   right: boolean;
@@ -43,6 +43,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   formatting: DiaryFormatting;
   editing: boolean;
   focusField?: JournalTextField;
+  resumeEditing?: { field: JournalTextField; revision: number };
   canEdit: boolean;
   date: string;
   onActivate: (field: JournalTextField) => void;
@@ -56,7 +57,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
     <View style={styles.titleRow}>
-      {editing ? <JournalField autoFocus={focusField === "title"} label={location + " page title"} value={page.title} editable={canEdit}
+      {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit}
         maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
         onSelection={(start, end) => selection("title", start, end)}
         onChange={value => onChange("title", value)} style={styles.title} />
@@ -78,7 +79,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
           stroke={placeholder} strokeWidth={0.6} fill="none" />
       </Svg>
     </View>
-    {editing ? <JournalField autoFocus={focusField === "entry"} label={location + " diary entry"} editable={canEdit} multiline value={page.entry}
+    {editing ? <JournalField autoFocus={focusField === "entry"} resumeEditing={resumeEditing?.field === "entry" ? resumeEditing.revision : undefined} label={location + " diary entry"} editable={canEdit} multiline value={page.entry}
       maxLength={number === 1 ? 20000 : journalLimits.pageLength} placeholder="What is on your heart today?"
       formatting={formatting} runs={page.entryFonts} onSelection={(start, end) => selection("entry", start, end)}
       onChange={value => onChange("entry", value)} style={[styles.body, styles.input]} />

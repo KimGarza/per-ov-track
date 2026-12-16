@@ -8,6 +8,7 @@ export type JournalFieldProps = {
   runs?: DiaryTextRun[];
   editable: boolean;
   autoFocus?: boolean;
+  resumeEditing?: number;
   multiline?: boolean;
   maxLength: number;
   placeholder: string;

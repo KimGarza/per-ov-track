@@ -40,7 +40,7 @@ function writeSelection(editor: HTMLElement, { start, end }: OffsetRange) {
 }
 
 export function JournalField({
-  label, value, formatting, runs, editable, autoFocus, multiline, maxLength, placeholder, style, onChange, onSelection,
+  label, value, formatting, runs, editable, autoFocus, resumeEditing, multiline, maxLength, placeholder, style, onChange, onSelection,
 }: JournalFieldProps) {
   const node = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -52,6 +52,17 @@ export function JournalField({
   useLayoutEffect(() => {
     if (autoFocus) node.current?.focus();
   }, [autoFocus]);
+
+  useLayoutEffect(() => {
+    if (!resumeEditing) return;
+    const frame = requestAnimationFrame(() => {
+      const editor = node.current;
+      const selection = lastSelection.current;
+      editor?.focus();
+      if (editor && selection) writeSelection(editor, selection);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [resumeEditing]);
 
   useLayoutEffect(() => {
     const editor = node.current;
