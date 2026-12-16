@@ -78,6 +78,8 @@ Resources:
       Environment:
         Variables:
           APP_ENV: !Ref env
+          REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
+          REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
           SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}

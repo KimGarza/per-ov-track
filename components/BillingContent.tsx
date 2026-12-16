@@ -28,6 +28,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const userId = access?.billingId ?? "";
   const paid = access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
+  const testMode = billingTestMode();
   const run = useCallback(
     async (
       operation: "load" | "manage" | "purchase" | "recover",
@@ -109,8 +110,13 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   }, [run]);
   return (
     <View style={g.stack}>
-      {billingTestMode() && (
-        <Text style={g.eyebrow}>Development test · No real money</Text>
+      {testMode === "test-store" && !unavailable && (
+        <Text style={g.eyebrow}>RevenueCat Test Store · No real charges</Text>
+      )}
+      {testMode === "store-sandbox" && !unavailable && (
+        <Text style={g.caption}>
+          Use an Apple sandbox or Google Play license tester account for test purchases.
+        </Text>
       )}
       {paid ? (
         <Text style={g.sectionHeading}>Subscription active</Text>
@@ -144,6 +150,9 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               </View>
             );
           })}
+          <Text style={g.caption}>
+            Paid plans renew automatically until canceled in the App Store or Google Play.
+          </Text>
           {storeActive && (
             <Text style={g.caption}>
               A purchase was found and is being checked automatically.
@@ -183,7 +192,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           Checking your account before loading purchases…
         </Text>
       )}
-      <LegalLinks />
+      {!paywall && <LegalLinks />}
       {busy && <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Loading subscription" />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>
