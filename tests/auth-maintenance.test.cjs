@@ -34,7 +34,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
   };
   const unused = new Set([
     '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
-    './terms.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
+    './terms.mjs', './account-deletion-verification.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
   ]);
   const exports = {};
   const file = join(__dirname, '../server/api/index.mjs');
@@ -55,7 +55,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
   assert.equal(support.statusCode, 200);
   const cleanupTables = queries.map(sql => sql.match(/^DELETE FROM (\w+)/i)?.[1]).filter(Boolean);
   assert.deepEqual(cleanupTables.sort(), [
-    'auth_password_reset_cutoffs', 'auth_password_resets', 'auth_recovery_limits', 'auth_session_revocations',
+    'account_deletion_verification', 'auth_password_reset_cutoffs', 'auth_password_resets', 'auth_recovery_limits', 'auth_session_revocations',
   ]);
   assert.ok(queries.every(sql => !/\baccount_deletions\b/i.test(sql)));
 
