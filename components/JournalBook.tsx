@@ -23,7 +23,7 @@ import { useToday } from "./useToday";
 
 import { bookRatio, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
-import { contentsFor, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
+import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
 
 const blankPage: DiaryPage = { entry: "", title: "" };
 

@@ -201,6 +201,9 @@ test('deletion email codes verify once and confirmation is bound to the original
     });
     assert.equal(await attempt(['one', 'new-session'], grant), false);
     assert.equal(await attempt(session, 'wrong-grant'), false);
+    await db.query("UPDATE account_deletion_verification SET expires_at=NOW()-INTERVAL '1 minute'");
+    assert.equal(await attempt(session, grant), false);
+    await db.query("UPDATE account_deletion_verification SET expires_at=NOW()+INTERVAL '1 minute'");
     assert.equal((await db.query("SELECT account_status FROM users WHERE cognito_sub='one'")).rows[0].account_status, 'active');
     assert.equal(await attempt(session, grant), true);
     assert.equal((await db.query("SELECT account_status FROM users WHERE cognito_sub='one'")).rows[0].account_status, 'disabled');

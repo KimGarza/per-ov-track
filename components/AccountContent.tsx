@@ -383,15 +383,15 @@ export function AccountContent({
             undone. You may be asked to verify your sign-in. Deleting your account does not cancel a store subscription;
             cancel it in Subscription / Billing first.
           </Text>
-          <ActionButton
+          {(!showReauthentication || deleting) && <ActionButton
             variant="danger"
             disabled={busy || deleting}
             onPress={beginDeletion}
           >
             {deleting ? "Deleting account…" : "Delete account"}
-          </ActionButton>
+          </ActionButton>}
           {deleting && <Text accessibilityLiveRegion="polite" style={g.caption}>Deleting your account and saved records…</Text>}
-          {showReauthentication && (
+          {showReauthentication && !deleting && (
             <View style={{ gap: 8 }}>
               <Text style={{ color: theme.colors.text }}>Verify your sign-in to continue.</Text>
               {methods.includes("native") && session && (
