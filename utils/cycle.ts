@@ -34,8 +34,8 @@ export function otherSymptoms(observation?: CycleObservation): {
   };
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
-export type DiaryFontRun = { start: number; end: number; font: DiaryFormatting["font"] };
-export type DiaryPageMetadata = { dated?: boolean; titleFonts?: DiaryFontRun[]; entryFonts?: DiaryFontRun[] };
+export type DiaryTextRun = { start: number; end: number } & Partial<DiaryFormatting>;
+export type DiaryPageMetadata = { dated?: boolean; titleFonts?: DiaryTextRun[]; entryFonts?: DiaryTextRun[] };
 export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting } & DiaryPageMetadata;
 export type DiaryFormatting = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript";
