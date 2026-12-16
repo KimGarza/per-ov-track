@@ -7,8 +7,10 @@ import { useAppTheme } from "@/components/ThemeProvider";
 import { ActionButton } from "@/components/ActionButton";
 import { PanelNavigationGuard } from "@/components/PanelNavigationGuard";
 import { useSubscription } from "@/src/providers/SubscriptionProvider";
+import { useAuth } from "@/src/providers/AuthProvider";
 export default function AccountScreen() {
   const { canEnter } = useSubscription();
+  const { termsAccepted } = useAuth();
   const { styles: g } = useAppTheme();
   const guard = useRef<(() => void) | undefined>(undefined);
   const registerGuard = useCallback((onBlocked: () => void) => {
@@ -18,7 +20,7 @@ export default function AccountScreen() {
   const [section, setSection] = useState<
     "account" | "account-options" | "password" | "delete-account" | "privacy" | "terms"
   >("account");
-  if (canEnter) return <Redirect href="/(tabs)?panel=account" />;
+  if (termsAccepted && canEnter) return <Redirect href="/(tabs)?panel=account" />;
   return (
     <PanelNavigationGuard.Provider value={registerGuard}>
       <ScrollView style={g.screen} contentContainerStyle={g.content}>
@@ -39,7 +41,7 @@ export default function AccountScreen() {
         {section === "privacy" || section === "terms" ? (
           <LegalContent terms={section === "terms"} />
         ) : (
-          <AccountContent section={section} onNavigate={setSection} />
+          <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={setSection} />
         )}
       </ScrollView>
     </PanelNavigationGuard.Provider>

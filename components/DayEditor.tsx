@@ -1,3 +1,4 @@
+import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
 import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
@@ -65,6 +66,7 @@ function DayEditorForm({
     confirmed: boolean;
     observation: CycleObservation | undefined;
     replacesStart?: string;
+    keepSeparateStart?: boolean;
   } = {
     entry: data.journal[day] ?? { mood: "", symptoms: "", notes: "" },
     kind: data.days[day] ?? (future ? (predictedKind ?? null) : null),
@@ -106,6 +108,7 @@ function DayEditorForm({
       ...p,
       kind: value,
       replacesStart: value === p.kind ? p.replacesStart : undefined,
+      keepSeparateStart: value === p.kind ? p.keepSeparateStart : undefined,
       observation:
         value === p.kind
           ? p.observation
@@ -122,6 +125,7 @@ function DayEditorForm({
     draft.setValue((p) => ({
       ...p,
       replacesStart: flow === "spotting" ? undefined : p.replacesStart,
+      keepSeparateStart: flow === "spotting" ? undefined : p.keepSeparateStart,
       observation: {
         ...(p.observation?.kind === "menstrual" ? p.observation : {}),
         kind: "menstrual",
@@ -158,6 +162,7 @@ function DayEditorForm({
       return {
         ...p,
         replacesStart: undefined,
+        keepSeparateStart: undefined,
         observation: { ...p.observation, periodPosition, periodStart },
       };
     });
@@ -176,8 +181,28 @@ function DayEditorForm({
     setMoreSymptoms(false);
     setCustomMood(false);
   };
+  const needsStartChoice =
+    !!nearbyStart && observation?.kind === "menstrual" && observation.periodPosition === "start" &&
+    !(record.observation?.kind === "menstrual" && record.observation.periodPosition === "start") &&
+    !draft.value.keepSeparateStart && draft.value.replacesStart !== nearbyStart;
+
+  const chooseStart = (choice: "keep" | "move" | "separate") => {
+    if (!nearbyStart) return;
+    draft.setValue(previous => {
+      if (previous.observation?.kind !== "menstrual") return previous;
+      return {
+        ...previous,
+        replacesStart: choice === "move" ? nearbyStart : undefined,
+        keepSeparateStart: choice === "separate",
+        observation: choice === "keep"
+          ? { ...previous.observation, periodPosition: "ongoing", periodStart: nearbyStart <= day ? nearbyStart : undefined }
+          : previous.observation,
+      };
+    });
+  };
+
   const save = async () => {
-    if (busy || !ready || !editing || future) return;
+    if (busy || !ready || !editing || future || needsStartChoice) return;
     setBusy(true);
     setError(null);
     try {
@@ -241,7 +266,7 @@ function DayEditorForm({
       )}
       <ActionButton
         variant="primary"
-        disabled={busy || !ready}
+        disabled={busy || !ready || needsStartChoice}
         style={{ flex: 1 }}
         onPress={() => {
           void save();
@@ -446,82 +471,10 @@ function DayEditorForm({
             />
           )}
           {kind === "menstrual" && (
-            <View style={g.stack}>
-              {observation?.kind === "menstrual" &&
-                observation.bleedingType === "period" &&
-                flow !== "spotting" && (
-                  <>
-                    <Text style={g.label}>Period timing (optional)</Text>
-                    <View style={g.tagRow}>
-                      {(
-                        [
-                          ["start", "First day?"],
-                          ["end", "Last day?"],
-                        ] as const
-                      ).map(([value, label]) => (
-                        <Pressable
-                          key={value}
-                          disabled={disabled}
-                          accessibilityRole="button"
-                          accessibilityState={{
-                            selected: observation.periodPosition === value,
-                          }}
-                          onPress={() => togglePeriodBoundary(value)}
-                          style={[
-                            g.tag,
-                            observation.periodPosition === value &&
-                              g.tagSelected,
-                          ]}
-                        >
-                          <Text style={g.tagText}>{label}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                    {observation.periodPosition === "end" && (
-                      <TextInput
-                        accessibilityLabel="This period started (optional)"
-                        placeholder="Period start YYYY-MM-DD, if known"
-                        value={observation.periodStart ?? ""}
-                        editable={!disabled}
-                        maxLength={10}
-                        onChangeText={(value) =>
-                          setObservation({ periodStart: value || undefined })
-                        }
-                        style={g.input}
-                      />
-                    )}
-                  </>
-                )}
-              {nearbyStart &&
-                observation?.kind === "menstrual" &&
-                observation.periodPosition === "start" && (
-                  <Pressable
-                    disabled={disabled}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{
-                      checked: draft.value.replacesStart === nearbyStart,
-                    }}
-                    onPress={() =>
-                      draft.setValue((p) => ({
-                        ...p,
-                        replacesStart: p.replacesStart
-                          ? undefined
-                          : nearbyStart,
-                      }))
-                    }
-                    style={g.choiceRow}
-                  >
-                    <Text style={g.body}>
-                      {draft.value.replacesStart ? "✓ " : ""}Correct the
-                      previously recorded start ({nearbyStart}) to this date
-                    </Text>
-                  </Pressable>
-                )}
-              <Text style={g.caption}>
-                Missing days stay unknown. Spotting does not automatically start
-                a new cycle.
-              </Text>
-            </View>
+            <PeriodTiming day={day} observation={observation?.kind === "menstrual" ? observation : undefined}
+              disabled={disabled} nearbyStart={nearbyStart} needsStartChoice={needsStartChoice}
+              onToggleBoundary={togglePeriodBoundary} onChooseStart={chooseStart}
+              onChooseEndStart={periodStart => setObservation({ periodStart })} />
           )}
           {data.pendingDays?.[day] && !future && (
             <Pressable

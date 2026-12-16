@@ -7,12 +7,12 @@ import { Text } from "@/components/Themed";
 import Svg, { Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
-import { maxJournalFontRuns } from "@/server/api/journal-marks.mjs";
+import { maxJournalRuns } from "@/server/api/journal-marks.mjs";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
 import { reportError } from "@/src/services/diagnostics";
 import { DraftResetError } from "@/src/services/sync/engine";
 import { type DiaryFormatting, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
-import { adjustJournalFonts, applyJournalFont, reconcileJournalDraft, type JournalRecord } from "@/utils/journalFormatting";
+import { adjustJournalFonts, changedJournalRange, styleJournalRange, reconcileJournalDraft, type JournalRecord } from "@/utils/journalFormatting";
 import { JournalInputStyles, JournalPage, type JournalSelection, type JournalTextField } from "./JournalPage";
 import { FaithBackdrop } from "./FaithBackdrop";
 import { HeaderIcon } from "./HeaderIcons";
@@ -21,7 +21,7 @@ import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 
-import { bookRatio, JournalSpread, type PlayTurn } from "./JournalSpread";
+import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
 import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
 
@@ -77,15 +77,17 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   openForReview?: boolean;
 }) {
   const { name, theme, styles: g } = useAppTheme();
-  const { data, saveDiary, ready } = useCycleData();
+  const { data, saveDiary, ready, cloudChecked, error: syncError, syncNow } = useCycleData();
   const today = useToday();
   const firstDay = initialDay ?? today;
   const [{ day, number }, setAddress] = useState<PageAddress>({
     day: firstDay, number: openForReview ? 1 : 0,
   });
   const [activePage, setActivePage] = useState(1);
-  const [editingPage, setEditingPage] = useState<number>();
+  const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
   const selection = useRef<JournalSelection | undefined>(undefined);
+  const [resumeEditing, setResumeEditing] = useState<{ page: number; field: JournalTextField; revision: number }>();
+  const [typingStyle, setTypingStyle] = useState<Partial<DiaryFormatting>>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
@@ -96,7 +98,8 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     entry: data.diary?.[day] ?? "",
     format: data.diaryStyles?.[day] ?? defaultDiaryStyle,
   };
-  const draft = useRecordDraft("diary:" + day, savedRecord, ready, reconcileJournalDraft);
+  const hasSavedDay = data.diary?.[day] !== undefined || data.diaryStyles?.[day] !== undefined;
+  const draft = useRecordDraft("diary:" + day, savedRecord, ready && (cloudChecked || hasSavedDay), reconcileJournalDraft);
   const format = draft.value.format;
   const front = number === 0;
   const future = day > today;
@@ -110,8 +113,8 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const [contentsQuery, setContentsQuery] = useState("");
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
   // The book images include transparent margins around the cover.
-  const coverLeft = paperWidth * (name === "burgundy" ? 30 / 1188 : 42 / 1782);
-  const coverTop = paperWidth / bookRatio * 0.07;
+  const coverLeft = paperWidth * bookLeftInset(name);
+  const coverTop = paperWidth / bookRatio * bookTopInset(name);
   const contentsEntries = useMemo(() => front ? contentsFor(data, firstDay, today) : [], [front, data, firstDay, today]);
   const contents = useMemo(() => filterContents(contentsEntries, contentsQuery), [contentsEntries, contentsQuery]);
   const perSpread = rowsPerSheet * 2;
@@ -180,8 +183,10 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     void navigate(async () => {
       await play(direction, turns);
       setActivePage(target.number || 1);
-      setEditingPage(undefined);
+      setEditing(undefined);
+      setResumeEditing(undefined);
       selection.current = undefined;
+      setTypingStyle({});
       const firstOnSpread = target.number > 0 ? 2 * Math.ceil(target.number / 2) - 1 : 0;
       setAddress({ day: target.day, number: firstOnSpread });
       if (firstOnSpread === 0) {
@@ -206,46 +211,59 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
 
   const applyFormatting = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
     const range = selection.current;
-    if (slot === "font" && range?.page === activePage && range.end > range.start) {
+    if (range?.page === activePage) {
+      setResumeEditing(previous => ({ page: range.page, field: range.field, revision: (previous?.revision ?? 0) + 1 }));
+    }
+    if (range?.page === activePage && range.end > range.start) {
       const current = draft.pendingCommit()?.value ?? draft.value;
       const page = pageAt(current, activePage);
       const field = range.field === "title" ? "titleFonts" : "entryFonts";
       const end = Math.min(range.end, page[range.field].length);
       if (end > range.start) {
-        const runs = applyJournalFont(page[field] ?? [], range.start, end, value.font);
-        if (runs.length > maxJournalFontRuns) {
-          setInputError("This field has reached its font formatting limit.");
+        const runs = styleJournalRange(page[field] ?? [], range.start, end, { [slot]: value[slot] });
+        if (runs.length > maxJournalRuns) {
+          setInputError("This field has reached its formatting limit.");
           return;
         }
         updatePage(activePage, { [field]: runs });
-        setEditingPage(undefined);
-        selection.current = undefined;
         return;
       }
     }
-    const { font, ink, highlight } = value;
-    if (activePage === 1)
-      updateRecord(previous => ({ ...previous, format: { ...previous.format, font, ink, highlight } }));
-    else
-      updatePage(activePage, { style: { font, ink, highlight } });
+    setTypingStyle(style => ({ ...style, [slot]: value[slot] }));
   };
 
   const changeText = (pageNumber: number, field: JournalTextField, value: string) =>
     updateRecord(previous => {
       const page = pageAt(previous, pageNumber);
-      const fontField = field === "title" ? "titleFonts" : "entryFonts";
-      const runs = adjustJournalFonts(page[fontField] ?? [], page[field], value);
-      return changePage(previous, pageNumber, { [field]: value, [fontField]: runs.length ? runs : undefined });
+      const markField = field === "title" ? "titleFonts" : "entryFonts";
+      const range = selection.current;
+      const edit = changedJournalRange(page[field], value, range?.page === pageNumber && range.field === field ? range : undefined);
+      const existing = page[markField] ?? [];
+      const adjusted = adjustJournalFonts(existing, page[field], value, edit);
+      const adjacent = existing.find(run => run.start < edit.start && run.end >= edit.start);
+      const { font, ink, highlight } = adjacent ?? {};
+      const inherited = { ...(font && { font }), ...(ink && { ink }), ...(highlight && { highlight }) };
+      const next = value !== page[field]
+        ? styleJournalRange(adjusted, edit.start, edit.newEnd, { ...inherited, ...typingStyle })
+        : adjusted;
+      return changePage(previous, pageNumber, {
+        [field]: value, [markField]: next.length > maxJournalRuns ? adjusted : next,
+      });
     });
 
   const writingPage = (pageNumber: number, right: boolean) =>
     <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
       date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
-      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editingPage === pageNumber}
-      onActivate={() => {
-        setActivePage(pageNumber);
-        setEditingPage(pageNumber);
-        selection.current = undefined;
+      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editing?.page === pageNumber}
+      focusField={editing?.page === pageNumber ? editing.field : undefined}
+      resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
+      onActivate={field => {
+        if (activePage !== pageNumber) {
+          setActivePage(pageNumber);
+          setTypingStyle({});
+          selection.current = undefined;
+        }
+        setEditing({ page: pageNumber, field });
       }}
       onChange={(field, value) => changeText(pageNumber, field, value)}
       onDate={() => updatePage(pageNumber, { dated: true })}
@@ -261,9 +279,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
-            <View style={spread.header}>
+            <View style={[spread.header, { maxWidth: paperWidth, paddingLeft: coverLeft }]}>
               <View style={spread.headingRow}>
-                <Text accessibilityRole="header" style={[g.heading, { fontSize: 27, color: theme.colors.onBackground }]}>My Little Journal</Text>
+                <Text accessibilityRole="header" style={[g.heading, { flexShrink: 1, color: theme.colors.onBackground }]}>My Little Journal</Text>
                 <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
                   <Path fill={theme.colors.onBackground} fillRule="evenodd"
                     d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
@@ -275,6 +293,14 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
+              {!draft.ready && <View style={spread.saveMessage}>
+                <Text accessibilityLiveRegion="polite" style={g.caption}>
+                  {syncError ? "Saved pages could not be loaded." : "Loading saved pages…"}
+                </Text>
+                {syncError && <Pressable accessibilityRole="button" onPress={() => { void syncNow(); }}>
+                  <Text style={g.label}>Retry</Text>
+                </Pressable>}
+              </View>}
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
@@ -284,7 +310,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
                 {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
-                    <JournalTools value={formatFor(format, activePage)} disabled={!editable}
+                    <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => showPage(
@@ -339,7 +365,7 @@ function formatFor(format: DiaryStyle, page: number) {
 
 const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
-  header: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 7, paddingTop: 5 },
+  header: { width: "100%", alignSelf: "center", flexDirection: "row", alignItems: "center", paddingRight: 7, paddingTop: 5 },
   headingRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
   glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

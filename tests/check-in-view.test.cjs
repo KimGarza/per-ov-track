@@ -17,8 +17,7 @@ vm.runInNewContext(
   }).outputText,
   { exports: cycle, Date },
 );
-function render(day) {
-  const exports = {};
+function render(day, { data, starts = [] } = {}) {
   const styles = new Proxy({}, { get: () => ({}) });
   const text = ({ children }) => React.createElement("span", null, children);
   const view = ({ children }) => React.createElement("div", null, children);
@@ -28,22 +27,17 @@ function render(day) {
       { "aria-label": accessibilityLabel, disabled },
       children,
     );
-  const source = fs.readFileSync(
-    path.join(__dirname, "../components/DayEditor.tsx"),
-    "utf8",
-  );
-  vm.runInNewContext(
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        jsx: ts.JsxEmit.ReactJSX,
-        esModuleInterop: true,
-      },
-    }).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => {
+  const loadComponent = file => {
+    const output = {};
+    const source = fs.readFileSync(path.join(__dirname, "../components", file), "utf8");
+    vm.runInNewContext(ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText, { exports: output, Date, require: dependency });
+    return output;
+  };
+  const dependency = (name) => {
+        if (name === "./PeriodTiming") return loadComponent("PeriodTiming.tsx");
+        if (name === "./DateSelection") return { DateSelection: () => null };
         if (name === "react" || name === "react/jsx-runtime")
           return require(name);
         if (name === "@/src/services/sync/engine") return { DraftResetError: class extends Error {} };
@@ -51,7 +45,7 @@ function render(day) {
         if (name.endsWith("/diagnostics")) return { userError: () => "" };
         if (name.endsWith("/cycleModel"))
           return {
-            periodStarts: () => [],
+            periodStarts: () => starts,
             recentCycleDay: (_d, _c, day, today) =>
               cycle.daysBetween(day, today) <= 6,
           };
@@ -114,7 +108,7 @@ function render(day) {
             useCycleData: () => ({
               ready: true,
               onboarding: {},
-              data: {
+              data: data ?? {
                 days: { "2000-01-01": "menstrual" },
                 journal: {
                   "2000-01-01": {
@@ -147,9 +141,8 @@ function render(day) {
           };
         if (name === "./CycleOptions") return { CycleOptions: () => null };
         throw Error(name);
-      },
-    },
-  );
+  };
+  const exports = loadComponent("DayEditor.tsx");
   return renderToStaticMarkup(
     React.createElement(exports.DayEditor, { day, onClose: () => {} }),
   );
@@ -199,4 +192,16 @@ test("a recent past day opens for immediate editing", () => {
   const html = render(cycle.addDays(cycle.dateKey(new Date()), -2));
   assert.doesNotMatch(html, /Past day · viewing|✎ Edit/);
   assert.match(html, /Save check-in/);
+});
+
+
+test("a last-day check-in shows the recorded start and offers a date picker instead of free text", () => {
+  const day = cycle.dateKey(new Date());
+  const start = cycle.addDays(day, -3);
+  const html = render(day, { data: { days: { [day]: "menstrual" }, journal: {}, observations: {
+    [day]: { kind: "menstrual", bleedingType: "period", flow: "normal", periodPosition: "end", periodStart: start },
+  } } });
+  assert.match(html, /This period started \(optional\)/);
+  assert.match(html, /Change start date/);
+  assert.doesNotMatch(html, /<textarea[^>]*This period started/);
 });

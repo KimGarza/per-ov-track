@@ -53,6 +53,66 @@ async function fixture() {
   });
   return { db, uid, invoke, put };
 }
+
+test("journal backfill preserves existing pages and reserves unique numbers across edits and cycle clears", async () => {
+  const f = await fixture();
+  const firstDay = "day:2026-11-02";
+  const secondDay = "day:2026-11-03";
+  const style = (pages, bookPages) => ({ font: "theme", ink: "text", highlight: "none", pages, bookPages });
+  const legacy = day => ({ diaryStyle: style({ 3: { title: day, entry: "Saved text" } }) });
+  try {
+    await f.db.query("INSERT INTO sync_accounts(user_id,revision) VALUES($1,2)", [f.uid]);
+    await f.db.query(
+      "INSERT INTO sync_documents(user_id,key,value,revision) VALUES($1,$2,$3,1),($1,$4,$5,2)",
+      [f.uid, firstDay, JSON.stringify(legacy("First")), secondDay, JSON.stringify(legacy("Second"))],
+    );
+    const result = await f.invoke("GET", { snapshot: "1" });
+    assert.equal(result.status, 200);
+    const [first, second] = result.documents.filter(doc => doc.key.startsWith("day:"));
+    assert.deepEqual(first.value.diaryStyle.bookPages[3], { number: 3 });
+    assert.deepEqual(second.value.diaryStyle.bookPages[3], { number: 4 });
+    assert.equal(first.value.diaryStyle.pages[3].title, "First");
+    assert.equal(second.value.diaryStyle.pages[3].entry, "Saved text");
+
+    const change = f.put(firstDay, { diaryStyle: style({
+      3: { title: "First", entry: "Edited text" },
+      4: { title: "New page", entry: "New text" },
+    }, { 3: { number: 4 }, 4: { number: 3 } }) }, first.value, first.revision);
+    const saved = await f.invoke("POST", change);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.value.diaryStyle.bookPages[3].number, 3);
+    assert.ok(Number.isFinite(Date.parse(saved.value.diaryStyle.bookPages[3].modifiedAt)));
+    assert.deepEqual(saved.value.diaryStyle.bookPages[4], { number: 5 });
+    assert.deepEqual((await f.invoke("POST", change)).value, saved.value);
+
+    const cleared = await f.invoke("POST", {
+      id: randomUUID(), version: 1, action: "reset", generation: 0, baseRevision: saved.revision,
+      range: { scope: "all", mode: "cycle" },
+    });
+    assert.equal(cleared.status, 200);
+    const refreshed = await f.invoke("GET", { snapshot: "1" });
+    const restored = refreshed.documents.find(doc => doc.key === firstDay).value;
+    assert.deepEqual(restored.diaryStyle, saved.value.diaryStyle);
+  } finally { await f.db.close(); }
+});
+
+test("stale clients can save different journal pages for one date without dropping either page", async () => {
+  const f = await fixture();
+  const key = "day:2026-11-09";
+  const write = (slot, title) => f.put(key, {
+    diaryStyle: { font: "theme", ink: "text", highlight: "none", pages: { [slot]: { title, entry: title } } },
+  });
+  try {
+    const first = await f.invoke("POST", write(2, "One"));
+    assert.equal(first.status, 200);
+    const second = await f.invoke("POST", write(3, "Two"));
+    assert.equal(second.status, 200);
+    assert.deepEqual(second.value.diaryStyle.pages, { 2: { title: "One", entry: "One" }, 3: { title: "Two", entry: "Two" } });
+    const numbers = second.value.diaryStyle.bookPages;
+    assert.equal(numbers[2].number, first.value.diaryStyle.bookPages[2].number);
+    assert.notEqual(numbers[2].number, numbers[3].number);
+  } finally { await f.db.close(); }
+});
 test("unified server merges independent fields, archives overlapping edits, deduplicates retries, and isolates accounts", async () => {
   const f = await fixture();
   try {
@@ -312,7 +372,7 @@ test("deleting days clears direct and batch replay values while keeping other en
 
     const replay = (await f.invoke("POST", batch)).results;
     assert.deepEqual(replay.map(x => x.revision), original.results.map(x => x.revision));
-    assert.deepEqual(replay.map(x => x.value), [null, null, operations[2].value]);
+    assert.deepEqual(replay.map(x => x.value), [null, null, original.results[2].value]);
     assert.equal((await f.invoke("POST", operations[0])).value, null);
     assert.equal((await f.invoke("POST", operations[1])).value, null);
 
@@ -323,7 +383,7 @@ test("deleting days clears direct and batch replay values while keeping other en
       [batch.id, JSON.stringify({ batch: true, results: original.results })]);
     await f.db.exec(fs.readFileSync(path.join(__dirname, "../server/api/migrations/023_scrub_cleared_batch_receipts.sql"), "utf8"));
     assert.deepEqual((await f.invoke("POST", batch)).results.map(x => x.value),
-      [null, null, operations[2].value]);
+      [null, null, original.results[2].value]);
     assert.equal((await f.invoke("POST", f.put(operations[0].key, { diary: "New diary" }, null, 0, cleared.generation))).status, 200);
     assert.equal((await f.db.query("SELECT value FROM sync_documents WHERE user_id=$1 AND key=$2",
       [f.uid, operations[0].key])).rows[0].value.diary, "New diary");
@@ -412,6 +472,7 @@ test("clear only cycle data keeps journal writing, notes, reflections, and prefe
     const keptDay = snapshot.documents.find(item => item.key === day.key).value;
     assert.deepEqual(keptDay, {
       diary: "Keep the journal", notes: "Keep the notes",
+      diaryStyle: { font: "theme", ink: "text", highlight: "none", bookPages: { 1: { number: 1 } } },
       reflection: { pattern: "keep", action: "reflect", completed: [] },
     });
     const keptSettings = snapshot.documents.find(item => item.key === "settings").value;

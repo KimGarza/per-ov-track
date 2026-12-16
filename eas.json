@@ -69,14 +69,16 @@
         "simulator": false
       },
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "dev"
+        "EXPO_PUBLIC_APP_ENV": "dev",
+        "EXPO_PUBLIC_BILLING_STORE_SANDBOX": "true"
       }
     },
     "store-staging": {
       "extends": "store-development",
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "stage"
+        "EXPO_PUBLIC_APP_ENV": "stage",
+        "EXPO_PUBLIC_BILLING_STORE_SANDBOX": "true"
       }
     },
     "billing-test": {

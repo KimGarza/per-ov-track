@@ -128,6 +128,25 @@ test('journal date stamps and selected fonts sync with bounds tied to their own 
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(fonts.adjustJournalFonts(second, 'abcde', 'Xabcde'))),
     JSON.parse(JSON.stringify(second)).map(run => ({ ...run, start: run.start + 1, end: run.end + 1 })));
+
+  const mixed = JSON.parse(JSON.stringify(fonts.styleJournalRange(second, 2, 4, { ink: 'rose', highlight: 'sage' })));
+  assert.deepEqual(mixed, [
+    { start: 1, end: 2, font: 'Kalam' },
+    { start: 2, end: 3, font: 'DancingScript', ink: 'rose', highlight: 'sage' },
+    { start: 3, end: 4, font: 'Kalam', ink: 'rose', highlight: 'sage' },
+  ]);
+  assert.equal(validateDocument(key, { ...doc, diaryStyle: { ...diaryStyle, entryFonts: mixed } }), true);
+  assert.equal(validateDocument(key, { ...doc, diaryStyle: { ...diaryStyle, entryFonts: [
+    { start: 0, end: 1, ink: '#fff' },
+  ] } }), false);
+  const edit = fonts.changedJournalRange('aaa', 'aaaa', { start: 1, end: 1 });
+  const shifted = fonts.adjustJournalFonts([{ start: 0, end: 3, highlight: 'sage' }], 'aaa', 'aaaa', edit);
+  const changed = fonts.styleJournalRange(shifted, edit.start, edit.newEnd, { highlight: 'none' });
+  assert.deepEqual(JSON.parse(JSON.stringify(changed)), [
+    { start: 0, end: 1, highlight: 'sage' },
+    { start: 1, end: 2, highlight: 'none' },
+    { start: 2, end: 4, highlight: 'sage' },
+  ]);
 });
 
 test('concurrent page-one text and font edits retain a matching text and format pair', async () => {

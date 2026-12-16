@@ -35,8 +35,10 @@ export const avatarChoices = [
 type Avatar = (typeof avatarChoices)[number]["id"];
 export function AccountContent({
   section = "account",
+  allowProfileEdits = true,
   onNavigate,
 }: {
+  allowProfileEdits?: boolean;
   section?: "account" | "account-options" | "password" | "delete-account";
   onNavigate: (
     panel: "privacy" | "terms" | "account-options" | "password" | "delete-account",
@@ -270,7 +272,7 @@ export function AccountContent({
       {section === "account" && (
         <View style={{ width: "100%", gap: theme.spacing.md }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Pressable
+            {allowProfileEdits && <Pressable
               accessibilityRole="button"
               disabled={busy || !store}
               accessibilityLabel="Choose account avatar"
@@ -287,7 +289,7 @@ export function AccountContent({
               <Text style={{ fontSize: 27, color: theme.colors.rose }}>
                 {avatarChoices.find((a) => a.id === avatar)?.icon}
               </Text>
-            </Pressable>
+            </Pressable>}
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
                 Signed in as
@@ -297,7 +299,7 @@ export function AccountContent({
               </Text>
             </View>
           </View>
-          {chooser && (
+          {allowProfileEdits && chooser && (
             <View
               style={{
                 flexDirection: "row",

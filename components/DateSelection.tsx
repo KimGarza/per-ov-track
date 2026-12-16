@@ -5,15 +5,16 @@ import { Text } from './Themed';
 import { useAppTheme } from './ThemeProvider';
 import { useToday } from './useToday';
 import { dateKey, parseDate, selectRange, type DateRange } from '@/utils/cycle';
-export function DateSelection({ value, onChange, single = false, earliest }: { value: DateRange; onChange: (value: DateRange) => void; single?: boolean; earliest?: string }) {
+export function DateSelection({ value, onChange, single = false, earliest, latest }: { value: DateRange; onChange: (value: DateRange) => void; single?: boolean; earliest?: string; latest?: string }) {
   const { styles: g } = useAppTheme();
   const today = useToday();
-  const [month, setMonth] = useState(() => { const d=parseDate(today); return new Date(d.getFullYear(),d.getMonth(),1); });
+  const [month, setMonth] = useState(() => { const d=parseDate(latest ? value.start ?? latest : today); return new Date(d.getFullYear(),d.getMonth(),1); });
   const [mode, setMode] = useState<'range'|'from'|'before'|'months'>('range');
   const [year, setYear] = useState(String(parseDate(today).getFullYear()));
   const [firstMonth, setFirstMonth] = useState<number | null>(null);
+  const latestSelectable = latest && latest < today ? latest : today;
   const select = (day: string) => {
-    if(day>today) return;
+    if (day > latestSelectable) return;
     onChange(single ? {start:day,end:day} : mode==='from' ? {start:day,end:today} : mode==='before' ? {start:earliest && earliest<=day?earliest:day,end:day} : selectRange(value,day));
   };
   return <View style={g.formSection}>
@@ -34,7 +35,7 @@ export function DateSelection({ value, onChange, single = false, earliest }: { v
     </> : <>
       <Text style={g.caption}>{single?'Choose a starting point.':mode==='from'?'Choose the first day. The range ends today.':mode==='before'?'Choose the last day. The range begins with your earliest saved record.':'Tap a first and last day. One day can also be selected.'}</Text>
       <MonthNavigation month={month} onChange={setMonth}/>
-      <CalendarGrid month={month} today={today} days={{}} phaseDays={{}} range={value} maxSelectableDate={today} onSelect={select}/>
+      <CalendarGrid month={month} today={today} days={{}} phaseDays={{}} range={value} maxSelectableDate={latestSelectable} onSelect={select}/>
     </>}
     {value.start&&<Text style={g.body}>{value.start}{value.end&&value.end!==value.start?` → ${value.end}`:''}</Text>}
   </View>;

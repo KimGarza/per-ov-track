@@ -68,6 +68,8 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       },
       ...accounts,
       ...deletion,
+      ...(await import('../server/api/account-security-routes.mjs')),
+      ...(await import('../server/api/account-deletion-verification.mjs')),
       ...access,
       ...offline,
       compactSync: async () => {},
@@ -127,7 +129,11 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const returningConsents = JSON.parse((await invoke('POST', '/users/me/sync', googleClaims)).body);
     assert.equal(returningConsents.termsAccepted, false);
     assert.equal(returningConsents.termsUpdateRequired, true);
-    assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 403);
+    assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 200);
+    assert.equal((await invoke('GET', '/users/me/password-reset', googleClaims)).statusCode, 200);
+    assert.equal((await invoke('POST', '/users/me/deletion-verification/start', googleClaims)).statusCode, 409);
+    assert.equal((await invoke('GET', '/sync', googleClaims)).statusCode, 403);
+    assert.equal((await invoke('PATCH', '/users/me', googleClaims, { avatar: 'flower' })).statusCode, 403);
     assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: '2026-12-02' })).statusCode, 409);
     assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: 'fixture-next' })).statusCode, 200);
     assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 200);
