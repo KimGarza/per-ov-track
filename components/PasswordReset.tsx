@@ -5,7 +5,7 @@ import { ApiError } from "@/src/services/api";
 import { AuthenticationError } from "@/src/services/cognito";
 import { userError } from "@/src/services/diagnostics";
 import { createRecoveryAttempt, getPasswordSignInMethods, requestRecoveryCode } from "@/src/services/passwordRecovery";
-import { passwordRequirements, validEmail, validPassword } from "@/utils/authValidation";
+import { passwordRequirements, passwordResetResendDelayMs, validEmail, validPassword } from "@/utils/authValidation";
 import { AuthButton } from "./AuthButton";
 import { AuthErrorNotice, AuthField } from "./AuthFields";
 import { Text } from "./Themed";
@@ -58,16 +58,31 @@ export function AccountPasswordReset({ email, token, visible, onComplete }: {
   </Text>;
 }
 
-export function PasswordReset({ email, token, visible = true, codeInitiallySent = false, onComplete, onUnavailable }: {
+export function PasswordReset({ email, token, visible = true, codeInitiallySent = false, initialResendAfter, onComplete }: {
   email: string;
   token?: string;
   visible?: boolean;
   codeInitiallySent?: boolean;
   onComplete: () => void | Promise<void>;
-  onUnavailable?: () => void;
+  initialResendAfter?: number;
 }) {
   const { styles } = useAppTheme();
   const [stage, setStage] = useState<"send" | "verify" | "password">(codeInitiallySent ? "verify" : "send");
+  const [resendAfter, setResendAfter] = useState(() => {
+    const now = Date.now();
+    return !token && codeInitiallySent && initialResendAfter && Number.isFinite(initialResendAfter)
+      ? Math.min(initialResendAfter, now + passwordResetResendDelayMs) : 0;
+  });
+  const [resendSeconds, setResendSeconds] = useState(() => Math.max(0, Math.ceil((resendAfter - Date.now()) / 1000)));
+  useEffect(() => {
+    if (resendAfter <= Date.now()) return;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((resendAfter - Date.now()) / 1000));
+      setResendSeconds(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendAfter]);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -91,7 +106,7 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
   }
 
   async function submit(action: typeof stage) {
-    if (inFlight.current) return;
+    if (inFlight.current || (action === "send" && Date.now() < resendAfter)) return;
     setError("");
     if (!token && !validEmail(email)) {
       setError("Enter a valid email address.");
@@ -114,6 +129,10 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
         if (!requested) {
           setError(resetUnavailableMessage);
           return;
+        }
+        if (!token) {
+          setResendAfter(Date.now() + passwordResetResendDelayMs);
+          setResendSeconds(passwordResetResendDelayMs / 1000);
         }
         recovery.clear();
         setCode("");
@@ -156,9 +175,11 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
       {stage === "verify" && <>
         <AuthField label="Verification code" value={code} onChange={setCode} code disabled={busy}
           onSubmit={() => void submit("verify")} />
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.textAction}
+        <Pressable accessibilityRole="button" disabled={busy || resendSeconds > 0} style={styles.textAction}
           onPress={() => void submit("send")}>
-          <Text style={styles.linkText}>Resend verification code</Text>
+          <Text style={resendSeconds > 0 ? styles.caption : styles.linkText}>
+            {resendSeconds > 0 ? `Please wait ${resendSeconds} seconds before requesting another code.` : "Resend verification code"}
+          </Text>
         </Pressable>
       </>}
       {stage === "password" && <>
@@ -170,9 +191,6 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
       <AuthButton primary disabled={busy}
         label={busy ? "Please wait…" : { send: "Send verification code", verify: "Verify code", password: "Save new password" }[stage]}
         onPress={() => void submit(stage)} />
-      {onUnavailable && <Pressable accessibilityRole="button" disabled={busy} style={styles.textAction} onPress={onUnavailable}>
-        <Text style={styles.linkText}>Change email address</Text>
-      </Pressable>}
     </View>
   );
 }

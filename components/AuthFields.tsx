@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
@@ -92,7 +92,7 @@ export function AuthField({
     </View>
   );
 }
-export function AuthErrorNotice({ children }: { children: string }) {
+export function AuthErrorNotice({ children }: { children: ReactNode }) {
   const { styles: g, theme } = useAppTheme();
   const color = theme.colors.danger;
   return (
