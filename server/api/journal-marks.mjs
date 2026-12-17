@@ -11,7 +11,7 @@ export function validJournalMarks(marks, length) {
         !Number.isSafeInteger(mark.end) || mark.start < end || mark.end <= mark.start ||
         mark.end > length ||
         ('font' in mark && !diaryFonts.includes(mark.font)) ||
-        ('ink' in mark && !['text', 'rose', 'olive'].includes(mark.ink)) ||
+        ('ink' in mark && !['text', 'rose', 'olive', 'pink', 'plum', 'violet'].includes(mark.ink)) ||
         ('highlight' in mark && !['none', 'rose', 'sage'].includes(mark.highlight))) return false;
     end = mark.end;
   }

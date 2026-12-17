@@ -18,7 +18,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
   const [initialOperation] = useState(randomUUID);
   const draft = useRecordDraft(
     "support",
-    { category: "Feedback", message: "", operationId: initialOperation },
+    { category: "Feedback", message: "", operationId: initialOperation, name: profile?.preferredName ?? "" },
     !!profile?.sub,
   );
   const supportCategory = draft.value.category,
@@ -51,6 +51,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       await apiPost(
         "/support/messages",
         {
+          name: sent.name,
           category: supportCategory,
           message: supportMessage.trim(),
           operationId: sent.operationId,
@@ -77,8 +78,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         Thank you ♡
       </Text>
       <Text style={[g.body, { textAlign: "center" }]}>
-        Your message has been received. Email delivery to support may take a few
-        minutes.
+        Thanks for reaching out! We aim to get back to you within 24–72 hours.
       </Text>
       <ActionButton variant="primary" onPress={onClose}>
         Done
@@ -90,6 +90,9 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       <Text style={g.caption}>
         Choose a topic and tell us what&apos;s on your mind.
       </Text>
+      <TextInput accessible accessibilityLabel="Preferred name (optional)" placeholder="Your name (optional)"
+        style={g.input} maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
+        onChangeText={name => draft.setValue(p => ({ ...p, name, operationId: randomUUID() }))} />
       <Dropdown
         label="Support topic"
         value={supportCategory}

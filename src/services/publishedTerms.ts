@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import prelaunch from '@/server/api/terms-prelaunch.json';
+import prelaunch from '@/server/api/terms-current-bundled.json';
 import { apiGet } from './api';
 
 export type TermsDocument = { version: string; effectiveDate: string; sections: string[][] };

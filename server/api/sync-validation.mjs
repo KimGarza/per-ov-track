@@ -8,12 +8,13 @@ const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 function validDiaryFormatting(style) {
   return object(style) &&
     diaryFonts.includes(style.font) &&
-    ["text", "rose", "olive"].includes(style.ink) &&
+    ["text", "rose", "olive", "pink", "plum", "violet"].includes(style.ink) &&
     ["none", "rose", "sage"].includes(style.highlight);
 }
-const diaryMetadataKeys = ["dated", "titleFonts", "entryFonts"];
+const diaryMetadataKeys = ["dated", "contentsStyle", "titleFonts", "entryFonts"];
 function validDiaryMetadata(page, title, entry) {
   return (page.dated === undefined || page.dated === true) &&
+    (page.contentsStyle === undefined || (validDiaryFormatting(page.contentsStyle) && Object.keys(page.contentsStyle).length === 3)) &&
     validJournalMarks(page.titleFonts, typeof title === "string" ? title.length : 0) &&
     validJournalMarks(page.entryFonts, typeof entry === "string" ? entry.length : 0);
 }

@@ -1,6 +1,6 @@
 import { readOffline, clearOffline } from '@/src/services/offlineAccess';
-import { initializeAccount, recordTermsAcceptance } from '@/src/services/accountSession';
-import { apiGet, apiPost, onSessionRejected } from '@/src/services/api';
+import { initializeAccount, recordTermsAcceptance, type AccountResult } from '@/src/services/accountSession';
+import { apiGet, apiPost, onSessionRejected, saveAccountPreferredName } from '@/src/services/api';
 import { reportError } from '@/src/services/diagnostics';
 import { AppState, Platform } from 'react-native';
 import { AuthenticationError, emailSignIn, signInAfterConfirmation } from '@/src/services/cognito';
@@ -40,10 +40,18 @@ function accountStatus(error: unknown) {
 WebBrowser.maybeCompleteAuthSession();
 function sessionProfile(session: Session): Profile {
   const profile = decodeProfile(session.idToken);
-  return session.accountSubject ? { ...profile, sub: session.accountSubject } : profile;
+  return { ...profile, sub: session.accountSubject ?? profile.sub, preferredName: session.preferredName };
+}
+
+function accountSession(session: Session, user: AccountResult["user"]): Session {
+  return {
+    ...session, accountSubject: user.account_subject ?? session.accountSubject,
+    preferredName: user.preferred_name, namePromptPending: user.name_prompt_pending === true,
+  };
 }
 
 type AuthContextValue = {
+  savePreferredName: (name: string) => Promise<void>;
   ready: boolean;
   termsAccepted: boolean;
   termsUpdateRequired: boolean;
@@ -93,10 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const result = await initializeAccount(current.idToken);
           if (!isCurrent()) return;
-          if (result.user.account_subject && current.accountSubject !== result.user.account_subject) {
-            current = { ...current, accountSubject: result.user.account_subject };
-            await saveSession(current).catch(() => {});
-          }
+          current = accountSession(current, result.user);
+          await saveSession(current).catch(() => {});
           setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true);
         } catch (error) {
           if (!isCurrent()) return;
@@ -147,6 +153,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         result = await initializeAccount(next.idToken, acceptedTerms);
       } catch (error) {
         reportError('auth.account-initialization', error);
+        if (error instanceof Error && "code" in error && error.code === "SIGNUP_REVIEW_REQUIRED")
+          throw new AuthenticationError("SignupReviewRequired", error.message);
         if (accountStatus(error) === 409) throw new AuthenticationError('AccountConflict', 'There was a problem creating your account.');
         if (accountStatus(error) === 403) throw new AuthenticationError('AccountUnavailable', 'This account is unavailable. Contact support if you need help.');
         throw new AuthenticationError('AccountInitializationFailed', 'You signed in, but we couldn’t open your account. Please try again.');
@@ -155,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await revokeSession(next, false);
         return;
       }
-      if (result.user.account_subject) next = { ...next, accountSubject: result.user.account_subject };
+      next = accountSession(next, result.user);
       await saveSession(next);
       if (attempt !== generation.current) return;
       setProfile(sessionProfile(next));
@@ -325,7 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!current) throw Object.assign(new Error('Sign in again to check your account.'), { status: 401 });
       const result = await initializeAccount(current.idToken);
       if (attempt !== generation.current) return;
-      const resolved = { ...current, accountSubject: result.user.account_subject ?? current.accountSubject };
+      const resolved = accountSession(current, result.user);
       await saveSession(resolved).catch(() => {});
       if (attempt !== generation.current) return;
       setSession(resolved); setProfile(sessionProfile(resolved)); setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true); setAccountPending(false);
@@ -342,6 +350,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setAccountError(error instanceof Error ? error.message : 'Account verification unavailable.');
     }
+  }, [session]);
+  const savePreferredName = useCallback(async (name: string) => {
+    if (!session) throw new Error('Sign in again to save your name.');
+    const attempt = generation.current;
+    const current = await refreshSession(session);
+    if (!current || attempt !== generation.current) return;
+    const { preferredName } = await saveAccountPreferredName(current.idToken, name);
+    if (attempt !== generation.current) return;
+    const next = { ...current, preferredName, namePromptPending: false };
+    await saveSession(next).catch(() => {});
+    if (attempt !== generation.current) return;
+    setSession(next);
+    setProfile(sessionProfile(next));
   }, [session]);
   const acceptTerms = useCallback(async (version?: string) => {
     if (!session) throw new Error('Sign in again to accept the terms.');
@@ -386,8 +407,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else await WebBrowser.openAuthSessionAsync(url, returnUri).catch(() => {});
   }, [session]);
   const value = useMemo(
-    () => ({ ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
-    [ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
+    () => ({ ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, savePreferredName, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut }),
+    [ready, session, profile, termsAccepted, termsUpdateRequired, requireTerms, accountError, accountPending, retryAccount, acceptTerms, savePreferredName, signIn, signInWithEmail, signInVerifiedEmail, reauthenticate, signOut],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

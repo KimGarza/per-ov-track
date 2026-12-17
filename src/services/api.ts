@@ -19,6 +19,7 @@ export class ApiError extends Error {
     public reason: "http" | "network" | "timeout" | "invalid-response",
     message: string,
     public retryAfterSeconds?: number,
+    public code?: string,
   ) {
     super(message);
   }
@@ -70,14 +71,15 @@ async function apiRequest<T>(
         status: response.status,
         requestId: response.headers?.get?.("x-amzn-requestid") ?? undefined,
       });
-      const retry = response.status === 429
-        ? (await response.json().catch(() => null))?.retryAfterSeconds
-        : undefined;
+      const detail = response.status === 429 || (response.status === 403 && path === "/users/me/sync")
+        ? await Promise.resolve().then(() => response.json()).catch(() => null) : null;
+      const retry = detail?.retryAfterSeconds;
       throw new ApiError(
         response.status,
         "http",
         "The app service could not complete this request. Please try again.",
         Number.isSafeInteger(retry) && retry > 0 ? retry : undefined,
+        detail?.error === "SIGNUP_REVIEW_REQUIRED" ? detail.error : undefined,
       );
     }
     try {
@@ -132,4 +134,11 @@ export function apiDelete<T>(
   options: { token?: string; timeoutMs?: number; body?: unknown } = {},
 ) {
   return apiRequest<T>(path, { ...options, method: "DELETE" });
+}
+
+
+export function saveAccountPreferredName(token: string, name: string) {
+  return apiRequest<{ preferredName: string | null }>("/users/me/profile-name", {
+    method: "PATCH", token, body: { name },
+  });
 }

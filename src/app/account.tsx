@@ -1,10 +1,9 @@
 import { LegalContent } from "@/components/LegalContent";
 import { useCallback, useRef, useState } from "react";
-import { Redirect } from "expo-router";
-import { ScrollView } from "react-native";
+import { Redirect, router, Stack } from "expo-router";
+import { Pressable, ScrollView, Text } from "react-native";
 import { AccountContent } from "@/components/AccountContent";
 import { useAppTheme } from "@/components/ThemeProvider";
-import { ActionButton } from "@/components/ActionButton";
 import { PanelNavigationGuard } from "@/components/PanelNavigationGuard";
 import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import { useAuth } from "@/src/providers/AuthProvider";
@@ -24,20 +23,20 @@ export default function AccountScreen() {
   return (
     <PanelNavigationGuard.Provider value={registerGuard}>
       <ScrollView style={g.screen} contentContainerStyle={g.content}>
-        {section !== "account" && (
-          <ActionButton
-            onPress={() => {
-              if (guard.current) return guard.current();
-              setSection(
-                section === "password" || section === "delete-account"
-                  ? "account-options"
-                  : "account",
-              );
-            }}
-          >
-            ‹ Back
-          </ActionButton>
-        )}
+        <Stack.Screen options={{
+          title: section === "account-options" ? "Account options" : section === "password" ? "Change password" :
+            section === "delete-account" ? "Delete account" : section === "privacy" ? "Privacy Policy" :
+              section === "terms" ? "Terms of Service" : "My Account",
+          headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => {
+            if (guard.current) return guard.current();
+            if (section === "account") {
+              if (router.canGoBack()) router.back();
+              else router.replace("/");
+              return;
+            }
+            setSection(section === "password" || section === "delete-account" ? "account-options" : "account");
+          }}><Text style={[g.label, { fontSize: 24 }]}>←</Text></Pressable>,
+        }} />
         {section === "privacy" || section === "terms" ? (
           <LegalContent terms={section === "terms"} />
         ) : (

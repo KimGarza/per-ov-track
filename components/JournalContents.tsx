@@ -1,3 +1,4 @@
+import { letteringStyle } from "./JournalLettering";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
@@ -27,11 +28,13 @@ export function JournalContentsPagination({ page, count, disabled, onPage }: {
   </View>;
 }
 
-export function JournalContents({ items, rowsPerSheet, disabled, query, onSearch, onToday, onChoose }: {
+export function JournalContents({ items, rowsPerSheet, disabled, query, selected, onSelectFormat, onSearch, onToday, onChoose }: {
   items: ContentsEntry[];
   rowsPerSheet: number;
   disabled: boolean;
   query: string;
+  selected?: string;
+  onSelectFormat: (item: ContentsEntry) => void;
   onSearch: (query: string) => void;
   onToday: () => void;
   onChoose: (item: ContentsEntry) => void;
@@ -55,15 +58,25 @@ export function JournalContents({ items, rowsPerSheet, disabled, query, onSearch
           <Text accessibilityRole="header" style={[s.paper, s.heading]}>Contents</Text>
         </>}
       {!right && !items.length && !!query.trim() && <Text style={s.paper}>No matching entries</Text>}
-      {items.slice(start, start + rowsPerSheet).map(item =>
-        <Pressable key={item.day + ":" + item.number} accessibilityRole="button" disabled={disabled}
-          onPress={() => onChoose(item)} style={s.item}>
-          <View style={s.itemDates}>
-            <Text style={s.paper}>{item.bookNumber ? `${item.bookNumber}. ` : ""}{dateLabel(item.day, true)}</Text>
-            {item.modifiedAt && <Text style={s.title}>Modified {modifiedDateLabel(item.modifiedAt)}</Text>}
-          </View>
-          {!!item.title && <Text numberOfLines={1} style={s.title}>{item.title}</Text>}
-        </Pressable>)}
+      {items.slice(start, start + rowsPerSheet).map(item => {
+        const key = item.day + ":" + item.number;
+        const paint = item.contentsStyle ? letteringStyle(item.contentsStyle) : undefined;
+        return <View key={key} style={s.entryRow}>
+          <Pressable accessibilityRole="button" disabled={disabled} onPress={() => onChoose(item)} style={s.item}>
+            <View style={s.itemDates}>
+              <Text style={[s.paper, paint]}>{item.bookNumber ? `${item.bookNumber}. ` : ""}{dateLabel(item.day, true)}</Text>
+              {item.modifiedAt && <Text style={s.title}>Modified {modifiedDateLabel(item.modifiedAt)}</Text>}
+            </View>
+            {!!item.title && <Text numberOfLines={1} style={[s.title, paint]}>{item.title}</Text>}
+          </Pressable>
+          {item.bookNumber !== undefined && <Pressable accessibilityRole="button"
+            accessibilityLabel={`Format Contents entry for page ${item.bookNumber}`}
+            accessibilityState={{ selected: selected === key, disabled }} disabled={disabled}
+            onPress={() => onSelectFormat(item)} style={s.format}>
+            <Text style={s.title}>{selected === key ? "✓" : "Aa"}</Text>
+          </Pressable>}
+        </View>;
+      })}
     </ScrollView>;
   return <>{sheet(false, 0)}{sheet(true, rowsPerSheet)}</>;
 }
@@ -84,7 +97,9 @@ const s = StyleSheet.create({
   todayLabel: { textAlign: "center", fontFamily: "Kalam", color: "#713D43", fontSize: 17 },
   pressed: { opacity: 0.7 },
   itemDates: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 5 },
-  item: { minHeight: 39, justifyContent: "center" },
+  entryRow: { flexDirection: "row", alignItems: "center" },
+  format: { minHeight: 44, minWidth: 33, alignItems: "center", justifyContent: "center" },
+  item: { minHeight: 39, flex: 1, justifyContent: "center" },
   paper: { fontFamily: "Kalam", color: "#3A2023", fontSize: 14 },
   title: { fontFamily: "Kalam", color: "#644A3D", fontSize: 12 },
 });

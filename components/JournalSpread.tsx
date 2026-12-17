@@ -158,7 +158,7 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
     <GestureDetector gesture={swipe} touchAction="pan-y">
       <View collapsable={false} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={spread.book}>
         <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
-          {width > 0 && <Svg width={width} height={height} accessible={false}>
+          {width > 0 && <Svg width={width} height={height} aria-hidden>
             {useLegacyTint && <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
               <FeColorMatrix type="matrix" values={warmTint} />
             </Filter></Defs>}

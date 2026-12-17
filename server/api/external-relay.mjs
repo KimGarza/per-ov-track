@@ -71,6 +71,19 @@ export async function handler(event) {
       allowSandbox: process.env.APP_ENV !== 'prod',
     });
   }
+  if (event.operation === 'account-notification') {
+    if (process.env.APP_ENV !== 'prod' || typeof event.email !== 'string' ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(event.email) || typeof event.subject !== 'string' ||
+        event.subject.length>140 || typeof event.body !== 'string' || event.body.length>2000)
+      throw new Error('Invalid account notification');
+    await new SESv2Client(options).send(new SendEmailCommand({
+      FromEmailAddress: process.env.SUPPORT_SENDER_EMAIL,
+      ReplyToAddresses: ['support@crimsonrhythm.app'],
+      Destination: { ToAddresses: [event.email] },
+      Content: { Simple: { Subject: { Data: event.subject }, Body: { Text: { Data: event.body } } } },
+    }));
+    return { sent: true };
+  }
   if (event.operation === 'support') {
     const m = event.message;
     if (
@@ -88,7 +101,7 @@ export async function handler(event) {
         Content: {
           Simple: {
             Subject: { Data: 'Crimson Rhythm support: ' + m.category },
-            Body: { Text: { Data: 'Reference: ' + m.id + '\n' + m.message } },
+            Body: { Text: { Data: 'Reference: ' + m.id + (m.reply_name ? '\nName: ' + m.reply_name : '') + '\n' + m.message } },
           },
         },
       }),

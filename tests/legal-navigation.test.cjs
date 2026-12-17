@@ -147,14 +147,14 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
     const calls = [];
     const { LegalPage } = load("components/LegalPage.tsx", {
       "expo-router": {
+        Stack: { Screen: "screen" },
         router: {
           canGoBack: () => hasHistory,
           back: () => calls.push("back"),
           replace: (href) => calls.push(href),
         },
       },
-      "react-native": { ScrollView: "scroll" },
-      "./ActionButton": { ActionButton: "button" },
+      "react-native": { ScrollView: "scroll", Pressable: "button", Text: "text" },
       "./LegalContent": { LegalContent: "legal" },
       "./PrivacyNotices": { PrivacyNotice: "privacy-notice" },
       "./ThemeProvider": { useAppTheme: () => ({ styles: {} }) },
@@ -173,7 +173,7 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       assert.equal(policy.type, health ? "privacy-notice" : "legal");
       if (health) assert.equal(policy.props.health, true);
       else assert.equal(policy.props.terms, terms);
-      button.props.onPress();
+      button.props.options.headerLeft().props.onPress();
       assert.equal(calls.at(-1), hasHistory ? "back" : "/");
     }
   }

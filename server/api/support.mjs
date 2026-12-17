@@ -10,6 +10,7 @@ export async function receiveSupport(db, sub, input) {
   if (
     !input ||
     !categories.includes(input.category) ||
+    (input.name !== undefined && (typeof input.name !== 'string' || input.name.length>80 || /[\u0000-\u001f\u007f]/u.test(input.name))) ||
     typeof input.message !== 'string' ||
     !input.message.trim() ||
     input.message.length > 4000 ||
@@ -24,16 +25,16 @@ export async function receiveSupport(db, sub, input) {
     };
   const id = randomUUID();
   const r = await db.query(
-    `INSERT INTO support_messages(id,cognito_sub,category,message,reply_email,status,operation_id)
- SELECT $1,cognito_sub,$3,$4,email,'pending',$5 FROM (SELECT cognito_sub,email FROM users WHERE cognito_sub=$2 AND account_status='active' FOR UPDATE) account
+    `INSERT INTO support_messages(id,cognito_sub,category,message,reply_email,status,operation_id,reply_name)
+ SELECT $1,cognito_sub,$3,$4,email,'pending',$5,$6 FROM (SELECT cognito_sub,email FROM users WHERE cognito_sub=$2 AND account_status='active' FOR UPDATE) account
  ON CONFLICT(cognito_sub,operation_id) DO NOTHING RETURNING id`,
-    [id, sub, input.category, input.message.trim(), input.operationId],
+    [id, sub, input.category, input.message.trim(), input.operationId, input.name?.trim() || null],
   );
   const existing =
     r.rows[0] ??
     (
       await db.query(
-        'SELECT id,category,message FROM support_messages WHERE cognito_sub=$1 AND operation_id=$2',
+        'SELECT id,category,message,reply_name FROM support_messages WHERE cognito_sub=$1 AND operation_id=$2',
         [sub, input.operationId],
       )
     ).rows[0];
@@ -41,7 +42,7 @@ export async function receiveSupport(db, sub, input) {
   if (
     existing.message &&
     (existing.message !== input.message.trim() ||
-      existing.category !== input.category)
+      existing.category !== input.category || existing.reply_name !== (input.name?.trim() || null))
   )
     return { status: 409, body: { error: 'Operation ID already used' } };
   return {
