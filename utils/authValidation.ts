@@ -12,3 +12,5 @@ const passwordRules = [
 export const missingPasswordRules = (value: string) =>
   passwordRules.filter(([, matches]) => !matches(value)).map(([label]) => label);
 export const validPassword = (value: string) => missingPasswordRules(value).length === 0;
+
+export const passwordResetResendDelayMs = 60_000;
