@@ -35,11 +35,11 @@ export function otherSymptoms(observation?: CycleObservation): {
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
 export type DiaryTextRun = { start: number; end: number } & Partial<DiaryFormatting>;
-export type DiaryPageMetadata = { dated?: boolean; titleFonts?: DiaryTextRun[]; entryFonts?: DiaryTextRun[] };
+export type DiaryPageMetadata = { dated?: boolean; contentsStyle?: DiaryFormatting; titleFonts?: DiaryTextRun[]; entryFonts?: DiaryTextRun[] };
 export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting } & DiaryPageMetadata;
 export type DiaryFormatting = {
   font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript";
-  ink: "text" | "rose" | "olive";
+  ink: "text" | "rose" | "olive" | "pink" | "plum" | "violet";
   highlight: "none" | "rose" | "sage";
 };
 export type DiaryStyle = DiaryFormatting & DiaryPageMetadata & {
@@ -295,7 +295,7 @@ export function readCycleData(value: string): CycleData {
         !["theme", "CormorantGaramond", "SpaceMono", "system", "Kalam", "DancingScript"].includes(
           style.font,
         ) ||
-        !["text", "rose", "olive"].includes(style.ink) ||
+        !["text", "rose", "olive", "pink", "plum", "violet"].includes(style.ink) ||
         !["none", "rose", "sage"].includes(style.highlight)
       )
         throw new Error("Invalid diary style");

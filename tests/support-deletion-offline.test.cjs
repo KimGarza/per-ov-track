@@ -238,3 +238,49 @@ test('the Terms wording exercise only publishes on dev and requires new acceptan
     await db.close();
   }
 });
+
+test('profile skip, ticket acknowledgement and verified purchase enqueue one email per event', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { savePreferredName } = await import('../server/api/account-profile.mjs');
+    const { receiveSupport } = await import('../server/api/support.mjs');
+    const { deliverAccountNotifications } = await import('../server/api/account-notifications.mjs');
+    await db.query("UPDATE users SET email_verified=true, name_prompt_pending=true WHERE cognito_sub='one'");
+    assert.equal((await savePreferredName(adapter, 'one', { name: '' })).body.preferredName, null);
+    assert.equal((await savePreferredName(adapter, 'one', { name: 'Maya' })).body.preferredName, 'Maya');
+    const input = { category: 'Feedback', message: 'Example', operationId: randomUUID(), name: 'May' };
+    await receiveSupport(adapter, 'one', input);
+    await receiveSupport(adapter, 'one', input);
+    await db.query(`UPDATE subscription_access SET active=true, expires_at=NOW()+INTERVAL '1 day',
+      verified_until=NOW()+INTERVAL '5 minutes', is_sandbox=false, product_id='crimson_monthly',
+      access_kind='subscription', billing_store='play_store'
+      WHERE user_id=(SELECT id FROM users WHERE cognito_sub='one')`);
+    await db.query('UPDATE subscription_access SET active=true');
+    const emails = [];
+    await deliverAccountNotifications(adapter, async email => { emails.push(email); });
+    await deliverAccountNotifications(adapter, async email => { emails.push(email); });
+    assert.equal(emails.length, 3);
+    assert.match(emails.find(email => email.subject.startsWith('Welcome')).body, /^Thanks for joining/);
+    assert.match(emails.find(email => email.subject.startsWith('We received')).body, /^Hi May,/);
+    assert.match(emails.find(email => email.subject.startsWith('Thanks for subscribing')).body, /Hi Maya,[\s\S]+play\.google\.com/);
+  } finally { await db.close(); }
+});
+
+test('repeat lifecycle events trigger a review flag and a cleared flag starts a new review window', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { flagRepeatedSignup, rejectFlaggedSignup } = await import('../server/api/signup-flags.mjs');
+    const key = 'test-protected-email-key';
+    for (const [event, days] of [['created', 6], ['deleted', 5], ['created', 4], ['deleted', 3], ['created', 2], ['deleted', 1]]) {
+      await db.query("INSERT INTO account_lifecycle_history VALUES($1,$2,$3,NOW()-$4::int*INTERVAL '1 day')", [randomUUID(), event, key, days]);
+    }
+    await flagRepeatedSignup(adapter, key);
+    await rejectFlaggedSignup(adapter, key);
+    await db.query("INSERT INTO account_lifecycle_history VALUES($1,'created',$2,NOW())", [randomUUID(), key]);
+    await flagRepeatedSignup(adapter, key);
+    await assert.rejects(rejectFlaggedSignup(adapter, key), { code: 'SIGNUP_REVIEW_REQUIRED' });
+    await db.query('UPDATE account_signup_flags SET cleared_at=NOW() WHERE email_key=$1', [key]);
+    await flagRepeatedSignup(adapter, key);
+    await rejectFlaggedSignup(adapter, key);
+  } finally { await db.close(); }
+});

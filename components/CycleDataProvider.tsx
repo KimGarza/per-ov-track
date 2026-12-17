@@ -20,6 +20,7 @@ import {
   parseDate,
   type CycleObservation,
   type DiaryStyle,
+  type DiaryFormatting,
   type CycleData,
   type CycleKind,
   type JournalEntry,
@@ -217,6 +218,20 @@ function useCycleState() {
     },
     [commit],
   );
+  const saveContentsStyle = useCallback((day: string, slot: number, changes: Partial<DiaryFormatting>) => {
+    const key = past(day);
+    const defaults: DiaryFormatting = { font: "theme", ink: "text", highlight: "none" };
+    return commit(current => {
+      const style = current.diaryStyles?.[key];
+      const page = slot > 1 ? style?.pages?.[slot] : undefined;
+      if (slot > 1 ? !page?.entry && !page?.title : !current.diary?.[key] && !style?.title) return current;
+      const contentsStyle = { ...defaults, ...(slot === 1 ? style?.contentsStyle : page?.contentsStyle), ...changes };
+      const next = slot === 1 ? { ...defaults, ...style, contentsStyle }
+        : { ...defaults, ...style, pages: { ...style?.pages, [slot]: { ...page!, contentsStyle } } };
+      return { ...current, diaryStyles: { ...current.diaryStyles, [key]: next } };
+    });
+  }, [commit]);
+
   const saveDiary = useCallback(
     (day: string, entry: string, style?: DiaryStyle, draft?: DraftCommit) => {
       const key = past(day);
@@ -298,6 +313,7 @@ function useCycleState() {
     saveCycleSettings,
     patchCycleSettings,
     saveDiary,
+    saveContentsStyle,
     saveReflection,
     ready:
       !!store &&

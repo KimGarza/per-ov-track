@@ -52,7 +52,6 @@ export function VerseModal({ verse, title, onClose }: { verse: Verse; title: str
           <Text accessibilityRole="header" style={[g.heading, { fontSize: 34 }]}>{verse.reference}</Text>
           <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 28, lineHeight: 36 }}>{verse.text}</Text>
           <Text style={g.body}>King James Version</Text>
-          <Text style={g.body}>Read slowly. What does this invite you to notice, bring to Jesus, or practise today?</Text>
           <Pressable accessibilityRole="button" onPress={onClose} style={g.button}><Text style={g.buttonText}>Carry this with me</Text></Pressable>
         </ScrollView>
       </Animated.View>

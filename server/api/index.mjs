@@ -1,10 +1,13 @@
+import { deliverAccountNotifications } from './account-notifications.mjs';
+import { savePreferredName } from './account-profile.mjs';
+import { flagRepeatedSignup } from './signup-flags.mjs';
 import { acceptTermsVersion, currentTerms, termsStatus } from './terms.mjs';
 import { exportAccountPage } from './account-export.mjs';
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
-import { provisionAccount, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
+import { provisionAccount, emailAccessKey, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
   allowsDevelopmentBrowser,
@@ -203,6 +206,7 @@ export async function handler(event) {
     const result = await deliverSupport(await rawPool(), async (message) =>
       relay('support', { message }),
     );
+    if (process.env.APP_ENV === 'prod') await deliverAccountNotifications(await rawPool(), message => relay('account-notification', message));
     await compactSync(await rawPool());
     const db = await rawPool();
     await cleanPasswordRecovery(db);
@@ -464,6 +468,17 @@ export async function handler(event) {
       return json(503, { error: 'Account export temporarily unavailable' });
     }
   }
+  if (method === 'PATCH' && path.endsWith('/users/me/profile-name')) {
+    let input;
+    try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid name request' }); }
+    try {
+      const result = await savePreferredName(await rawPool(), userId, input);
+      return json(result.status, result.body);
+    } catch (error) {
+      console.error('Preferred name could not be saved', { name: error.name });
+      return json(503, { error: 'Could not save your name.' });
+    }
+  }
   if (method === 'POST' && path.endsWith('/support/messages')) {
     try {
       const input = JSON.parse(event.body || '{}');
@@ -495,16 +510,23 @@ export async function handler(event) {
       const client = await db.connect();
       try {
         await client.query('BEGIN');
-        const { user, created } = await provisionAccount(client, identityClaims, { hasNativePassword: profile?.hasNativePassword });
+        const secret = await freeAccessKey();
+        const signupEmailKey = process.env.APP_ENV === 'prod' && secret ? emailAccessKey(claims.email, secret) : undefined;
+        const { user, created } = await provisionAccount(client, identityClaims, {
+          hasNativePassword: profile?.hasNativePassword, signupEmailKey,
+        });
         if (input?.termsAccepted === true && typeof input.termsVersion === 'string' && input.termsVersion.length <= 100)
           await acceptTermsVersion(client, user.cognito_sub, input.termsVersion);
-        await freeAccessFor(client, user, claims, await freeAccessKey());
+        await freeAccessFor(client, user, claims, secret);
+        if (created) await flagRepeatedSignup(client, signupEmailKey);
         const consent = await termsStatus(client, user.cognito_sub);
         await client.query('COMMIT');
         return json(200, {
           user: {
             id: user.id,
             display_name: user.display_name,
+            preferred_name: user.preferred_name,
+            name_prompt_pending: user.name_prompt_pending,
             created_at: user.created_at,
             billing_id: user.billing_id,
             account_subject: user.cognito_sub,
@@ -519,6 +541,7 @@ export async function handler(event) {
         client.release();
       }
     } catch (error) {
+      if (error.code === 'SIGNUP_REVIEW_REQUIRED') return json(403, { error: 'SIGNUP_REVIEW_REQUIRED' });
       if (error.code === 'ACCOUNT_LINK_CONFLICT' || error.code === '23505')
         return json(409, { error: 'This sign-in method could not be linked. Contact support.' });
       if (error.code === 'TERMS_REQUIRED') return json(428, { error: 'TERMS_REQUIRED' });

@@ -44,12 +44,13 @@ export function AccountContent({
     panel: "privacy" | "terms" | "account-options" | "password" | "delete-account",
   ) => void;
 }) {
-  const { profile, session, reauthenticate, signOut } = useAuth();
+  const { profile, session, reauthenticate, signOut, savePreferredName } = useAuth();
   const { theme, styles: g } = useAppTheme();
   const [showReauthentication, setShowReauthentication] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [methods, setMethods] = useState<Awaited<ReturnType<typeof getPasswordSignInMethods>>["methods"]>([]);
+  const [editingName, setEditingName] = useState<string>();
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -299,6 +300,20 @@ export function AccountContent({
               </Text>
             </View>
           </View>
+          {allowProfileEdits && (
+            editingName === undefined ? <ActionButton variant="quiet" disabled={busy}
+              onPress={() => setEditingName(profile?.preferredName ?? "")}>Edit preferred name</ActionButton>
+              : <View style={{ gap: 8 }}>
+                <AuthField label="Preferred name" value={editingName} onChange={setEditingName} disabled={busy} />
+                <ActionButton disabled={busy || editingName.length>80} onPress={() => {
+                  setBusy(true);
+                  setMessage("");
+                  void savePreferredName(editingName).then(() => setEditingName(undefined))
+                    .catch(() => setMessage("Couldn’t save your name. Try again.")).finally(() => setBusy(false));
+                }}>Save name</ActionButton>
+                <ActionButton variant="quiet" disabled={busy} onPress={() => setEditingName(undefined)}>Cancel</ActionButton>
+              </View>
+          )}
           {allowProfileEdits && chooser && (
             <View
               style={{

@@ -140,14 +140,17 @@ function RootLayoutNav() {
             name="delete-account"
             options={{ title: "Account deletion" }}
           />
-          <Stack.Protected guard={!!session && termsAccepted && canEnter}>
+          <Stack.Protected guard={!!session && termsAccepted && canEnter && !session.namePromptPending}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen
               name="cloud-check"
               options={{ title: "Cloud connection test" }}
             />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && termsAccepted}>
+          <Stack.Protected guard={!!session && termsAccepted && !accountPending && !!session.namePromptPending}>
+            <Stack.Screen name="preferred-name" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!!session && termsAccepted && !session.namePromptPending}>
             <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
             <Stack.Screen name="subscribe" options={{ headerShown: false }} />
             <Stack.Screen name="support" options={{ title: "Help & Support" }} />
@@ -176,7 +179,7 @@ function RootLayoutNav() {
             <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
           </Stack.Protected>
           <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-          <Stack.Protected guard={!!session && termsAccepted && canEnter}>
+          <Stack.Protected guard={!!session && termsAccepted && canEnter && !session.namePromptPending}>
             <Stack.Screen name="modal" options={{ presentation: "modal" }} />
           </Stack.Protected>
         </Stack>

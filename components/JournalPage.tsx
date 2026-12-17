@@ -36,7 +36,7 @@ export function JournalInputStyles() {
 }
 
 export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, date, onActivate,
-  onChange, onDate, onSelection }: {
+  onChange, onDate, onSelection, onSave, onDiscard, onDelete }: {
   number: number;
   right: boolean;
   page: DiaryPage;
@@ -49,6 +49,9 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   onActivate: (field: JournalTextField) => void;
   onChange: (field: JournalTextField, value: string) => void;
   onDate: () => void;
+  onSave: () => void;
+  onDiscard: () => void;
+  onDelete: () => void;
   onSelection: (value: JournalSelection) => void;
 }) {
   const location = right ? "Right" : "Left";
@@ -56,6 +59,18 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
+    {editing ? <View style={styles.pageActions}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
+        <Text style={styles.pageAction}>✓</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit} onPress={onDiscard} hitSlop={6}>
+        <Text style={styles.pageAction}>×</Text>
+      </Pressable>
+    </View> : canEdit && !!(page.title || page.entry) && <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${location.toLowerCase()} journal entry`} onPress={onDelete} hitSlop={6}>
+        <Text style={styles.pageAction}>×</Text>
+      </Pressable>
+    </View>}
     <View style={styles.titleRow}>
       {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit}
         maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
@@ -99,6 +114,8 @@ const styles = StyleSheet.create({
   page: { position: "absolute", top: "13%", bottom: "14%", width: "36%", overflow: "hidden" },
   left: { left: "11%" },
   right: { right: "11%" },
+  pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 12 },
+  pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },
   title: { flex: 1, minWidth: 0, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },

@@ -1,4 +1,5 @@
-import { provisionAccount, accountForSubject, accountForEmail, freeAccessFor, verifiedEmail } from './accounts.mjs';
+import { flagRepeatedSignup } from './signup-flags.mjs';
+import { emailAccessKey, provisionAccount, accountForSubject, accountForEmail, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { fetchBillingStatus } from './billing.mjs';
 
 // Origin is only a development scope check, not proof of an authentic browser/app.
@@ -80,9 +81,12 @@ export async function verifyAndSaveAccess({
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const { user } = await provisionAccount(client, claims);
+    const signupEmailKey = environment === 'prod' && freeAccessKey && verifiedEmail(emailVerified) && typeof email === 'string'
+      ? emailAccessKey(email, freeAccessKey) : undefined;
+    const { user, created } = await provisionAccount(client, claims, { signupEmailKey });
     if (user.billing_id !== billingId) throw new Error('Billing identity changed');
     const free = await freeAccessFor(client, user, claims, freeAccessKey);
+    if (created) await flagRepeatedSignup(client, signupEmailKey);
     const clock = await client.query('SELECT clock_timestamp() AS server_now');
     const serverNow = clock.rows[0].server_now;
     if (status?.active && !(Date.parse(status.expiresAt) > Date.parse(serverNow))) {
@@ -112,10 +116,10 @@ export async function verifyAndSaveAccess({
         productId: null,
       };
     const saved = await client.query(
-      `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind,verification_order)
-      VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6,$7)
+      `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind,verification_order,billing_store)
+      VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6,$7,$8)
       ON CONFLICT(user_id) DO UPDATE SET active=EXCLUDED.active,expires_at=EXCLUDED.expires_at,
-        verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,updated_at=NOW()
+        verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,billing_store=EXCLUDED.billing_store,updated_at=NOW()
       WHERE subscription_access.verification_order < EXCLUDED.verification_order
       RETURNING user_id`,
       [
@@ -126,6 +130,7 @@ export async function verifyAndSaveAccess({
         status.productId ?? null,
         accessKind,
         verificationOrder,
+        status.store ?? null,
       ],
     );
     if (!saved.rows.length) throw new Error('Access verification was superseded');

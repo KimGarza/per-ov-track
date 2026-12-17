@@ -1,3 +1,4 @@
+import { rejectFlaggedSignup } from './signup-flags.mjs';
 import { hasDeletionRecord, lockAccountLifecycle } from './account-deletion.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 
@@ -100,7 +101,7 @@ async function saveSignInMethod(client, userId, provider, subject) {
 }
 
 // Called within a transaction, only with verified gateway claims.
-export async function provisionAccount(client, claims, { hasNativePassword = false } = {}) {
+export async function provisionAccount(client, claims, { hasNativePassword = false, signupEmailKey } = {}) {
   const sub = claims.sub;
   if (!sub) throw new Error('Identity missing');
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : null;
@@ -131,6 +132,7 @@ export async function provisionAccount(client, claims, { hasNativePassword = fal
 
   const created = !user;
   if (created) {
+    await rejectFlaggedSignup(client, signupEmailKey);
     const inserted = await client.query(
       `INSERT INTO users(id,cognito_sub,email,billing_id,email_verified,first_name,last_name,display_name)
        VALUES($1,$2,$3,$2,$4,$5,$6,$7) RETURNING *`,

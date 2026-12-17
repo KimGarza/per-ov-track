@@ -7,7 +7,7 @@ import { OptionPopover, type AnchorRect } from "./OptionPopover";
 import { useAppTheme } from "./ThemeProvider";
 
 export const defaultDiaryStyle: DiaryFormatting = { font: "theme", ink: "text", highlight: "none" };
-export const diaryInk = { text: "#3A2023", rose: "#842438", olive: "#35472B" };
+export const diaryInk = { text: "#3A2023", rose: "#842438", olive: "#35472B", pink: "#AB2C65", plum: "#632750", violet: "#64428A" };
 export const diaryHighlight = { none: "transparent", rose: "#FFE2E266", sage: "#DCE9CA88" };
 export function diaryFont(font: DiaryFormatting["font"]) {
   return font === "theme" ? "Kalam" : font === "system" ? designTokens.fonts.body : font;
@@ -21,7 +21,7 @@ const choices = {
     { id: "SpaceMono", label: "Little typewriter" },
     { id: "system", label: "Simple & soft" },
   ],
-  ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }],
+  ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }, { id: "pink", label: "Pink ink" }, { id: "plum", label: "Plum ink" }, { id: "violet", label: "Violet ink" }],
   highlight: [{ id: "none", label: "No highlight" }, { id: "rose", label: "Blush highlight" }, { id: "sage", label: "Sage highlight" }],
 } as const;
 const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink color" }, { slot: "highlight", label: "Highlight" }] as const;

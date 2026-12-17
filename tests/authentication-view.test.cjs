@@ -146,3 +146,14 @@ test("a direct reset link without a valid email goes to forgot password", () => 
     assert.doesNotMatch(html, /<input\b/);
   }
 });
+
+
+test("forgot-password resend shows a countdown with the code field still available", () => {
+  const params = { email: "test@example.test", resendAfter: String(Date.now() + 60_000) };
+  const html = render("reset", params);
+  assert.match(html, /Please wait (?:[1-5]?\d|60) seconds before requesting another code/);
+  assert.match(html, /aria-label="Verification code"/);
+  assert.match(html, /Verify code/);
+  assert.doesNotMatch(html, /Change email address/);
+  assert.match(render("reset", { ...params, resendAfter: "0" }), /Resend verification code/);
+});

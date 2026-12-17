@@ -1,7 +1,7 @@
-import { parseDate, type CycleData } from "./cycle";
+import { parseDate, type CycleData, type DiaryFormatting } from "./cycle";
 
 export type PageAddress = { day: string; number: number };
-export type ContentsEntry = PageAddress & { title?: string; bookNumber?: number; modifiedAt?: string };
+export type ContentsEntry = PageAddress & { title?: string; bookNumber?: number; modifiedAt?: string; contentsStyle?: DiaryFormatting };
 
 const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" });
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -16,14 +16,15 @@ export function contentsFor(data: CycleData, initialDay: string, today: string):
   const dates = new Set([initialDay, today, ...Object.keys(data.diary ?? {}), ...Object.keys(data.diaryStyles ?? {})]);
   return [...dates].sort().reverse().flatMap(day => {
     const style = data.diaryStyles?.[day];
-    const entry = (number: number, title?: string): ContentsEntry => ({
+    const entry = (number: number, title?: string, contentsStyle?: DiaryFormatting): ContentsEntry => ({
       day, number, title, bookNumber: style?.bookPages?.[number]?.number,
       modifiedAt: style?.bookPages?.[number]?.modifiedAt,
+      ...(contentsStyle ? { contentsStyle } : {}),
     });
     const pages = Object.entries(style?.pages ?? {}).map(([number, page]) =>
-      entry(Number(number), page.title)).sort((a, b) => a.number - b.number);
+      entry(Number(number), page.title, page.contentsStyle)).sort((a, b) => a.number - b.number);
     const includeFirst = day === initialDay || day === today || !!data.diary?.[day] || !!style?.title || !!style?.dated;
-    return includeFirst ? [entry(1, style?.title), ...pages] : pages;
+    return includeFirst ? [entry(1, style?.title, style?.contentsStyle), ...pages] : pages;
   });
 }
 

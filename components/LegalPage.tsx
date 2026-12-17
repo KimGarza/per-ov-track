@@ -1,6 +1,5 @@
-import { router } from 'expo-router';
-import { ScrollView } from 'react-native';
-import { ActionButton } from './ActionButton';
+import { router, Stack } from 'expo-router';
+import { Pressable, ScrollView, Text } from 'react-native';
 import { LegalContent } from './LegalContent';
 import { PrivacyNotice } from './PrivacyNotices';
 import { useAppTheme } from './ThemeProvider';
@@ -9,12 +8,11 @@ export function LegalPage({ terms = false, health = false }: { terms?: boolean; 
   const { styles: g } = useAppTheme();
   return (
     <ScrollView style={g.screen} contentContainerStyle={g.content}>
-      <ActionButton onPress={() => {
-        if (router.canGoBack()) router.back();
-        else router.replace('/');
-      }}>
-        Back
-      </ActionButton>
+      <Stack.Screen options={{ headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="Back"
+        hitSlop={12} onPress={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace("/");
+        }}><Text style={[g.label, { fontSize: 24 }]}>←</Text></Pressable> }} />
       {health ? <PrivacyNotice health /> : <LegalContent terms={terms} />}
     </ScrollView>
   );

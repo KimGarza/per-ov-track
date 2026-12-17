@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   View, useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Themed";
@@ -23,7 +23,7 @@ import { useToday } from "./useToday";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
-import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress } from "@/utils/journalContents";
+import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress, type ContentsEntry } from "@/utils/journalContents";
 
 const blankPage: DiaryPage = { entry: "", title: "" };
 
@@ -31,7 +31,7 @@ function pageAt(record: JournalRecord, number: number): DiaryPage {
   return number === 1
     ? {
       entry: record.entry, title: record.format.title ?? "", dated: record.format.dated,
-      titleFonts: record.format.titleFonts, entryFonts: record.format.entryFonts,
+      titleFonts: record.format.titleFonts, entryFonts: record.format.entryFonts, contentsStyle: record.format.contentsStyle,
     }
     : record.format.pages?.[number] ?? blankPage;
 }
@@ -43,7 +43,7 @@ function changePage(record: JournalRecord, number: number, patch: Partial<DiaryP
   if (number === 1)
     return { entry: page.entry, format: {
       ...record.format, title: page.title || undefined, dated: page.dated,
-      titleFonts: page.titleFonts, entryFonts: page.entryFonts,
+      titleFonts: page.titleFonts, entryFonts: page.entryFonts, contentsStyle: page.contentsStyle,
     } };
   const pages = { ...record.format.pages };
   const customStyle = page.style && (page.style.font !== defaultDiaryStyle.font ||
@@ -77,7 +77,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   openForReview?: boolean;
 }) {
   const { name, theme, styles: g } = useAppTheme();
-  const { data, saveDiary, ready, cloudChecked, error: syncError, syncNow } = useCycleData();
+  const { data, saveDiary, saveContentsStyle, ready, cloudChecked, error: syncError, syncNow } = useCycleData();
   const today = useToday();
   const firstDay = initialDay ?? today;
   const [{ day, number }, setAddress] = useState<PageAddress>({
@@ -111,6 +111,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const { fontScale } = useWindowDimensions();
   const [contentsPage, setContentsPage] = useState(0);
   const [contentsQuery, setContentsQuery] = useState("");
+  const [contentsSelection, setContentsSelection] = useState<string>();
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
   // The book images include transparent margins around the cover.
   const coverLeft = paperWidth * bookLeftInset(name);
@@ -121,6 +122,11 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const spreads = Math.max(1, Math.ceil(contents.length / perSpread));
   const indexPage = Math.min(contentsPage, spreads - 1);
   const visibleContents = contents.slice(indexPage * perSpread, (indexPage + 1) * perSpread);
+  const selectedContents = visibleContents.find(item => item.day + ":" + item.number === contentsSelection);
+  const formatContents = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
+    if (!selectedContents || busy) return;
+    void saveContentsStyle(selectedContents.day, selectedContents.number, { [slot]: value[slot] }).catch(showSaveError);
+  };
 
   const persist = async () => {
     while (saving.current) await saving.current;
@@ -145,21 +151,12 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     setSaveError(error instanceof DraftResetError ? error.message : "Your page could not be saved. Try again.");
   };
 
-  const autosave = useEffectEvent(() => {
-    if (!navigating.current) void persist().catch(showSaveError);
-  });
-  useEffect(() => {
-    if (!draft.dirty || !draft.ready || future) return;
-    const timer = setTimeout(() => autosave(), 650);
-    return () => clearTimeout(timer);
-  }, [draft.value, draft.dirty, draft.ready, future]);
-
-  const navigate = async (action: () => void | Promise<void>) => {
+  const navigate = async (action: () => void | Promise<void>, save = false) => {
     if (navigating.current) return;
     navigating.current = true;
     setBusy(true);
     try {
-      await persist();
+      if (save) await persist();
       Keyboard.dismiss();
       await action();
       setInputError("");
@@ -170,7 +167,39 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       setBusy(false);
     }
   };
-  const close = useEffectEvent(() => { void navigate(onClose); });
+  const endEditing = () => {
+    setEditing(undefined);
+    setResumeEditing(undefined);
+    selection.current = undefined;
+    setTypingStyle({});
+    Keyboard.dismiss();
+  };
+
+  const confirmAction = (title: string, label: string, action: () => void) => {
+    if (Platform.OS === "web") {
+      if (globalThis.confirm(title)) action();
+    } else {
+      Alert.alert(title, undefined, [{ text: "Cancel", style: "cancel" },
+        { text: label, style: "destructive", onPress: action }]);
+    }
+  };
+  const discard = (after?: () => void) => {
+    const finish = () => {
+      void navigate(async () => {
+        await draft.reset();
+        endEditing();
+        setSaveError("");
+        after?.();
+      });
+    };
+    if (draft.pendingCommit()) confirmAction("Discard unsaved changes?", "Discard", finish);
+    else finish();
+  };
+  const closeJournal = () => {
+    if (editing || draft.pendingCommit()) discard(onClose);
+    else void navigate(onClose);
+  };
+  const close = useEffectEvent(closeJournal);
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       close();
@@ -183,6 +212,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     void navigate(async () => {
       await play(direction, turns);
       setActivePage(target.number || 1);
+      setContentsSelection(undefined);
       setEditing(undefined);
       setResumeEditing(undefined);
       selection.current = undefined;
@@ -251,10 +281,19 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       });
     });
 
+  const deletePage = (pageNumber: number) => confirmAction("Delete this journal entry?", "Delete entry", () => {
+    setEditing({ page: pageNumber, field: "entry" });
+    updatePage(pageNumber, {
+      ...blankPage, dated: undefined, titleFonts: undefined, entryFonts: undefined,
+      contentsStyle: undefined, style: undefined,
+    });
+    void navigate(endEditing, true);
+  });
+
   const writingPage = (pageNumber: number, right: boolean) =>
     <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
       date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
-      formatting={formatFor(format, pageNumber)} canEdit={editable} editing={editing?.page === pageNumber}
+      formatting={formatFor(format, pageNumber)} canEdit={editable && (!editing || editing.page === pageNumber)} editing={editing?.page === pageNumber}
       focusField={editing?.page === pageNumber ? editing.field : undefined}
       resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
       onActivate={field => {
@@ -265,8 +304,15 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
         }
         setEditing({ page: pageNumber, field });
       }}
+      onSave={() => { void navigate(endEditing, true); }}
+      onDiscard={() => discard()}
+      onDelete={() => deletePage(pageNumber)}
       onChange={(field, value) => changeText(pageNumber, field, value)}
-      onDate={() => updatePage(pageNumber, { dated: true })}
+      onDate={() => {
+        setActivePage(pageNumber);
+        setEditing({ page: pageNumber, field: "title" });
+        updatePage(pageNumber, { dated: true });
+      }}
       onSelection={value => { selection.current = value; }}
     />;
 
@@ -282,13 +328,13 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
             <View style={[spread.header, { maxWidth: paperWidth, paddingLeft: coverLeft }]}>
               <View style={spread.headingRow}>
                 <Text accessibilityRole="header" style={[g.heading, { flexShrink: 1, color: theme.colors.onBackground }]}>My Little Journal</Text>
-                <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
+                <Svg width={22} height={22} viewBox="0 0 24 24" aria-hidden>
                   <Path fill={theme.colors.onBackground} fillRule="evenodd"
                     d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
                 </Svg>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Close journal" disabled={busy}
-                onPress={() => { void navigate(onClose); }} style={spread.closeButton}>
+                onPress={closeJournal} style={spread.closeButton}>
                 <Text style={{ color: theme.colors.onBackground, fontSize: 28 }}>×</Text>
               </Pressable>
             </View>
@@ -304,28 +350,33 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
-                {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(() => {}); }}>
+                {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(endEditing, true); }}>
                   <Text style={g.label}>Retry</Text>
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
+                {front && <View style={spread.bookToolbar}>
+                  <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
+                    disabled={busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
+                </View>}
                 {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
                     <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
-                      disabled={busy} style={spread.glossaryButton} onPress={() => showPage(
+                      disabled={busy || !!editing} style={spread.glossaryButton} onPress={() => showPage(
                         { day, number: 0 }, () => Promise.resolve(), -1,
                       )}>
-                      <Svg width={28} height={28} viewBox="0 0 24 24" accessible={false}>
+                      <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
                         <Path d="M12 5v15M3 5.5c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V19c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0zM6 9h3m-3 3h3m6-3h3m-3 3h3" fill="none"
                           stroke={theme.colors.onBackground} strokeWidth={1.8} strokeLinecap="round" />
                       </Svg>
                     </Pressable>
                   </View>}
                 <JournalSpread key={name} themeName={name}
-                  canGoBack={!busy && draft.ready && (front ? indexPage > 0 : true)}
-                  canGoNext={!busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
+                  canGoBack={!editing && !busy && draft.ready && (front ? indexPage > 0 : true)}
+                  canGoNext={!editing && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
+                    if (editing) return;
                     if (front && direction > 0 && indexPage + 1 >= spreads) {
                       showPage({ day: today, number: 1 }, play, direction);
                     } else if (front) {
@@ -339,7 +390,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                   }}
                 >
                   {play => front ? <JournalContents items={visibleContents} rowsPerSheet={rowsPerSheet}
-                    query={contentsQuery} disabled={busy || !draft.ready}
+                    query={contentsQuery} selected={contentsSelection}
+                    onSelectFormat={(item: ContentsEntry) => setContentsSelection(item.day + ":" + item.number)}
+                    disabled={busy || !draft.ready}
                     onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
                     onToday={() => showPage({ day: today, number: 1 }, play, 1)}
                     onChoose={item => {

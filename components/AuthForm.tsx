@@ -13,6 +13,7 @@ import {
 } from "@/src/services/cognito";
 import {
   normalizeEmail,
+  passwordResetResendDelayMs,
   missingPasswordRules,
   validEmail,
   validPassword,
@@ -53,7 +54,7 @@ const titles = {
 export function AuthForm({ mode }: { mode: Mode }) {
   const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
   const { styles: g, theme } = useAppTheme();
-  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string; purpose?: string }>();
+  const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string; purpose?: string; resendAfter?: string }>();
   const inFlight = useRef(false);
   const [recovery] = useState(createRecoveryAttempt);
   const [email, setEmail] = useState(
@@ -68,6 +69,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [existingAccountEmail, setExistingAccountEmail] = useState("");
   const { document } = usePublishedTerms(mode === "signup");
   const signupTerms = document ?? prelaunchTerms;
   const [agreedVersion, setAgreedVersion] = useState<string>();
@@ -97,6 +99,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     inFlight.current = true;
     setBusy(true);
     setError("");
+    setExistingAccountEmail("");
     setMessage("");
     try {
       await work();
@@ -147,6 +150,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   function submit() {
     setSubmitted(true);
     setError("");
+    setExistingAccountEmail("");
     if (
       (mode === "signup" && !agreed) ||
       !validEmail(normalizeEmail(email)) ||
@@ -187,7 +191,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               setSubmitted(false);
               setMessage("Check your email for your verification code.");
             } else {
-              setError("You already have an account. Sign in.");
+              setExistingAccountEmail(address);
             }
             return null;
           }
@@ -244,7 +248,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
           setError(resetUnavailableMessage);
           return;
         }
-        router.push({ pathname: "/reset-password", params: { email: address } });
+        router.push({ pathname: "/reset-password", params: {
+          email: address, resendAfter: String(Date.now() + passwordResetResendDelayMs),
+        } });
       }
     });
   }
@@ -308,7 +314,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
               {mode === "signin" && (
                 <AuthButton label="New here? Get started" disabled={busy} onPress={() => router.push("/sign-up")} />
               )}
-              {!!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
+              {existingAccountEmail ? (
+                <AuthErrorNotice>
+                  You already have an account.{" "}
+                  <Text accessibilityRole="link" style={g.linkText} onPress={() => router.replace({
+                    pathname: "/sign-in", params: { email: existingAccountEmail },
+                  })}>Sign in</Text>
+                </AuthErrorNotice>
+              ) : !!(error || validationNotice) && <AuthErrorNotice>{error || validationNotice}</AuthErrorNotice>}
               {!!params.notice && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
                   {params.notice}
@@ -319,6 +332,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   label="Email"
                   value={email}
                   onChange={(address) => {
+                  setExistingAccountEmail("");
                   if (signupCodePending) {
                     recovery.clear();
                     setSignupCodePending(false);
@@ -397,7 +411,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 >
                   <Pressable
                     accessibilityRole="checkbox"
-                    accessibilityLabel="Agree to the Terms and Conditions and Privacy Policy"
+                    accessibilityLabel="Agree to the Terms and Conditions"
                     accessibilityState={{ checked: agreed }}
                     disabled={busy}
                     onPress={() => setAgreedVersion(agreed ? undefined : signupTerms.version)}
@@ -415,7 +429,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   <Text style={[g.caption, { flex: 1 }]}>
                     I agree to the{" "}
                     <Text accessibilityRole="link" onPress={() => setLegal("terms")} style={g.linkText}>Terms and Conditions</Text>
-                    {" and "}
+                    {". Read the "}
                     <Text accessibilityRole="link" onPress={() => setLegal("privacy")} style={g.linkText}>Privacy Policy</Text>.
 
                   </Text>
@@ -428,10 +442,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
               )}
               {mode === "reset" ? (
                 <PasswordReset email={normalizeEmail(email)} codeInitiallySent
+                  initialResendAfter={typeof params.resendAfter === "string" ? Number(params.resendAfter) : undefined}
                   onComplete={() => router.replace({ pathname: "/sign-in", params: {
                     email: normalizeEmail(email), notice: "Password updated. Sign in with your new password.",
                   } })}
-                  onUnavailable={() => router.replace({ pathname: "/forgot-password", params: { email } })}
                 />
               ) : <AuthButton
                 primary
@@ -457,7 +471,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       setSignupCodePending(false);
                       recovery.clear();
                       setCode("");
-                      setError("You already have an account. Sign in.");
+                      setExistingAccountEmail(normalizeEmail(email));
                       return;
                     }
                     recovery.clear();
@@ -523,6 +537,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               {social && <DevAccountReset />}
               {social && <View style={{ gap: 8 }}>
                 <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
+                <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/terms")}>Terms of Service</Text>
                 <HealthPrivacyLink />
               </View>}
             </View>
