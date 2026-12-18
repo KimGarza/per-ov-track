@@ -12,8 +12,8 @@ export function dateLabel(day: string, short = false) {
   return (short ? shortDate : longDate).format(parseDate(day));
 }
 
-export function contentsFor(data: CycleData, initialDay: string, today: string): ContentsEntry[] {
-  const dates = new Set([initialDay, today, ...Object.keys(data.diary ?? {}), ...Object.keys(data.diaryStyles ?? {})]);
+export function contentsFor(data: CycleData): ContentsEntry[] {
+  const dates = new Set([...Object.keys(data.diary ?? {}), ...Object.keys(data.diaryStyles ?? {})]);
   return [...dates].sort().reverse().flatMap(day => {
     const style = data.diaryStyles?.[day];
     const entry = (number: number, title?: string, contentsStyle?: DiaryFormatting): ContentsEntry => ({
@@ -21,9 +21,9 @@ export function contentsFor(data: CycleData, initialDay: string, today: string):
       modifiedAt: style?.bookPages?.[number]?.modifiedAt,
       ...(contentsStyle ? { contentsStyle } : {}),
     });
-    const pages = Object.entries(style?.pages ?? {}).map(([number, page]) =>
+    const pages = Object.entries(style?.pages ?? {}).filter(([, page]) => page.title || page.entry || page.dated).map(([number, page]) =>
       entry(Number(number), page.title, page.contentsStyle)).sort((a, b) => a.number - b.number);
-    const includeFirst = day === initialDay || day === today || !!data.diary?.[day] || !!style?.title || !!style?.dated;
+    const includeFirst = !!data.diary?.[day] || !!style?.title || !!style?.dated;
     return includeFirst ? [entry(1, style?.title, style?.contentsStyle), ...pages] : pages;
   });
 }

@@ -20,7 +20,7 @@ export function accountEmail({ kind, name, store, reference }) {
   throw new Error('Unknown account email');
 }
 
-export async function deliverAccountNotifications(db, send) {
+export async function deliverAccountNotifications(db, send, recipient = null) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { rows: [message] } = await db.query(`
       WITH next AS (
@@ -28,11 +28,12 @@ export async function deliverAccountNotifications(db, send) {
         FROM account_notifications n JOIN users u ON u.id=n.user_id
         WHERE n.sent_at IS NULL AND n.retry_at<=NOW() AND n.attempts<12
           AND u.account_status='active' AND u.email_verified AND u.email IS NOT NULL
+          AND ($1::text IS NULL OR lower(u.email)=$1)
         ORDER BY n.retry_at,n.user_id LIMIT 1 FOR UPDATE OF n SKIP LOCKED
       )
       UPDATE account_notifications n SET attempts=n.attempts+1,retry_at=NOW()+INTERVAL '5 minutes'
       FROM next WHERE (n.user_id,n.kind,n.reference)=(next.user_id,next.kind,next.reference)
-      RETURNING n.user_id,n.kind,n.reference,n.store,next.recipient_name AS name,next.email`);
+      RETURNING n.user_id,n.kind,n.reference,n.store,next.recipient_name AS name,next.email`, [recipient]);
     if (!message) return;
     try {
       await send({ email: message.email, ...accountEmail(message) });

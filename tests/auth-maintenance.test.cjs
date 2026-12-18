@@ -16,6 +16,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
   const deletion = await import('../server/api/account-deletion.mjs');
   const recovery = await import('../server/api/password-recovery.mjs');
   const services = {
+    './notification-delivery.mjs': { notificationDelivery: () => ({ enabled: false }) },
     './account-deletion.mjs': deletion,
     './password-recovery.mjs': recovery,
     './support.mjs': { deliverSupport: async () => ({ delivered: 0 }) },
@@ -33,7 +34,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
     '@aws-sdk/client-cognito-identity-provider': { CognitoIdentityProviderClient: class {} },
   };
   const unused = new Set([
-    '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
+    './dev-subscription-preview.mjs', '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
     './account-notifications.mjs', './account-profile.mjs', './signup-flags.mjs', './terms.mjs', './account-security-routes.mjs', './account-deletion-verification.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
   ]);
   const exports = {};

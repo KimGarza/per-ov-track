@@ -276,7 +276,8 @@ test("Cycle view can start from a first check-in without inventing a recorded pe
   d.journal["2026-10-03"] = { mood: "fine", notes: "", symptoms: "" };
   const range = cycleViewRange(d, config, today, new Date(2026, 9, 5));
   assert.equal(range.estimatedStart, "2026-10-03");
-  assert.equal(range.next, "2026-10-31");
+  assert.equal(range.next, undefined);
+  assert.equal(range.through, today);
   assert.equal(cycleTimeline(d, config, today, month).anchor, undefined);
   const noForecast = cycleViewRange(d, { ...config, predictionsEnabled: false }, today, new Date(2026, 9, 5));
   assert.equal(noForecast.through, today);

@@ -155,7 +155,7 @@ export async function verifyAndSaveAccess({
 
 // Every SQL statement runs in an authenticated, non-owner RLS transaction.
 // Billing/account/support routes use the owner connection separately; none accepts paid flags.
-export function entitledPool(db, userId, environment) {
+export function entitledPool(db, userId, environment, previewFamily = null) {
   const connect = async () => {
     const client = await db.connect();
     let transaction = false;
@@ -171,6 +171,9 @@ export function entitledPool(db, userId, environment) {
             "SELECT set_config('app.cognito_sub',$1,true),set_config('app.billing_environment',$2,true)",
             [userId, environment],
           );
+          if (previewFamily) {
+            await client.query("SELECT set_config('app.dev_preview_session',$1,true)", [previewFamily]);
+          }
           return { rows: [] };
         }
         if (!transaction) throw new Error('Paid query requires transaction');

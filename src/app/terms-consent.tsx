@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text } from "@/components/Themed";
-import { LegalContent } from "@/components/LegalContent";
+import { LegalViewer } from "@/components/LegalPage";
 import { ActionButton } from "@/components/ActionButton";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { usePublishedTerms } from "@/src/services/publishedTerms";
@@ -23,12 +23,7 @@ export default function TermsConsent() {
     <SafeAreaView style={g.screen}>
       {document && reading && (
         <Modal visible animationType="none" onRequestClose={() => setReading(false)}>
-          <SafeAreaView style={g.screen}>
-            <ScrollView contentContainerStyle={g.content}>
-              <ActionButton onPress={() => setReading(false)}>Back to agreement</ActionButton>
-              <LegalContent terms termsDocument={document} />
-            </ScrollView>
-          </SafeAreaView>
+          <LegalViewer terms document={document} onBack={() => setReading(false)} />
         </Modal>
       )}
       <ScrollView

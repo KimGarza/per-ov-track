@@ -1,3 +1,6 @@
+import { useAuth } from "@/src/providers/AuthProvider";
+import { apiPost } from "@/src/services/api";
+import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalLinks } from "./LegalContent";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,7 +19,8 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
-export function BillingContent({ paywall = false }: { paywall?: boolean }) {
+export function BillingContent({ paywall = false, previewMode = false }: { paywall?: boolean; previewMode?: boolean }) {
+  const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
@@ -29,6 +33,26 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const paid = access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
+  const previewing = previewMode || !!access?.previewPlan;
+  const previewPurchase = async (plan: "monthly" | "annual") => {
+    if (!session || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      const current = await refreshSession(session);
+      if (!current) throw new Error("Sign in again to preview a subscription.");
+      await apiPost("/billing/dev-preview", { plan }, { token: current.idToken });
+      const verified = await refresh(true);
+      if (mounted.current) setMessage(verified?.previewPlan === plan
+        ? "Thank you! Your subscription is active." : "Could not confirm access. Try again.");
+    } catch (error) {
+      if (mounted.current) setMessage(userError(error, "Could not complete the subscription request. Please try again."));
+    } finally {
+      locked.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
   const run = useCallback(
     async (
       operation: "load" | "manage" | "purchase" | "recover",
@@ -102,24 +126,24 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   useEffect(() => {
     mounted.current = true;
     void Promise.resolve().then(() => {
-      if (mounted.current) return run("load");
+      if (mounted.current && !previewing) return run("load");
     });
     return () => {
       mounted.current = false;
     };
-  }, [run]);
+  }, [run, previewing]);
   return (
     <View style={g.stack}>
-      {testMode === "test-store" && !unavailable && (
+      {!previewing && testMode === "test-store" && !unavailable && (
         <Text style={g.eyebrow}>RevenueCat Test Store · No real charges</Text>
       )}
-      {testMode === "store-sandbox" && !unavailable && (
+      {!previewing && testMode === "store-sandbox" && !unavailable && (
         <Text style={g.caption}>
           Use an Apple sandbox or Google Play license tester account for test purchases.
         </Text>
       )}
       {paid ? (
-        <Text style={g.sectionHeading}>Subscription active</Text>
+        <Text style={g.sectionHeading}>{access?.previewPlan ? `Subscription active · ${access.previewPlan === "monthly" ? "Monthly" : "Annual"}` : "Subscription active"}</Text>
       ) : (
         <>
           {subscriptionPlans.map((plan) => {
@@ -134,15 +158,11 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
                 <ActionButton
                   variant="primary"
                   disabled={
-                    !userId ||
-                    busy ||
-                    !!unavailable ||
-                    !item ||
-                    storeActive ||
-                    status === "loading"
+                    busy || status === "loading" || (!previewing && (!userId || !!unavailable || !item || storeActive))
                   }
                   onPress={() => {
-                    if (item) void run("purchase", item);
+                    if (previewing) void previewPurchase(plan.id);
+                    else if (item) void run("purchase", item);
                   }}
                 >
                   Choose {plan.id}
@@ -153,20 +173,20 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           <Text style={g.caption}>
             Paid plans renew automatically until canceled in the App Store or Google Play.
           </Text>
-          {storeActive && (
+          {!previewing && storeActive && (
             <Text style={g.caption}>
               A purchase was found and is being checked automatically.
             </Text>
           )}
-          {unavailable && <Text style={g.caption}>{unavailable}</Text>}
-          {!unavailable && !busy && packages.length === 0 && (
+          {!previewing && unavailable && <Text style={g.caption}>{unavailable}</Text>}
+          {!previewing && !unavailable && !busy && packages.length === 0 && (
             <Text style={g.caption}>
               Plans are not available yet. Please try again later.
             </Text>
           )}
         </>
       )}
-      {!paywall && paid && (
+      {!previewing && !paywall && paid && (
         <ActionButton
           disabled={busy || !!unavailable}
           onPress={() => {
@@ -176,7 +196,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           Manage subscription
         </ActionButton>
       )}
-      {paywall && !paid && (
+      {!previewing && paywall && !paid && (
         <ActionButton
           variant="quiet"
           disabled={busy || !!unavailable || !userId}
@@ -187,7 +207,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           I already subscribed
         </ActionButton>
       )}
-      {!userId && !unavailable && (
+      {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…
         </Text>

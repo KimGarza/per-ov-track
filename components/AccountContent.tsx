@@ -300,20 +300,20 @@ export function AccountContent({
               </Text>
             </View>
           </View>
-          {allowProfileEdits && (
-            editingName === undefined ? <ActionButton variant="quiet" disabled={busy}
-              onPress={() => setEditingName(profile?.preferredName ?? "")}>Edit preferred name</ActionButton>
-              : <View style={{ gap: 8 }}>
-                <AuthField label="Preferred name" value={editingName} onChange={setEditingName} disabled={busy} />
-                <ActionButton disabled={busy || editingName.length>80} onPress={() => {
-                  setBusy(true);
-                  setMessage("");
-                  void savePreferredName(editingName).then(() => setEditingName(undefined))
-                    .catch(() => setMessage("Couldn’t save your name. Try again.")).finally(() => setBusy(false));
-                }}>Save name</ActionButton>
-                <ActionButton variant="quiet" disabled={busy} onPress={() => setEditingName(undefined)}>Cancel</ActionButton>
-              </View>
-          )}
+          {allowProfileEdits && <View style={{ gap: 8 }}>
+            <AuthField name label="Preferred name" value={editingName ?? profile?.preferredName ?? ""}
+              onFocus={() => setEditingName(value => value ?? profile?.preferredName ?? "")}
+              onChange={setEditingName} disabled={busy} />
+            {editingName !== undefined && <>
+              <ActionButton disabled={busy || editingName.trim() === (profile?.preferredName ?? "")} onPress={() => {
+                setBusy(true);
+                setMessage("");
+                void savePreferredName(editingName).then(() => setEditingName(undefined))
+                  .catch(() => setMessage("Couldn’t save your name. Try again.")).finally(() => setBusy(false));
+              }}>Save</ActionButton>
+              <ActionButton variant="quiet" disabled={busy} onPress={() => setEditingName(undefined)}>Cancel</ActionButton>
+            </>}
+          </View>}
           {allowProfileEdits && chooser && (
             <View
               style={{
@@ -358,7 +358,7 @@ export function AccountContent({
             onPress={() => onNavigate("privacy")}
             style={[g.choiceRow, { minHeight: 52 }]}
           >
-            <Text style={[g.body, { flex: 1 }]}>♧ Privacy &amp; Data</Text>
+            <Text style={[g.body, { flex: 1 }]}>Privacy &amp; Data</Text>
             <Text style={g.body}>›</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => onNavigate("terms")} style={[g.choiceRow, { minHeight: 52 }]}>

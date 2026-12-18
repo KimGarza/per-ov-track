@@ -204,7 +204,7 @@ export function cycleViewRange(data: CycleData, settings: CycleOnboarding, today
   ])].sort().find(day => day <= today);
   // A first check-in can orient the view without becoming a confirmed period start.
   const estimatedStart = !starts.length && firstLog ? firstLog : undefined;
-  const forecastSettings = estimatedStart ? { ...settings, lastPeriodStart: estimatedStart, lastPeriodApproximate: true } : settings;
+  const forecastSettings = settings;
   const timeline = cycleTimeline(data, forecastSettings, today, focus);
   const boundaries = [...new Set([
     ...starts, ...(estimatedStart ? [estimatedStart] : []),

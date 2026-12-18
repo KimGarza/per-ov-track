@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   View, useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Themed";
@@ -86,6 +86,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   const [activePage, setActivePage] = useState(1);
   const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
   const selection = useRef<JournalSelection | undefined>(undefined);
+  const [confirmation, setConfirmation] = useState<{ page: number; type: "delete" | "discard"; closeAfter?: boolean }>();
   const [resumeEditing, setResumeEditing] = useState<{ page: number; field: JournalTextField; revision: number }>();
   const [typingStyle, setTypingStyle] = useState<Partial<DiaryFormatting>>({});
   const [busy, setBusy] = useState(false);
@@ -116,7 +117,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
   // The book images include transparent margins around the cover.
   const coverLeft = paperWidth * bookLeftInset(name);
   const coverTop = paperWidth / bookRatio * bookTopInset(name);
-  const contentsEntries = useMemo(() => front ? contentsFor(data, firstDay, today) : [], [front, data, firstDay, today]);
+  const contentsEntries = useMemo(() => front ? contentsFor(data) : [], [front, data]);
   const contents = useMemo(() => filterContents(contentsEntries, contentsQuery), [contentsEntries, contentsQuery]);
   const perSpread = rowsPerSheet * 2;
   const spreads = Math.max(1, Math.ceil(contents.length / perSpread));
@@ -175,28 +176,21 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
     Keyboard.dismiss();
   };
 
-  const confirmAction = (title: string, label: string, action: () => void) => {
-    if (Platform.OS === "web") {
-      if (globalThis.confirm(title)) action();
-    } else {
-      Alert.alert(title, undefined, [{ text: "Cancel", style: "cancel" },
-        { text: label, style: "destructive", onPress: action }]);
+  const discard = (closeAfter = false) => {
+    if (draft.pendingCommit()) {
+      setConfirmation({ page: editing?.page ?? (front ? 0 : activePage), type: "discard", closeAfter });
+      return;
     }
-  };
-  const discard = (after?: () => void) => {
-    const finish = () => {
-      void navigate(async () => {
-        await draft.reset();
-        endEditing();
-        setSaveError("");
-        after?.();
-      });
-    };
-    if (draft.pendingCommit()) confirmAction("Discard unsaved changes?", "Discard", finish);
-    else finish();
+    void navigate(async () => {
+      await draft.reset();
+      endEditing();
+      setSaveError("");
+      if (closeAfter) onClose();
+    });
   };
   const closeJournal = () => {
-    if (editing || draft.pendingCommit()) discard(onClose);
+    if (busy) return;
+    if (editing || draft.pendingCommit()) discard(true);
     else void navigate(onClose);
   };
   const close = useEffectEvent(closeJournal);
@@ -281,19 +275,29 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       });
     });
 
-  const deletePage = (pageNumber: number) => confirmAction("Delete this journal entry?", "Delete entry", () => {
-    setEditing({ page: pageNumber, field: "entry" });
-    updatePage(pageNumber, {
+  const confirm = () => {
+    if (!confirmation || busy) return;
+    setConfirmation(undefined);
+    if (confirmation.type === "discard") {
+      void navigate(async () => {
+        await draft.reset();
+        endEditing();
+        setSaveError("");
+        if (confirmation.closeAfter) onClose();
+      });
+      return;
+    }
+    updatePage(confirmation.page, {
       ...blankPage, dated: undefined, titleFonts: undefined, entryFonts: undefined,
       contentsStyle: undefined, style: undefined,
     });
     void navigate(endEditing, true);
-  });
+  };
 
   const writingPage = (pageNumber: number, right: boolean) =>
     <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
       date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
-      formatting={formatFor(format, pageNumber)} canEdit={editable && (!editing || editing.page === pageNumber)} editing={editing?.page === pageNumber}
+      formatting={formatFor(format, pageNumber)} canEdit={editable && (!editing || editing.page === pageNumber) && (!confirmation || confirmation.page === pageNumber)} editing={editing?.page === pageNumber}
       focusField={editing?.page === pageNumber ? editing.field : undefined}
       resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
       onActivate={field => {
@@ -306,7 +310,9 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
       }}
       onSave={() => { void navigate(endEditing, true); }}
       onDiscard={() => discard()}
-      onDelete={() => deletePage(pageNumber)}
+      onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
+      confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
+      onConfirm={confirm} onCancel={() => setConfirmation(undefined)}
       onChange={(field, value) => changeText(pageNumber, field, value)}
       onDate={() => {
         setActivePage(pageNumber);
@@ -355,7 +361,11 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
-                {front && <View style={spread.bookToolbar}>
+                {confirmation?.page === 0 && <View style={spread.saveMessage}>
+                  <Pressable accessibilityRole="button" onPress={confirm}><Text style={g.label}>Discard changes</Text></Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => setConfirmation(undefined)}><Text style={g.label}>Cancel</Text></Pressable>
+                </View>}
+                {front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
                   <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
                     disabled={busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
                 </View>}
@@ -363,7 +373,7 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                     <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
-                      disabled={busy || !!editing} style={spread.glossaryButton} onPress={() => showPage(
+                      disabled={busy || !!editing || !!confirmation} style={spread.glossaryButton} onPress={() => showPage(
                         { day, number: 0 }, () => Promise.resolve(), -1,
                       )}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
@@ -373,8 +383,8 @@ export function JournalBook({ onClose, initialDay, openForReview = false }: {
                     </Pressable>
                   </View>}
                 <JournalSpread key={name} themeName={name}
-                  canGoBack={!editing && !busy && draft.ready && (front ? indexPage > 0 : true)}
-                  canGoNext={!editing && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
+                  canGoBack={!confirmation && !editing && !busy && draft.ready && (front ? indexPage > 0 : true)}
+                  canGoNext={!confirmation && !editing && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
                     if (editing) return;
                     if (front && direction > 0 && indexPage + 1 >= spreads) {

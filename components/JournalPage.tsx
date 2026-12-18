@@ -36,7 +36,7 @@ export function JournalInputStyles() {
 }
 
 export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, date, onActivate,
-  onChange, onDate, onSelection, onSave, onDiscard, onDelete }: {
+  onChange, onDate, onSelection, onSave, onDiscard, onDelete, confirmation, onConfirm, onCancel }: {
   number: number;
   right: boolean;
   page: DiaryPage;
@@ -52,6 +52,9 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   onSave: () => void;
   onDiscard: () => void;
   onDelete: () => void;
+  confirmation?: "delete" | "discard";
+  onConfirm: () => void;
+  onCancel: () => void;
   onSelection: (value: JournalSelection) => void;
 }) {
   const location = right ? "Right" : "Left";
@@ -59,7 +62,12 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
-    {editing ? <View style={styles.pageActions}>
+    {confirmation ? <View style={[styles.pageActions, right && !editing && { alignSelf: "flex-end" }]}>
+      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm}>
+        <Text style={styles.confirmAction}>{confirmation === "delete" ? "Delete entry" : "Discard changes"}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={onCancel}><Text style={styles.confirmAction}>Cancel</Text></Pressable>
+    </View> : editing ? <View style={styles.pageActions}>
       <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
         <Text style={styles.pageAction}>✓</Text>
       </Pressable>
@@ -115,6 +123,7 @@ const styles = StyleSheet.create({
   left: { left: "11%" },
   right: { right: "11%" },
   pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 12 },
+  confirmAction: { color: "#713D43", fontSize: 13, paddingVertical: 3 },
   pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },

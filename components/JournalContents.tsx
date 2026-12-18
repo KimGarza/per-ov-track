@@ -46,7 +46,7 @@ export function JournalContents({ items, rowsPerSheet, disabled, query, selected
       </Pressable>
         : <>
           <View style={s.search}>
-            <Svg width={14} height={14} viewBox="0 0 16 16" accessible={false}>
+            <Svg width={14} height={14} viewBox="0 0 16 16" aria-hidden>
               <Circle cx={6.5} cy={6.5} r={4.2} fill="none" stroke="#79544A" strokeWidth={1.4} />
               <Path d="m9.7 9.7 3.6 3.6" stroke="#79544A" strokeWidth={1.4} strokeLinecap="round" />
             </Svg>

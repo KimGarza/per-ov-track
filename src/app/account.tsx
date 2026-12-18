@@ -1,4 +1,4 @@
-import { LegalContent } from "@/components/LegalContent";
+import { LegalViewer } from "@/components/LegalPage";
 import { useCallback, useRef, useState } from "react";
 import { Redirect, router, Stack } from "expo-router";
 import { Pressable, ScrollView, Text } from "react-native";
@@ -20,13 +20,19 @@ export default function AccountScreen() {
     "account" | "account-options" | "password" | "delete-account" | "privacy" | "terms"
   >("account");
   if (termsAccepted && canEnter) return <Redirect href="/(tabs)?panel=account" />;
+  if (section === "privacy" || section === "terms") return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <LegalViewer terms={section === "terms"} onBack={() => setSection("account")} />
+    </>
+  );
   return (
     <PanelNavigationGuard.Provider value={registerGuard}>
       <ScrollView style={g.screen} contentContainerStyle={g.content}>
         <Stack.Screen options={{
+          headerShown: true,
           title: section === "account-options" ? "Account options" : section === "password" ? "Change password" :
-            section === "delete-account" ? "Delete account" : section === "privacy" ? "Privacy Policy" :
-              section === "terms" ? "Terms of Service" : "My Account",
+            section === "delete-account" ? "Delete account" : "My Account",
           headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => {
             if (guard.current) return guard.current();
             if (section === "account") {
@@ -37,11 +43,7 @@ export default function AccountScreen() {
             setSection(section === "password" || section === "delete-account" ? "account-options" : "account");
           }}><Text style={[g.label, { fontSize: 24 }]}>←</Text></Pressable>,
         }} />
-        {section === "privacy" || section === "terms" ? (
-          <LegalContent terms={section === "terms"} />
-        ) : (
-          <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={setSection} />
-        )}
+        <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={setSection} />
       </ScrollView>
     </PanelNavigationGuard.Provider>
   );
