@@ -367,7 +367,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const acceptTerms = useCallback(async (version?: string) => {
     if (!session) throw new Error('Sign in again to accept the terms.');
     const attempt = generation.current;
-    if (!(await recordTermsAcceptance(session.idToken, version))) throw new Error('The acceptance could not be confirmed. Please try again.');
+    const current = await refreshSession(session);
+    if (!current || attempt !== generation.current) throw new Error('Sign in again to accept the terms.');
+    if (!(await recordTermsAcceptance(current.idToken, version))) throw new Error('The acceptance could not be confirmed. Please try again.');
     if (attempt === generation.current) { setTermsAccepted(true); setTermsUpdateRequired(false); }
   }, [session]);
   const signOut = useCallback(async () => {

@@ -81,6 +81,13 @@ Resources:
       RouteKey: 'GET /terms/current'
       AuthorizationType: NONE
       Target: !Sub 'integrations/${Integration}'
+  CurrentPrivacyRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'GET /privacy/current'
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${Integration}'
   PasswordResetStartRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:

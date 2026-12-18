@@ -26,10 +26,11 @@ test("Contents paginates many dates and retains a saved page's date, address and
     pages: { 4: { title: "Fourth entry", entry: "notes" } },
     bookPages: { 1: { number: 1 }, 4: { number: 48, modifiedAt } },
   } };
-  const entries = contentsFor({ diary, diaryStyles }, today, today);
+  const entries = contentsFor({ diary, diaryStyles });
   const capacity = contentsSlots(245, 1) * 2;
-  assert.equal(entries.length, 367);
-  assert.equal(entries[0].day, today);
+  assert.equal(entries.length, 366);
+  assert.equal(entries[0].day, "2025-12-31");
+  assert.ok(!entries.some(entry => entry.day === today));
   assert.ok(capacity >= 2 && capacity < entries.length);
   assert.equal(entries[0].bookNumber, undefined);
   const savedPage = entries.at(-1);

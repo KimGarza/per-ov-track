@@ -45,7 +45,7 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
 const storageKey = 'crimson-rhythm-session-v1';
 
 export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string; preferredName?: string | null; namePromptPending?: boolean };
-export type Profile = { sub: string; auth_time?: number; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string; preferredName?: string | null };
+export type Profile = { sub: string; auth_time?: number; origin_jti?: string; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string; preferredName?: string | null };
 
 export function authConfig() {
   if (!domain || !clientId) throw new Error('Cognito is not configured. Set EXPO_PUBLIC_COGNITO_DOMAIN and EXPO_PUBLIC_COGNITO_CLIENT_ID.');

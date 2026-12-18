@@ -1,3 +1,5 @@
+import { notificationDelivery } from './notification-delivery.mjs';
+import { allowsSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
 import { deliverAccountNotifications } from './account-notifications.mjs';
 import { savePreferredName } from './account-profile.mjs';
 import { flagRepeatedSignup } from './signup-flags.mjs';
@@ -206,16 +208,37 @@ export async function handler(event) {
     const result = await deliverSupport(await rawPool(), async (message) =>
       relay('support', { message }),
     );
-    if (process.env.APP_ENV === 'prod') await deliverAccountNotifications(await rawPool(), message => relay('account-notification', message));
+    const notifications = notificationDelivery(process.env.APP_ENV, process.env.DEV_NOTIFICATION_INBOX);
+    if (notifications.enabled) {
+      await deliverAccountNotifications(await rawPool(), message => relay('account-notification', message), notifications.recipient);
+    }
     await compactSync(await rawPool());
     const db = await rawPool();
     await cleanPasswordRecovery(db);
+    if (process.env.APP_ENV === 'dev' && process.env.DB_NAME === 'crimrhyth_dev')
+      await db.query('DELETE FROM dev_subscription_previews WHERE expires_at <= NOW()').catch(error => {
+        if (error.code !== '42P01') throw error;
+      });
     await db.query("DELETE FROM account_deletion_verification WHERE expires_at<=NOW()");
     await db.query('DELETE FROM auth_session_revocations WHERE expires_at<=NOW()');
     return json(200, result);
   }
   const method = event.requestContext?.http?.method;
   const path = event.rawPath ?? '';
+  if (method === 'GET' && path.endsWith('/privacy/current')) {
+    const type = event.queryStringParameters?.document ?? 'privacy';
+    if (!['privacy', 'consumer_health'].includes(type)) return json(400, { error: 'Unknown policy' });
+    try {
+      const { rows: [current] } = await (await rawPool()).query(
+        `SELECT d.snapshot FROM privacy_document_publications p
+         JOIN privacy_document_versions d USING(document, version) WHERE p.document=$1`,
+        [type],
+      );
+      return current ? json(200, current.snapshot) : json(503, { error: 'Policy unavailable' });
+    } catch {
+      return json(503, { error: 'Policy unavailable' });
+    }
+  }
   if (method === 'GET' && path.endsWith('/terms/current')) {
     try { return json(200, await currentTerms(await rawPool())); }
     catch (error) {
@@ -230,10 +253,15 @@ export async function handler(event) {
   if (method === 'GET' && path === '/db-health') {
     try {
       const db = await rawPool();
-      const result = await db.query("SELECT current_user = 'crimson_api_runtime' AS restricted");
-      const restricted = result.rows[0]?.restricted === true;
-      return json(restricted ? 200 : 503, {
-        status: restricted ? 'ok' : 'unavailable',
+      const { rows: [connection] } = await db.query(`
+        SELECT current_user = 'crimson_api_runtime' AS restricted,
+               COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()), false) AS "tlsActive",
+               lower(current_setting('rds.force_ssl', true)) IN ('on', '1') AS "tlsRequired"`);
+      const healthy = connection?.restricted === true && connection.tlsActive === true;
+      return json(healthy ? 200 : 503, {
+        status: healthy ? 'ok' : 'unavailable',
+        tlsActive: connection?.tlsActive === true,
+        tlsRequired: connection?.tlsRequired === true,
       });
     } catch (error) {
       console.error('Private database health check failed', {
@@ -305,6 +333,10 @@ export async function handler(event) {
         "INSERT INTO auth_session_revocations(token_family,expires_at) VALUES($1,NOW()+INTERVAL '31 days') ON CONFLICT(token_family) DO NOTHING",
         [tokenFamily],
       );
+      if (allowsSubscriptionPreview(process.env.APP_ENV, process.env.DB_NAME, tokenFamily))
+        await db.query('DELETE FROM dev_subscription_previews p USING users u WHERE p.user_id=u.id AND u.cognito_sub=$1 AND p.session_family=$2', [userId, tokenFamily]).catch(error => {
+          if (error.code !== '42P01') throw error;
+        });
       return json(200, { signedOut: true });
     }
   } catch {
@@ -350,6 +382,34 @@ export async function handler(event) {
         : undefined,
     });
   };
+  const previewFamily = allowsSubscriptionPreview(process.env.APP_ENV, process.env.DB_NAME, tokenClaims.origin_jti)
+    ? tokenClaims.origin_jti : null;
+  const readPreview = async () => {
+    if (!previewFamily) return null;
+    try {
+      return await subscriptionPreview(await rawPool(), userId, previewFamily);
+    } catch (error) {
+      // The dev app remains usable while the matching migration is being applied.
+      if (error.code === '42P01') return null;
+      throw error;
+    }
+  };
+  if (path.endsWith('/billing/dev-preview') && (method === 'GET' || method === 'POST')) {
+    if (!previewFamily || !verifiedEmail(claims.email_verified)) return json(404, { error: 'Not found' });
+    try {
+      const db = await rawPool();
+      const consent = await termsStatus(db, userId);
+      if (!consent.termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
+      if (method === 'GET') return json(200, await readPreview());
+      let input;
+      try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid plan' }); }
+      if (!['monthly', 'annual'].includes(input.plan)) return json(400, { error: 'Invalid plan' });
+      const result = await subscriptionPreview(db, userId, previewFamily, input.plan);
+      return result ? json(200, result) : json(403, { error: 'Preview unavailable' });
+    } catch {
+      return json(503, { error: 'Preview unavailable' });
+    }
+  }
   if (method === 'POST' && path.endsWith('/billing/choose-later')) {
     try {
       const access = await verifyAccess();
@@ -366,8 +426,10 @@ export async function handler(event) {
   }
   if (method === 'GET' && path.endsWith('/billing/status')) {
     try {
-      const access = await verifyAccess();
+      const preview = await readPreview();
+      const access = preview ?? await verifyAccess();
       Object.assign(access, await termsStatus(await rawPool(), userId));
+      if (preview) return json(200, access);
       return json(200, {
         ...access,
         ...issueOfflineAccess(
@@ -419,9 +481,10 @@ export async function handler(event) {
            )))`,
         [userId, environment],
       );
-      if (!cached.rows.length && !(await verifyAccess()).active)
+      const preview = await readPreview();
+      if (!preview && !cached.rows.length && !(await verifyAccess()).active)
         return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
-      paidDb = entitledPool(db, userId, environment);
+      paidDb = entitledPool(db, userId, environment, preview ? previewFamily : null);
     } catch {
       return json(503, {
         error: 'Subscription verification unavailable. Please try again.',

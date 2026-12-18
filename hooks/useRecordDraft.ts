@@ -55,20 +55,30 @@ function mergeDraft<T>(base: T, local: T, remote: T): T {
   }
   return local;
 }
+export type DraftStorage<T> = {
+  cached?: { value: T; base: T; generation?: number };
+  save: (key: string, value: T, base: T, generation: number | undefined) => Promise<unknown>;
+  discard: (key: string) => Promise<void>;
+  mergeRemote?: boolean;
+};
+
 /** Drafts share account-scoped encrypted transactions, but never enter the cloud outbox. */
 export function useRecordDraft<T>(
   key: string,
   record: T,
   ready = true,
   reconcile?: (base: T, local: T, remote: T, merged: T) => T,
+  storage?: DraftStorage<T>,
 ) {
   const { profile } = useAuth();
   const { store } = useSync();
   const cycleDraft =
     /^(check-in:|diary:|reflection:|cycle-profile$|cycle-settings$)/.test(key);
   const generation = store?.generation ?? 0;
+  const cachedDraft = storage ? storage.cached : store?.drafts?.[key];
+  const customSave = storage?.save;
   const makeState = () => {
-    const cached = store?.drafts?.[key];
+    const cached = cachedDraft;
     return {
       key,
       value: (cached?.value as T | undefined) ?? record,
@@ -85,8 +95,7 @@ export function useRecordDraft<T>(
   const alive = useRef(true),
     latest = useRef(state);
   const serialized = fingerprint(key, record);
-  const cachedVersion = fingerprint(key, store?.drafts?.[key]?.value);
-  const cachedDraft = store?.drafts?.[key];
+  const cachedVersion = fingerprint(key, cachedDraft?.value);
   const reconciledReset = cycleDraft && state.generation !== generation &&
     (!cachedDraft || cachedDraft.generation === generation);
   // Reload the draft after reset reconciliation. Other incoming edits keep local changes.
@@ -97,7 +106,7 @@ export function useRecordDraft<T>(
         (state.remote !== serialized || state.cached !== cachedVersion)))
   )
     setState(makeState());
-  else if (ready && state.dirty && (state.remote !== serialized || state.generation !== generation)) {
+  else if (storage?.mergeRemote !== false && ready && state.dirty && (state.remote !== serialized || state.generation !== generation)) {
     const base = state.base as T;
     const merged = mergeDraft(base, state.value, record);
     setState({
@@ -111,12 +120,14 @@ export function useRecordDraft<T>(
   }
   useEffect(() => {
     latest.current = state;
-    if (state.needsRebaseSave && profile?.sub)
-      void saveDraft(
-        profile.sub, state.key, state.value, state.base,
-        cycleDraft ? state.generation : undefined,
-      ).catch((error) => reportError("draft-reconcile", error));
-  }, [state, profile?.sub, cycleDraft]);
+    if (state.needsRebaseSave && profile?.sub) {
+      const version = cycleDraft ? state.generation : undefined;
+      const saved = customSave
+        ? customSave(state.key, state.value, state.base as T, version)
+        : saveDraft(profile.sub, state.key, state.value, state.base, version);
+      void saved.catch((error) => reportError("draft-reconcile", error));
+    }
+  }, [state, profile?.sub, cycleDraft, customSave]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -132,24 +143,19 @@ export function useRecordDraft<T>(
     const next = { ...previous, key, value, dirty: true, needsRebaseSave: false };
     latest.current = next;
     setState(next);
-    if (profile?.sub)
-      void saveDraft(
-        profile.sub,
-        key,
-        value,
-        next.base,
-        cycleDraft ? next.generation : undefined,
-      )
-        .then(() => {
-          if (alive.current) setError("");
-        })
-        .catch((error) => {
-          reportError("draft-save", error);
-          if (alive.current)
-            setError(
-              "Your draft could not be stored on this device. Keep this screen open and try saving again.",
-            );
-        });
+    if (profile?.sub) {
+      const version = cycleDraft ? next.generation : undefined;
+      const saved = customSave
+        ? customSave(key, value, next.base as T, version)
+        : saveDraft(profile.sub, key, value, next.base, version);
+      void saved.then(() => {
+        if (alive.current) setError("");
+      }).catch((error) => {
+        reportError("draft-save", error);
+        if (alive.current)
+          setError("Your draft could not be stored on this device. Keep this screen open and try saving again.");
+      });
+    }
   };
   const conflicted = false;
   const assertUnchanged = () => {
@@ -163,7 +169,7 @@ export function useRecordDraft<T>(
   const pendingCommit = () => {
     const current = latest.current;
     if (!current.dirty || current.key !== key || !ready) return undefined;
-    return { value: current.value, guard: { generation: current.generation, draft: { key, value: current.value } } };
+    return { value: current.value, base: current.base as T, guard: { generation: current.generation, draft: { key, value: current.value } } };
   };
   const markSaved = (accepted?: T, expected?: T) => {
     if (expected !== undefined && (latest.current.key !== key || latest.current.value !== expected)) return;
@@ -181,21 +187,17 @@ export function useRecordDraft<T>(
     setState(next);
   };
   const clear = async (accepted?: T) => {
-    if (profile?.sub) await discardDraft(profile.sub, key);
+    if (storage) await storage.discard(key);
+    else if (profile?.sub) await discardDraft(profile.sub, key);
     markSaved(accepted);
   };
   const reset = async () => {
     await clear(record);
   };
   const keepDraft = async () => {
-    if (profile?.sub)
-      await saveDraft(
-        profile.sub,
-        key,
-        state.value,
-        record,
-        cycleDraft ? generation : undefined,
-      );
+    const version = cycleDraft ? generation : undefined;
+    if (customSave) await customSave(key, state.value, record, version);
+    else if (profile?.sub) await saveDraft(profile.sub, key, state.value, record, version);
     const next = { ...state, base: record, remote: serialized, generation, needsRebaseSave: false };
     latest.current = next;
     setState(next);

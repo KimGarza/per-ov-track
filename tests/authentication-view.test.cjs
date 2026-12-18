@@ -73,6 +73,7 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
             };
           if (name === "./Themed") return { Text: native.Text };
           if (name === "./PanelNavigationGuard") return { usePanelNavigationGuard: () => () => () => {} };
+          if (name === "./LegalPage") return { LegalViewer: () => null };
           if (name === "./LegalContent")
             return {
               LegalLinks: () =>

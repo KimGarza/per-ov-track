@@ -9,7 +9,7 @@ function readCursor(encoded) {
   if (typeof encoded !== 'string' || !/^[a-zA-Z0-9_-]{1,512}$/.test(encoded)) return null;
   try {
     const { documents, legacy, support } = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (documents !== null && (typeof documents !== 'string' || documents.length > 80)) return null;
+    if (documents !== null && (typeof documents !== 'string' || documents.length > 128)) return null;
     if (legacy !== null && legacy !== '' && !isCalendarDate(legacy)) return null;
     if (support !== null && support !== '' && (
       !Array.isArray(support) || support.length !== 2 ||

@@ -1,7 +1,7 @@
 import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
-import { LegalContent } from "./LegalContent";
+import { LegalViewer } from "./LegalPage";
 import { HealthPrivacyLink } from "./PrivacyNotices";
 import { prelaunchTerms, usePublishedTerms } from "@/src/services/publishedTerms";
 import { useAuth } from "@/src/providers/AuthProvider";
@@ -70,10 +70,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [existingAccountEmail, setExistingAccountEmail] = useState("");
-  const { document } = usePublishedTerms(mode === "signup");
+  const { document, error: termsUnavailable, retry: reloadTerms } = usePublishedTerms(mode === "signup");
   const signupTerms = document ?? prelaunchTerms;
   const [agreedVersion, setAgreedVersion] = useState<string>();
-  const agreed = agreedVersion === signupTerms.version;
+  const agreed = !!document && agreedVersion === document.version;
   const [signupCodePending, setSignupCodePending] = useState(false);
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   if (session) return <Redirect href="/" />;
@@ -262,12 +262,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   return (
     <SafeAreaView style={g.screen}>
       {legal && <Modal visible animationType="none" onRequestClose={() => setLegal(null)}>
-        <SafeAreaView style={g.screen}>
-          <View style={{ alignItems: "flex-end", paddingHorizontal: 16 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close legal document" onPress={() => setLegal(null)} style={{ padding: 14 }}><Text style={g.heading}>×</Text></Pressable>
-          </View>
-          <ScrollView contentContainerStyle={g.content}><LegalContent terms={legal === "terms"} termsDocument={legal === "terms" ? signupTerms : undefined} /></ScrollView>
-        </SafeAreaView>
+        <LegalViewer terms={legal === "terms"} document={legal === "terms" ? document ?? undefined : undefined}
+          onBack={() => setLegal(null)} />
       </Modal>}
 
       <KeyboardAvoidingView
@@ -413,8 +409,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     accessibilityRole="checkbox"
                     accessibilityLabel="Agree to the Terms and Conditions"
                     accessibilityState={{ checked: agreed }}
-                    disabled={busy}
-                    onPress={() => setAgreedVersion(agreed ? undefined : signupTerms.version)}
+                    disabled={busy || !document}
+                    onPress={() => setAgreedVersion(agreed ? undefined : document?.version)}
                     style={{
                       minWidth: 32,
                       minHeight: 32,
@@ -435,6 +431,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   </Text>
                 </View>
               )}
+              {mode === "signup" && termsUnavailable && <Pressable accessibilityRole="button" onPress={reloadTerms}>
+                <Text style={g.linkText}>Could not load the current Terms. Retry</Text>
+              </Pressable>}
               {!!message && (
                 <Text accessibilityLiveRegion="polite" style={g.body}>
                   {message}

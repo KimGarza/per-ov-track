@@ -5,6 +5,11 @@ Parameters:
     AllowedValues: [dev, stage, prod]
   ArtifactBucket: {Type: String}
   ArtifactKey: {Type: String}
+  DevNotificationInbox:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional verified test recipient for dev account notifications.
   RevenueCatSecretArn:
     Type: String
     Default: ''
@@ -81,6 +86,7 @@ Resources:
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
           REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
+          DEV_NOTIFICATION_INBOX: !If [IsDevelopment, !Ref DevNotificationInbox, '']
           SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
   ExecutionRole:
@@ -150,6 +156,7 @@ Resources:
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
           REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn
+          DEV_NOTIFICATION_INBOX: !If [IsDevelopment, !Ref DevNotificationInbox, '']
           SUPPORT_SENDER_EMAIL: support@crimsonrhythm.app
           COGNITO_USER_POOL_ID: !ImportValue {Fn::Sub: 'crimrhyth-${env}-UserPoolId'}
           DB_HOST: !ImportValue {Fn::Sub: 'crimrhyth-${env}-DatabaseEndpoint'}

@@ -1,3 +1,4 @@
+import { notificationDelivery } from './notification-delivery.mjs';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import {
   CognitoIdentityProviderClient,
@@ -72,7 +73,9 @@ export async function handler(event) {
     });
   }
   if (event.operation === 'account-notification') {
-    if (process.env.APP_ENV !== 'prod' || typeof event.email !== 'string' ||
+    const delivery = notificationDelivery(process.env.APP_ENV, process.env.DEV_NOTIFICATION_INBOX);
+    if (!delivery.enabled || typeof event.email !== 'string' ||
+        (delivery.recipient && event.email.trim().toLowerCase() !== delivery.recipient) ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(event.email) || typeof event.subject !== 'string' ||
         event.subject.length>140 || typeof event.body !== 'string' || event.body.length>2000)
       throw new Error('Invalid account notification');

@@ -1,3 +1,5 @@
+import { journalAddress, journalVault, migrateLegacyJournal,
+  readLegacyJournal, readVault, splitLegacyJournal, writeEncryptedJournal } from './encrypted-journal.mjs';
 import { validateDocument } from "./sync-validation.mjs";
 export { validateDocument } from "./sync-validation.mjs";
 import { comparableJournalDocument, numberJournalPages } from "./journal-pages.mjs";
@@ -119,11 +121,26 @@ export async function handleUnifiedSync(db, sub, method, input) {
       await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])
     ).rows[0];
     const generation = Number(state.generation);
+    const journalPage = journalAddress(input.key);
     if (state.journal_next_page == null) {
       await backfillJournalPages(c, uid, (key, value) => append(c, uid, key, value, generation));
       state = (await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])).rows[0];
     }
     if (method === "GET") {
+      if (typeof input.journalMigration === "string" && input.journalMigration !== "1") {
+        const existing = await readLegacyJournal(c, uid, input.journalMigration);
+        await c.query("COMMIT");
+        return existing ? json(200, { ...existing, generation }) : json(400, { error: "Invalid journal date" });
+      }
+      if (input.journalMigration === true || input.journalMigration === "1") {
+        const { rows: [pending] } = await c.query(`
+          SELECT key FROM sync_documents WHERE user_id=$1 AND key LIKE 'day:%' AND value ?| ARRAY['diary','diaryStyle']
+          UNION SELECT key FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%'
+            AND (local_value ?| ARRAY['diary','diaryStyle'] OR remote_value ?| ARRAY['diary','diaryStyle'])
+          ORDER BY key LIMIT 1`, [uid]);
+        await c.query("COMMIT");
+        return json(200, { date: pending?.key.slice(4) ?? null });
+      }
       if (input.snapshot === "1") {
         const after = typeof input.after === "string" ? input.after : "";
         const boundary = Number(input.boundary ?? state.revision);
@@ -225,7 +242,15 @@ export async function handleUnifiedSync(db, sub, method, input) {
         : json(409, { error: "OPERATION_ID_REUSED" });
     }
     let result;
-    if (input.action === "batch") {
+    if (input.action === "journal-migrate") {
+      const migrated = await migrateLegacyJournal(c, uid, input, generation,
+        (key, value) => append(c, uid, key, value, generation));
+      if (migrated.status !== 200) {
+        await c.query("ROLLBACK");
+        return json(migrated.status, { error: migrated.error ?? "Invalid encrypted journal migration" });
+      }
+      result = { migrated: true };
+    } else if (input.action === "batch") {
       if (
         !Array.isArray(input.operations) ||
         !input.operations.length ||
@@ -285,12 +310,14 @@ export async function handleUnifiedSync(db, sub, method, input) {
         );
       const docs = (
         await c.query(
-          "SELECT key,value FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key='settings')",
+          "SELECT key,value FROM sync_documents WHERE user_id=$1 AND (key LIKE 'day:%' OR key LIKE 'journal:%' OR key LIKE 'journal-history:%' OR key='settings')",
           [uid],
         )
       ).rows;
       const cleared = docs.filter(({ key }) =>
-        key.startsWith("day:") ? all || includesDate(key.slice(4)) : all && !keepJournal,
+        key.startsWith("day:") ? all || includesDate(key.slice(4))
+          : key === "settings" ? all && !keepJournal
+          : !keepJournal && (all || includesDate(journalAddress(key)?.day)),
       );
       const clearedKeys = cleared.map(({ key }) => key);
       if (clearedKeys.length) {
@@ -320,8 +347,11 @@ export async function handleUnifiedSync(db, sub, method, input) {
             [uid, from, through],
           );
           await c.query(
-            "DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND ($2::text IS NULL OR substring(key from 5) BETWEEN $2 AND $3)",
-            [uid, from, through],
+            `DELETE FROM sync_recovery WHERE user_id=$1 AND key LIKE 'day:%' AND ($2::text IS NULL OR substring(key from 5) BETWEEN $2 AND $3)
+              AND (NOT $4::boolean OR NOT (
+                COALESCE(local_value ?| ARRAY['diary','diaryStyle'], false)
+                OR COALESCE(remote_value ?| ARRAY['diary','diaryStyle'], false)))`,
+            [uid, from, through, keepJournal],
           );
         }
         const saved = (
@@ -356,6 +386,14 @@ export async function handleUnifiedSync(db, sub, method, input) {
         }
       }
       result = { reset: true, generation: nextGeneration };
+    } else if (input.key === journalVault || (journalPage && !journalPage.history)) {
+      const saved = await writeEncryptedJournal(c, uid, input, state,
+        (key, value) => append(c, uid, key, value, generation));
+      if (saved.status !== 200) {
+        await c.query("ROLLBACK");
+        return json(saved.status, { error: saved.error ?? "Invalid encrypted journal page", remote: saved.remote });
+      }
+      result = saved.result;
     } else {
       const { key, base, baseRevision } = input;
       let value = input.value;
@@ -384,6 +422,21 @@ export async function handleUnifiedSync(db, sub, method, input) {
           [uid, key],
         )
       ).rows[0] ?? { value: null, revision: 0 };
+      const protectedDay = key.startsWith("day:") && await readVault(c, uid);
+      const plaintext = protectedDay && remote.value ? {
+        ...(remote.value.diary !== undefined && { diary: remote.value.diary }),
+        ...(remote.value.diaryStyle !== undefined && { diaryStyle: remote.value.diaryStyle }),
+      } : {};
+      if (protectedDay && value && ("diary" in value || "diaryStyle" in value)) {
+        // Old clients can still use cycle tracking, but cannot replay a raw journal edit.
+        if (!equal(value.diary, remote.value?.diary) || !equal(value.diaryStyle, remote.value?.diaryStyle)) {
+          await c.query("ROLLBACK");
+          return json(409, { error: "JOURNAL_MIGRATION_REQUIRED" });
+        }
+        value = splitLegacyJournal(value);
+      }
+      const comparison = doc => comparableJournalDocument(normalizeDocument(key,
+        protectedDay ? splitLegacyJournal(doc) : doc));
       if (value && remote.value) {
         const rich =
           (key === "settings" &&
@@ -393,7 +446,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
             remote.value.bleedingType &&
             value.kind === remote.value.kind &&
             !value.bleedingType);
-        if (rich) value = { ...remote.value, ...value };
+        if (rich) value = { ...(protectedDay ? splitLegacyJournal(remote.value) : remote.value), ...value };
       }
       if (baseRevision > 0) {
         const original = (
@@ -406,8 +459,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
           original &&
           original.value !== null &&
           !equal(
-            comparableJournalDocument(normalizeDocument(key, original.value)),
-            comparableJournalDocument(normalizeDocument(key, base)),
+            comparison(original.value),
+            comparison(base),
           )
         ) {
           await c.query("ROLLBACK");
@@ -435,7 +488,8 @@ export async function handleUnifiedSync(db, sub, method, input) {
             }
           : Number(remote.revision) === baseRevision
             ? { value: normalizeDocument(key, value) }
-            : mergeDocument(base, value, remote.value, key, true);
+            : mergeDocument(protectedDay ? splitLegacyJournal(base) : base, value,
+                protectedDay ? splitLegacyJournal(remote.value) : remote.value, key, true);
       // Last submitted explicit save applies changed fields; retain both alternatives privately.
       if (!validateDocument(key, merged.value))
         merged = { value: normalizeDocument(key, value), archived: true };
@@ -443,6 +497,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid merged document" });
       }
+      if (Object.keys(plaintext).length) merged.value = { ...merged.value, ...plaintext };
       if (key.startsWith("day:") && merged.value) {
         const firstAvailable = Number(state.journal_next_page);
         let next = firstAvailable;

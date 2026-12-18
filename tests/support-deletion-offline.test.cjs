@@ -4,18 +4,15 @@ const { PGlite } = require('@electric-sql/pglite');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, verify, createPublicKey } = require('node:crypto');
-async function fixture() {
+async function fixture(database) {
   const db = new PGlite();
   for (const name of fs
     .readdirSync(path.join(__dirname, '../server/api/migrations'))
     .filter((n) => n.endsWith('.sql'))
-    .sort())
-    await db.exec(
-      fs.readFileSync(
-        path.join(__dirname, '../server/api/migrations', name),
-        'utf8',
-      ),
-    );
+    .sort()) {
+    const sql = fs.readFileSync(path.join(__dirname, '../server/api/migrations', name), 'utf8');
+    await db.exec(database ? sql.replaceAll('current_database()', `'${database}'`) : sql);
+  }
   const adapter = {
     query: db.query.bind(db),
     connect: async () => ({ query: db.query.bind(db), release() {} }),
@@ -217,25 +214,24 @@ test('deletion email codes verify once and confirmation is bound to the original
 });
 
 
-test('the Terms wording exercise only publishes on dev and requires new acceptance', async () => {
-  const { db, adapter } = await fixture();
-  try {
-    const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
-    const previous = await currentTerms(adapter);
-    assert.equal(previous.version, '2026-12-02');
-    assert.equal(await acceptTermsVersion(adapter, 'one', previous.version), true);
-    const migration = fs.readFileSync(path.join(__dirname, '../server/api/migrations/030_dev_terms_reacceptance.sql'), 'utf8');
-    await db.exec(migration.replace('current_database()', "'crimrhyth_stage'"));
-    assert.equal((await currentTerms(adapter)).version, previous.version);
-    await db.exec(migration.replace('current_database()', "'crimrhyth_dev'"));
-    const current = await currentTerms(adapter);
-    assert.equal(current.version, '2026-12-16-dev-1');
-    assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
-    assert.equal(await acceptTermsVersion(adapter, 'one', previous.version), false);
-    assert.equal(await acceptTermsVersion(adapter, 'one', current.version), true);
-    assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: true, termsUpdateRequired: false });
-  } finally {
-    await db.close();
+test('the latest Terms wording exercise publishes in dev and preserves earlier acceptance', async () => {
+  for (const environment of ['dev', 'stage']) {
+    const { db, adapter } = await fixture(`crimrhyth_${environment}`);
+    try {
+      const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
+      const target = environment === 'dev' ? '2026-12-18-dev-1' : '2026-12-17';
+      assert.equal((await currentTerms(adapter)).version, target);
+      if (environment === 'dev') {
+        await db.query("UPDATE terms_publication SET version='2026-12-17' WHERE singleton");
+        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-17'), true);
+        await db.query("UPDATE terms_publication SET version='2026-12-18-dev-1' WHERE singleton");
+        assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
+        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-17'), false);
+      }
+      assert.equal(await acceptTermsVersion(adapter, 'one', target), true);
+      assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: true, termsUpdateRequired: false });
+      assert.equal((await db.query('SELECT * FROM terms_acceptances')).rows.length, environment === 'dev' ? 2 : 1);
+    } finally { await db.close(); }
   }
 });
 
@@ -282,5 +278,37 @@ test('repeat lifecycle events trigger a review flag and a cleared flag starts a 
     await db.query('UPDATE account_signup_flags SET cleared_at=NOW() WHERE email_key=$1', [key]);
     await flagRepeatedSignup(adapter, key);
     await rejectFlaggedSignup(adapter, key);
+  } finally { await db.close(); }
+});
+
+test('dev purchase previews keep each plan in its login session without touching billing', async () => {
+  const { db, adapter } = await fixture('crimrhyth_dev');
+  try {
+    const { allowsSubscriptionPreview, subscriptionPreview } = await import('../server/api/dev-subscription-preview.mjs');
+    assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_dev', 'session-one'), true);
+    assert.equal(allowsSubscriptionPreview('prod', 'crimrhyth_prod', 'session-one'), false);
+    assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_stage', 'session-one'), false);
+    assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_dev', null), false);
+    assert.equal(await subscriptionPreview(adapter, 'one', 'session-one', 'monthly'), null);
+    await db.query("UPDATE users SET email_verified=true WHERE cognito_sub='one'");
+    const initialBilling = (await db.query('SELECT * FROM subscription_access')).rows;
+    assert.equal((await subscriptionPreview(adapter, 'one', 'session-one', 'monthly')).previewPlan, 'monthly');
+    assert.equal((await subscriptionPreview(adapter, 'one', 'session-one', 'annual')).previewPlan, 'annual');
+    assert.equal((await subscriptionPreview(adapter, 'one', 'session-one')).planPromptSeen, true);
+    assert.equal(await subscriptionPreview(adapter, 'one', 'session-two'), null);
+    await db.query("SELECT set_config('app.cognito_sub','one',false),set_config('app.billing_environment','dev',false)");
+    const hasAccess = async family => {
+      await db.query("SELECT set_config('app.dev_preview_session',$1,false)", [family]);
+      return (await db.query("SELECT has_subscription_access(id) AS allowed FROM users WHERE cognito_sub='one'")).rows[0].allowed;
+    };
+    assert.equal(await hasAccess('session-one'), true);
+    assert.equal(await hasAccess('session-two'), false);
+    await db.query("INSERT INTO auth_session_revocations(token_family,expires_at) VALUES('session-one',NOW()+INTERVAL '30 days')");
+    assert.equal(await hasAccess('session-one'), false);
+
+    await db.query("UPDATE dev_subscription_previews SET expires_at=NOW()-INTERVAL '1 second'");
+    assert.equal(await subscriptionPreview(adapter, 'one', 'session-one'), null);
+    assert.deepEqual((await db.query('SELECT * FROM subscription_access')).rows, initialBilling);
+    assert.equal((await db.query('SELECT * FROM account_notifications')).rows.length, 0);
   } finally { await db.close(); }
 });

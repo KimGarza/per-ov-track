@@ -13,6 +13,8 @@ export function AuthField({
   disabled = false,
   onSubmit,
   showErrorText = true,
+  onFocus,
+  name = false,
 }: {
   label: string;
   value: string;
@@ -23,6 +25,8 @@ export function AuthField({
   disabled?: boolean;
   onSubmit?: () => void;
   showErrorText?: boolean;
+  onFocus?: () => void;
+  name?: boolean;
 }) {
   const { styles: g, theme } = useAppTheme();
   const [visible, setVisible] = useState(false);
@@ -44,13 +48,13 @@ export function AuthField({
           value={value}
           onChangeText={onChange}
           editable={!disabled}
-          onFocus={() => setFocused(true)}
+          onFocus={() => { setFocused(true); onFocus?.(); }}
           onBlur={() => setFocused(false)}
           secureTextEntry={password && !visible}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={
-            code ? "number-pad" : password ? "default" : "email-address"
+            code ? "number-pad" : password || name ? "default" : "email-address"
           }
           autoComplete={
             code
@@ -61,11 +65,11 @@ export function AuthField({
                   label === "Create password"
                   ? "new-password"
                   : "current-password"
-                : "email"
+                : name ? "name" : "email"
           }
           onSubmitEditing={onSubmit}
           returnKeyType={onSubmit ? "done" : "next"}
-          maxLength={code ? 8 : password ? 256 : 254}
+          maxLength={code ? 8 : password ? 256 : name ? 80 : 254}
           placeholderTextColor={theme.colors.placeholder}
           style={g.fieldInput}
         />

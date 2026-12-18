@@ -23,9 +23,9 @@ function load(file, dependencies, append = "") {
       exports,
       require(name) {
         if (name.endsWith("/diagnostics")) return { reportError() {} };
+        if (Object.hasOwn(dependencies, name)) return dependencies[name];
         if (name === "react" || name === "react/jsx-runtime")
           return require(name);
-        if (Object.hasOwn(dependencies, name)) return dependencies[name];
         throw new Error(`Unexpected dependency: ${name}`);
       },
     },
@@ -154,10 +154,13 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
           replace: (href) => calls.push(href),
         },
       },
-      "react-native": { ScrollView: "scroll", Pressable: "button", Text: "text" },
+      "react": { ...React, useState: initial => [initial, () => {}] },
+      "react-native": { ScrollView: "scroll", Pressable: "button", View: "view" },
+      "react-native-safe-area-context": { SafeAreaView: "safe-area" },
+      "./Themed": { Text: "text" },
       "./LegalContent": { LegalContent: "legal" },
       "./PrivacyNotices": { PrivacyNotice: "privacy-notice" },
-      "./ThemeProvider": { useAppTheme: () => ({ styles: {} }) },
+      "./ThemeProvider": { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) },
     });
     for (const [file, terms, health] of [
       ["privacy", false, false],
@@ -169,11 +172,16 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       });
       const element = route.default();
       const content = element.type(element.props);
-      const [button, policy] = React.Children.toArray(content.props.children);
-      assert.equal(policy.type, health ? "privacy-notice" : "legal");
-      if (health) assert.equal(policy.props.health, true);
-      else assert.equal(policy.props.terms, terms);
-      button.props.options.headerLeft().props.onPress();
+      const [screen, viewer] = React.Children.toArray(content.props.children);
+      assert.equal(screen.props.options.headerShown, false);
+      const [controls, scroll] = React.Children.toArray(viewer.type(viewer.props).props.children);
+      const [back, close] = React.Children.toArray(controls.props.children);
+      const policy = scroll.props.children;
+      assert.equal(policy.type, terms ? "legal" : "privacy-notice");
+      if (!terms) assert.equal(policy.props.health, health);
+      assert.equal(back.props.children.props.children, "← Back");
+      assert.equal(close.props.accessibilityLabel, "Close document");
+      back.props.onPress();
       assert.equal(calls.at(-1), hasHistory ? "back" : "/");
     }
   }

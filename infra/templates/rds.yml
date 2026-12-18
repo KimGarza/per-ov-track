@@ -4,6 +4,7 @@ Parameters:
   env:
     Type: String
     AllowedValues: [dev, stage, prod]
+  DbParameterFamily: {Type: String, AllowedPattern: 'postgres[0-9]+'}
   DbClass: {Type: String, Default: db.t4g.micro}
   BackupDays: {Type: Number, Default: 7}
   Protect: {Type: String, Default: 'false', AllowedValues: ['true','false']}
@@ -18,6 +19,13 @@ Resources:
       SubnetIds:
         - !ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetAId'}
         - !ImportValue {Fn::Sub: 'crimrhyth-${env}-SubnetBId'}
+  DatabaseTlsParameters:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: Require TLS for Crimson Rhythm database connections
+      Family: !Ref DbParameterFamily
+      Parameters:
+        rds.force_ssl: "1"
   Database:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: !If [IsDevelopment, Delete, Snapshot]
@@ -25,6 +33,7 @@ Resources:
     Properties:
       DBInstanceIdentifier: !Sub 'crimrhyth-${env}-db'
       Engine: postgres
+      DBParameterGroupName: !Ref DatabaseTlsParameters
       DBInstanceClass: !Ref DbClass
       AllocatedStorage: 20
       StorageType: gp3

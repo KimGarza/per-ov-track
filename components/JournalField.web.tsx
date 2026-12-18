@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { StyleSheet } from "react-native";
 import type { JournalFieldProps } from "./JournalField.types";
 import { letteringStyle } from "./JournalLettering";
@@ -90,15 +90,20 @@ export function JournalField({
     // Keep the actual editor DOM stable between edits, including during IME composition.
   }, [value, runs, font, ink, highlight]);
 
-  const publishSelection = () => {
+  const publishSelection = useEffectEvent(() => {
     const editor = node.current;
-    if (!editor || composing.current) return;
+    if (!editor || document.activeElement !== editor || composing.current) return;
     const range = readSelection(editor);
     if (range) {
       lastSelection.current = range;
       onSelection(range.start, range.end);
     }
-  };
+  });
+  useEffect(() => {
+    const changed = () => publishSelection();
+    document.addEventListener("selectionchange", changed);
+    return () => document.removeEventListener("selectionchange", changed);
+  }, []);
 
   const replaceSelection = (text: string) => {
     const editor = node.current;
@@ -129,7 +134,12 @@ export function JournalField({
   return <div ref={node} role="textbox" aria-label={label} aria-multiline={!!multiline}
     aria-readonly={!editable} contentEditable={editable ? "plaintext-only" : false}
     data-placeholder={placeholder} data-testid="journal-paper-input"
-    onFocus={publishSelection} onMouseUp={publishSelection} onKeyUp={publishSelection} onSelect={publishSelection}
+
+    onBeforeInput={() => {
+      const editor = node.current;
+      const range = editor && readSelection(editor);
+      if (range) onSelection(range.start, range.end);
+    }}
     onInput={publishInput}
     onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={() => { composing.current = false; publishInput(); }}

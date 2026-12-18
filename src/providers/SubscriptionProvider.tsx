@@ -45,10 +45,12 @@ export function useSubscription() {
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { session, termsAccepted, requireTerms } = useAuth();
   const local = !!session && isDevelopmentBrowser();
+  const sessionFamily = session ? decodeProfile(session.idToken).origin_jti : undefined;
   const [status, setStatus] = useState<Status>(local ? "active" : "loading");
   const [access, setAccess] = useState<AccessStatus | null>(
     local ? developmentAccess : null,
   );
+  const [previewFamily, setPreviewFamily] = useState<string>();
   const request = useRef(0);
   const expiryVersion = useRef(0);
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,7 +66,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const currentSession = await refreshSession(session);
       if (!currentSession)
         throw new ApiError(401, "http", "Sign in again to check access.");
-      let result = await resolveSubscriptionAccess(currentSession.idToken, () =>
+      const preview = local && termsAccepted ? await apiGet<AccessStatus | null>("/billing/dev-preview", {
+        token: currentSession.idToken,
+      }).catch(() => null) : null;
+      let result = preview ?? await resolveSubscriptionAccess(currentSession.idToken, () =>
         apiGet<AccessStatus>("/billing/status?device=" + device, {
           token: currentSession.idToken,
         }),
@@ -111,6 +116,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const stillActive = active && deadline > performance.now();
       verified.active = stillActive;
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
+      setPreviewFamily(verified.previewPlan ? sessionFamily : undefined);
       setAccess(verified);
       setStatus(stillActive ? "active" : "locked");
       if (stillActive) {
@@ -169,7 +175,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setAccess(null);
       return null;
     }
-  }, [session, requireTerms]);
+  }, [session, requireTerms, local, termsAccepted, sessionFamily]);
   const refresh = useCallback(
     function refreshAccess(fresh = false): Promise<AccessStatus | null> {
       if (inFlight.current)
@@ -222,12 +228,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+  const stalePreview = !!access?.previewPlan && (!sessionFamily || sessionFamily !== previewFamily);
+  const visibleAccess = stalePreview ? null : access;
+  const visibleStatus = stalePreview ? "loading" : status;
   const canEnter =
-    status === "active" &&
-    !(access?.accessKind === "free" && !access.planPromptSeen);
+    visibleStatus === "active" &&
+    !(visibleAccess?.accessKind === "free" && !visibleAccess.planPromptSeen);
   return (
     <Context.Provider
-      value={{ status, access, canEnter, refresh, chooseLater }}
+      value={{ status: visibleStatus, access: visibleAccess, canEnter, refresh, chooseLater }}
     >
       {children}
     </Context.Provider>

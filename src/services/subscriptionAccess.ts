@@ -2,6 +2,7 @@ import { isDevelopmentBrowser } from './developmentAccess';
 
 export type AccessStatus = {
   offlineMode?: boolean;
+  previewPlan?: "monthly" | "annual";
   termsAccepted?: boolean;
   termsUpdateRequired?: boolean;
   offline?: { payload: string; signature: string; publicKey: string };

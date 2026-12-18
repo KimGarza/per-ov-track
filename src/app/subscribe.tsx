@@ -1,9 +1,9 @@
 import { CalendarGrid } from "@/components/CalendarGrid";
 import { useToday } from "@/components/useToday";
 import { parseDate } from "@/utils/cycle";
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Themed';
 import { ActionButton } from '@/components/ActionButton';
@@ -14,12 +14,30 @@ import { useAppTheme } from '@/components/ThemeProvider';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
-  const { signOut } = useAuth();
+  const { session, signOut } = useAuth();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "web" || !session || !(process.env.EXPO_PUBLIC_APP_ENV === "dev" ||
+      (__DEV__ && !process.env.EXPO_PUBLIC_APP_ENV))) return;
+    let presses = 0;
+    let previous = 0;
+    const handle = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey ||
+        event.code !== "Space" || event.repeat) return;
+      event.preventDefault();
+      const now = performance.now();
+      presses = now - previous > 1200 ? 1 : presses + 1;
+      previous = now;
+      if (presses === 3) { setPreview(true); presses = 0; }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [session]);
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.accessKind === 'free';
   const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
@@ -57,7 +75,7 @@ export default function SubscribeScreen() {
                   {new Date(access.freeAccessEndsAt).toLocaleString()}.
                 </Text>
               )}
-              <BillingContent paywall />
+              <BillingContent paywall previewMode={preview} />
               {free && (
                 <ActionButton
                   variant="quiet"

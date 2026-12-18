@@ -487,6 +487,17 @@ jobs:
           fi
           
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/rds-params.json")
+          if [[ -s "$RUNNER_TEMP/rds-status" ]]; then
+            engine_version=$(aws rds describe-db-instances --db-instance-identifier "crimrhyth-$TARGET_ENV-db" --region us-east-1 --query 'DBInstances[0].EngineVersion' --output text)
+          else
+            engine_version=$(aws rds describe-db-engine-versions --engine postgres --default-only --region us-east-1 --query 'DBEngineVersions[0].EngineVersion' --output text)
+          fi
+          engine_major=${engine_version%%.*}
+          if [[ ! "$engine_major" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not determine the PostgreSQL major version for $STACK."
+            exit 1
+          fi
+          parameters+=("DbParameterFamily=postgres$engine_major")
           echo "Deploying $STACK using infra/templates/rds.yml"
           aws cloudformation deploy \
             --template-file infra/templates/rds.yml \
@@ -600,6 +611,7 @@ jobs:
           ARTIFACT_BUCKET: ${{ steps.artifacts.outputs.bucket }}
           ARTIFACT_KEY: ${{ steps.api_artifact.outputs.key }}
           REVENUECAT_SECRET_ARN: ${{ vars.REVENUECAT_SECRET_ARN }}
+          DEV_NOTIFICATION_INBOX: ${{ secrets.DEV_NOTIFICATION_INBOX }}
         run: |
           set -euo pipefail
           STACK="crimrhyth-$TARGET_ENV-lambda"
@@ -638,6 +650,9 @@ jobs:
             fi
           done
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/lambda-params.json")
+          if [[ "$TARGET_ENV" == "dev" ]]; then
+            parameters+=("DevNotificationInbox=$DEV_NOTIFICATION_INBOX")
+          fi
           echo "Deploying $STACK using infra/templates/lambda.yml"
           aws cloudformation deploy \
             --template-file infra/templates/lambda.yml \
@@ -675,6 +690,9 @@ jobs:
             echo "::error::PostgreSQL connectivity check failed. Check Lambda CloudWatch logs."
             jq '{statusCode, body}' "$RUNNER_TEMP/db-health-response.json"
             exit 1
+          fi
+          if jq -e '.body | fromjson | .tlsRequired == false' "$RUNNER_TEMP/db-health-response.json" > /dev/null; then
+            echo "::warning::RDS has not applied TLS enforcement. Check the DB parameter group for pending reboot."
           fi
           echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
 
