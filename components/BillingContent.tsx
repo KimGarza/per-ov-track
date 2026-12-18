@@ -1,10 +1,11 @@
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
+import { canTrySubscriptionPreview } from "@/src/services/developmentAccess";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
-import { LegalLinks } from "./LegalContent";
+import { LegalViewer } from "./LegalPage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Modal, View } from "react-native";
 import type { PurchasesPackage } from "react-native-purchases";
 import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import {
@@ -19,7 +20,7 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
-export function BillingContent({ paywall = false, previewMode = false }: { paywall?: boolean; previewMode?: boolean }) {
+export function BillingContent({ paywall = false }: { paywall?: boolean }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -33,6 +34,26 @@ export function BillingContent({ paywall = false, previewMode = false }: { paywa
   const paid = access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
+  const [policy, setPolicy] = useState<"terms" | "privacy">();
+  const [previewMode, setPreviewMode] = useState(false);
+  const [managePreview, setManagePreview] = useState(false);
+  useEffect(() => {
+    if (!session || !canTrySubscriptionPreview()) return;
+    let count = 0;
+    let previous = 0;
+    const shortcut = (event: KeyboardEvent) => {
+      if (!event.shiftKey || event.altKey || event.metaKey || event.repeat ||
+        (event.code !== "Space" && event.key !== " ")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable=true]")) return;
+      event.preventDefault();
+      const now = performance.now();
+      count = now - previous > 1500 ? 1 : count + 1;
+      previous = now;
+      if (count === 3) { setPreviewMode(true); count = 0; }
+    };
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [session]);
   const previewing = previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
     if (!session || locked.current) return;
@@ -51,6 +72,28 @@ export function BillingContent({ paywall = false, previewMode = false }: { paywa
     } finally {
       locked.current = false;
       if (mounted.current) setBusy(false);
+    }
+  };
+  const displayingPaid = paid && (!previewMode || !!access?.previewPlan);
+  const updatePreview = async (action: "cancel" | "end") => {
+    if (!session || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      const current = await refreshSession(session);
+      if (!current) throw new Error("Sign in again to update your subscription.");
+      await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
+      await refresh(true);
+      if (action === "end") {
+        setPreviewMode(false);
+        setManagePreview(false);
+      }
+    } catch (error) {
+      setMessage(userError(error, "Could not update your subscription. Try again."));
+    } finally {
+      locked.current = false;
+      setBusy(false);
     }
   };
   const run = useCallback(
@@ -142,7 +185,7 @@ export function BillingContent({ paywall = false, previewMode = false }: { paywa
           Use an Apple sandbox or Google Play license tester account for test purchases.
         </Text>
       )}
-      {paid ? (
+      {displayingPaid ? (
         <Text style={g.sectionHeading}>{access?.previewPlan ? `Subscription active · ${access.previewPlan === "monthly" ? "Monthly" : "Annual"}` : "Subscription active"}</Text>
       ) : (
         <>
@@ -186,6 +229,17 @@ export function BillingContent({ paywall = false, previewMode = false }: { paywa
           )}
         </>
       )}
+      {!!access?.previewPlan && <ActionButton variant="quiet" disabled={busy}
+        onPress={() => setManagePreview(previous => !previous)}>Manage subscription</ActionButton>}
+      {!!access?.previewPlan && managePreview && <>
+        <Text style={g.caption}>{access.previewCanceled
+          ? "Renewal canceled. Access continues through the end of the billing period."
+          : `Your ${access.previewPlan === "monthly" ? "monthly" : "annual"} subscription renews automatically.`}</Text>
+        {!access.previewCanceled && <ActionButton disabled={busy} onPress={() => { void updatePreview("cancel"); }}>
+          Cancel renewal
+        </ActionButton>}
+        <ActionButton variant="quiet" disabled={busy} onPress={() => { void updatePreview("end"); }}>End preview</ActionButton>
+      </>}
       {!previewing && !paywall && paid && (
         <ActionButton
           disabled={busy || !!unavailable}
@@ -212,7 +266,13 @@ export function BillingContent({ paywall = false, previewMode = false }: { paywa
           Checking your account before loading purchases…
         </Text>
       )}
-      {!paywall && <LegalLinks />}
+      <View style={{ flexDirection: "row", gap: theme.spacing.md, flexWrap: "wrap" }}>
+        <Text accessibilityRole="link" onPress={() => setPolicy("terms")} style={g.linkText}>Terms of Service</Text>
+        <Text accessibilityRole="link" onPress={() => setPolicy("privacy")} style={g.linkText}>Privacy Policy</Text>
+      </View>
+      {policy && <Modal visible onRequestClose={() => setPolicy(undefined)}>
+        <LegalViewer terms={policy === "terms"} onBack={() => setPolicy(undefined)} />
+      </Modal>}
       {busy && <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Loading subscription" />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>

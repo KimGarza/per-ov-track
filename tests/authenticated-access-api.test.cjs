@@ -67,6 +67,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
         return { hasNativePassword, identities: '[{"providerName":"Google","userId":"google-provider"}]' };
       },
       ...accounts,
+      ...(await import('../server/api/journal-account-key.mjs')),
       ...(await import('../server/api/dev-subscription-preview.mjs')),
       ...(await import('../server/api/notification-delivery.mjs')),
       ...(await import('../server/api/signup-flags.mjs')),

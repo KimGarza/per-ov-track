@@ -51,6 +51,7 @@ export function AccountContent({
   const [codeSent, setCodeSent] = useState(false);
   const [methods, setMethods] = useState<Awaited<ReturnType<typeof getPasswordSignInMethods>>["methods"]>([]);
   const [editingName, setEditingName] = useState<string>();
+  const savingName = useRef(false);
   const [chooser, setChooser] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,6 +81,20 @@ export function AccountContent({
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
   const { store, write } = useSync();
   const avatar = (store ? visible(store, "avatar")?.id : "flower") ?? "flower";
+  const finishName = () => {
+    if (savingName.current || editingName === undefined) return;
+    const name = editingName.trim();
+    if (name === (profile?.preferredName ?? "")) {
+      setEditingName(undefined);
+      return;
+    }
+    savingName.current = true;
+    setMessage("");
+    setBusy(true);
+    void savePreferredName(name).then(() => setEditingName(undefined))
+      .catch(() => setMessage("Couldn’t save your name. Edit the field and try again."))
+      .finally(() => { savingName.current = false; setBusy(false); });
+  };
   async function saveAvatar(value: Avatar) {
     setBusy(true);
     setMessage("");
@@ -300,20 +315,10 @@ export function AccountContent({
               </Text>
             </View>
           </View>
-          {allowProfileEdits && <View style={{ gap: 8 }}>
-            <AuthField name label="Preferred name" value={editingName ?? profile?.preferredName ?? ""}
-              onFocus={() => setEditingName(value => value ?? profile?.preferredName ?? "")}
-              onChange={setEditingName} disabled={busy} />
-            {editingName !== undefined && <>
-              <ActionButton disabled={busy || editingName.trim() === (profile?.preferredName ?? "")} onPress={() => {
-                setBusy(true);
-                setMessage("");
-                void savePreferredName(editingName).then(() => setEditingName(undefined))
-                  .catch(() => setMessage("Couldn’t save your name. Try again.")).finally(() => setBusy(false));
-              }}>Save</ActionButton>
-              <ActionButton variant="quiet" disabled={busy} onPress={() => setEditingName(undefined)}>Cancel</ActionButton>
-            </>}
-          </View>}
+          {allowProfileEdits && <AuthField name label="Preferred name"
+            value={editingName ?? profile?.preferredName ?? ""}
+            onFocus={() => setEditingName(value => value ?? profile?.preferredName ?? "")}
+            onChange={setEditingName} onBlur={finishName} onSubmit={finishName} disabled={busy} />}
           {allowProfileEdits && chooser && (
             <View
               style={{

@@ -36,23 +36,26 @@ function browserJournal() {
   return load(path.resolve("src/services/journalCrypto.ts"));
 }
 
-test("a recovered journal key opens an authenticated page and rejects tampering or record substitution", async () => {
+test("account-wrapped keys open journal pages and reject tampering or record substitution", async () => {
   const one = browserJournal();
   const two = browserJournal();
   const account = "account-one";
   const page = "journal:2026-12-17:1";
-  const { code, key, vault } = await one.prepareJournal(account);
+  const { accountJournalKeyService } = await import("../server/api/journal-account-key.mjs");
+  const service = accountJournalKeyService("a fixture secret for the key service");
+  const { key: issued, vault } = service.create(account);
+  const key = await one.importAccountJournalKey(vault, issued);
   const data = { title: "Private title", entry: "Unrelated to anything on the server ✿\nAnother line" };
   const fresh = await one.sealJournal(account, key, page, data);
   const repeated = await one.sealJournal(account, key, page, data);
   assert.notEqual(fresh.sealed, repeated.sealed);
   assert.ok(!JSON.stringify(fresh).includes(data.title));
-  assert.ok(!JSON.stringify(vault).includes(code));
+  assert.ok(!JSON.stringify(vault).includes(issued));
   await one.rememberJournalKey(account, key);
-  const restored = await two.recoverJournalKey(account, vault, code);
+  const restored = await two.importAccountJournalKey(vault, service.open(account, vault));
   assert.deepEqual(await two.openJournal(account, restored, page, fresh), data);
-  await assert.rejects(two.recoverJournalKey(account, vault, "ab".repeat(32)));
-  await assert.rejects(two.recoverJournalKey("other-account", vault, code));
+  assert.throws(() => service.open("other-account", vault));
+  await assert.rejects(two.importAccountJournalKey(vault, "invalid"));
   await assert.rejects(two.openJournal(account, restored, "journal:2026-12-17:2", fresh));
   await assert.rejects(two.openJournal("other-account", restored, page, fresh));
   const modified = Buffer.from(fresh.sealed, "base64");

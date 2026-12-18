@@ -105,7 +105,7 @@ async function initialize(c, uid) {
   if (account?.avatar)
     await append(c, uid, "avatar", { id: account.avatar }, 0);
 }
-export async function handleUnifiedSync(db, sub, method, input) {
+export async function handleUnifiedSync(db, sub, method, input, accountJournalKeys) {
   if (!object(input)) return json(400, { error: "Invalid sync request" });
   const c = await db.connect();
   try {
@@ -125,6 +125,25 @@ export async function handleUnifiedSync(db, sub, method, input) {
     if (state.journal_next_page == null) {
       await backfillJournalPages(c, uid, (key, value) => append(c, uid, key, value, generation));
       state = (await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])).rows[0];
+    }
+    if (input.action === "journal-account-key") {
+      // Only the dedicated authenticated API route supplies the key service.
+      if (method !== "POST" || !accountJournalKeys) {
+        await c.query("ROLLBACK");
+        return json(403, { error: "Journal key unavailable" });
+      }
+      const previous = await readVault(c, uid);
+      if (previous && previous.scheme !== "account-v1") {
+        await c.query("COMMIT");
+        return json(200, { vault: previous, legacy: true });
+      }
+      const issued = previous
+        ? { vault: previous, key: accountJournalKeys.open(uid, previous) }
+        : accountJournalKeys.create(uid);
+      if (!issued.key) throw new Error("Journal key could not be opened");
+      if (!previous) await append(c, uid, journalVault, issued.vault, generation);
+      await c.query("COMMIT");
+      return json(200, issued);
     }
     if (method === "GET") {
       if (typeof input.journalMigration === "string" && input.journalMigration !== "1") {
@@ -386,7 +405,7 @@ export async function handleUnifiedSync(db, sub, method, input) {
         }
       }
       result = { reset: true, generation: nextGeneration };
-    } else if (input.key === journalVault || (journalPage && !journalPage.history)) {
+    } else if (journalPage && !journalPage.history) {
       const saved = await writeEncryptedJournal(c, uid, input, state,
         (key, value) => append(c, uid, key, value, generation));
       if (saved.status !== 200) {

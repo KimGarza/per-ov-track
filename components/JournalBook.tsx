@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput,
   View, useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Themed";
@@ -8,7 +8,6 @@ import Svg, { Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useEncryptedJournal } from "@/hooks/useEncryptedJournal";
-import { JournalAccess } from "./JournalAccess";
 import { ActionButton } from "./ActionButton";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { maxJournalRuns } from "@/server/api/journal-marks.mjs";
@@ -23,6 +22,7 @@ import { HeaderIcon } from "./HeaderIcons";
 import { JournalTools, defaultDiaryStyle } from "./JournalTools";
 import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
+import { useCycleData } from "./CycleDataProvider";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
@@ -83,15 +83,15 @@ export function JournalBook(props: JournalProps) {
 
 function JournalForAccount({ account, ...props }: JournalProps & { account: string }) {
   const journal = useEncryptedJournal(account);
-  return journal.ready ? <JournalWorkspace {...props} journal={journal} />
-    : <JournalAccess account={account} journal={journal} onClose={props.onClose} />;
+  return <JournalWorkspace {...props} journal={journal} />;
 }
 
 function JournalWorkspace({ onClose, initialDay, openForReview = false, journal }: JournalProps & {
   journal: ReturnType<typeof useEncryptedJournal>;
 }) {
   const { name, theme, styles: g } = useAppTheme();
-  const { data } = journal;
+  const { data: olderData } = useCycleData();
+  const data = journal.ready ? journal.data : olderData;
   const today = useToday();
   const firstDay = initialDay ?? today;
   const [{ day, number }, setAddress] = useState<PageAddress>({
@@ -113,11 +113,11 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     entry: data.diary?.[day] ?? "",
     format: data.diaryStyles?.[day] ?? defaultDiaryStyle,
   };
-  const draft = useRecordDraft("diary:" + day, savedRecord, !journal.unreadable, undefined, journal.draft(day));
+  const draft = useRecordDraft("diary:" + day, savedRecord, journal.loaded && !journal.unreadable, undefined, journal.draft(day));
   const format = draft.value.format;
   const front = number === 0;
   const future = day > today;
-  const editable = !busy && draft.ready && !future && !front;
+  const editable = journal.ready && !busy && draft.ready && !future && !front;
   const paperWidth = viewport.width
     ? Math.min(viewport.width - (viewport.width > 650 ? 48 : 12), Math.max(550, (viewport.height - 140) * bookRatio), 1200)
     : 1200;
@@ -138,7 +138,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const visibleContents = contents.slice(indexPage * perSpread, (indexPage + 1) * perSpread);
   const selectedContents = visibleContents.find(item => item.day + ":" + item.number === contentsSelection);
   const formatContents = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
-    if (!selectedContents || busy) return;
+    if (!journal.ready || !selectedContents || busy) return;
     void journal.styleContents(selectedContents.day, selectedContents.number, { [slot]: value[slot] }).catch(showSaveError);
   };
 
@@ -359,6 +359,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
+              {!journal.ready && <JournalAvailability journal={journal} />}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>
                 A journal page could not be unlocked. Your encrypted pages are kept.
               </Text>}
@@ -377,7 +378,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </View>}
                 {front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
                   <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
-                    disabled={busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
+                    disabled={!journal.ready || busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
                 </View>}
                 {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
                     <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
@@ -421,7 +422,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                     }} /> : <>{writingPage(number, false)}{writingPage(number + 1, true)}</>}
                 </JournalSpread>
                 {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
-                {front && <ActionButton variant="quiet" disabled={busy || journal.unreadable}
+                {front && <ActionButton variant="quiet" disabled={!journal.ready || busy || journal.unreadable}
                   onPress={() => { void navigate(journal.exportEntries); }}>Export journal</ActionButton>}
               </View>
             </ScrollView>
@@ -436,6 +437,38 @@ function formatFor(format: DiaryStyle, page: number) {
   if (page === 1) return format;
   const existing = format.pages?.[page];
   return existing ? existing.style ?? { ...format, font: defaultDiaryStyle.font } : defaultDiaryStyle;
+}
+
+function JournalAvailability({ journal }: { journal: ReturnType<typeof useEncryptedJournal> }) {
+  const { styles: g } = useAppTheme();
+  const [recovering, setRecovering] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  if (journal.legacyLocked) return <View style={spread.saveMessage}>
+    {recovering ? <View style={g.stack}>
+      <Text style={g.caption}>Only for pages locked by the earlier journal setup.</Text>
+      <TextInput accessibilityLabel="Previous journal recovery code" secureTextEntry value={code}
+        onChangeText={setCode} style={g.input} autoCapitalize="none" autoCorrect={false} />
+      <ActionButton disabled={!code.trim()} onPress={() => {
+        void journal.unlock(code).then(() => setCode(""))
+          .catch(() => setError("That code could not unlock your older pages."));
+      }}>Open older pages</ActionButton>
+      <ActionButton variant="quiet" onPress={() => { setCode(""); setRecovering(false); }}>Close</ActionButton>
+      {!!error && <Text style={g.errorText}>{error}</Text>}
+    </View> : <>
+      <Text style={g.caption}>Older pages were locked using the previous journal setup.</Text>
+      <Pressable accessibilityRole="button" onPress={() => setRecovering(true)}>
+        <Text style={g.linkText}>Recover older pages</Text>
+      </Pressable>
+    </>}
+  </View>;
+  const failed = journal.keyError || journal.migrationError;
+  return <View style={spread.saveMessage}>
+    <Text style={g.caption}>{failed ? "Couldn’t load your saved pages." : "Loading your journal…"}</Text>
+    {failed && <Pressable accessibilityRole="button" onPress={() => { void journal.retry(); }}>
+      <Text style={g.linkText}>Retry</Text>
+    </Pressable>}
+  </View>;
 }
 
 function JournalConflict({ journal }: { journal: ReturnType<typeof useEncryptedJournal> }) {

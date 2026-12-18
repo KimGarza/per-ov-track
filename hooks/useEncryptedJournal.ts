@@ -8,7 +8,7 @@ import { useSync, visible } from "@/src/providers/SyncProvider";
 import { refreshSession } from "@/src/services/auth";
 import { apiPost, getApiBaseUrl } from "@/src/services/api";
 import { discardDraft, load, saveDraft, synchronize, upgradeJournalStorage, type DraftCommit, type Store, type Value } from "@/src/services/sync/engine";
-import { knownJournalKey, openJournal, prepareJournal, recoverJournalKey, rememberJournalKey, sealJournal,
+import { importAccountJournalKey, knownJournalKey, openJournal, recoverJournalKey, rememberJournalKey, sealJournal,
   type JournalKey, type JournalVault, type SealedJournal } from "@/src/services/journalCrypto";
 import { migrateJournal } from "@/src/services/journalMigration";
 import { journalData, pageKey, pagesIn, updateContentsFormat } from "@/src/services/journalRecords";
@@ -85,13 +85,14 @@ export function useEncryptedJournal(account: string) {
   const candidate = persisted ?? registered;
   const vaultId = candidate?.keyId;
   const wrapped = candidate?.wrapped;
+  const scheme = candidate?.scheme;
   const vault = useMemo<JournalVault | undefined>(
-    () => vaultId && wrapped ? { version: 1, keyId: vaultId, wrapped } : undefined,
-    [vaultId, wrapped],
+    () => vaultId && wrapped ? { version: 1, keyId: vaultId, wrapped, scheme } : undefined,
+    [vaultId, wrapped, scheme],
   );
   const [key, setKey] = useState<JournalKey>();
-  const preparedLocal = useRef<string | undefined>(undefined);
-  const [localKeyChecked, setLocalKeyChecked] = useState(false);
+  const [keyError, setKeyError] = useState(false);
+  const [legacyLocked, setLegacyLocked] = useState(false);
   const [ready, setReady] = useState(false);
   const [migrationError, setMigrationError] = useState(false);
   const [snapshot, setSnapshot] = useState<{
@@ -107,17 +108,6 @@ export function useEncryptedJournal(account: string) {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    if (!vault) return;
-    void knownJournalKey(account, vault).then(stored => {
-      if (active && stored) setKey(previous => previous ?? stored);
-    }).catch(() => {}).finally(() => {
-      if (active) setLocalKeyChecked(true);
-    });
-    return () => { active = false; };
-  }, [account, vault]);
 
   const access = async () => {
     const base = getApiBaseUrl();
@@ -148,41 +138,55 @@ export function useEncryptedJournal(account: string) {
     }
   };
 
-  const activate = async (generated: Awaited<ReturnType<typeof prepareJournal>>) => {
-    const { token, base } = await access();
-    const current = await synchronize(account, base, token, () => mounted.current);
-    if (current.documents["journal-vault"]?.value) throw new Error("A journal was already set up. Reopen it to unlock.");
-    if (current.pending.some(operation => operation.key.startsWith("day:") &&
-      (hasLegacy(operation.value) || hasLegacy(operation.base))) || !mounted.current) {
-      throw new Error("Finish syncing saved edits before setting up encryption.");
+  const openWithAccount = async () => {
+    setKeyError(false);
+    try {
+      const remembered = vault && await knownJournalKey(account, vault);
+      let unlocked = remembered;
+      if (!unlocked) {
+        const { token, base } = await access();
+        if (!vault) {
+          // Flush saved edits from older clients before sealing the account.
+          const current = await synchronize(account, base, token, () => mounted.current);
+          if (current.pending.some(operation => operation.key.startsWith("day:") &&
+            (hasLegacy(operation.value) || hasLegacy(operation.base)))) {
+            throw new Error("Finish syncing saved edits first");
+          }
+        }
+        const response = await apiPost<{ vault: JournalVault; key?: string; legacy?: boolean }>("/sync/journal-key", {}, { token });
+        if (!mounted.current) return;
+        setRegistered(response.vault);
+        if (response.legacy || !response.key) {
+          setLegacyLocked(true);
+          return;
+        }
+        unlocked = await importAccountJournalKey(response.vault, response.key);
+      }
+      if (!mounted.current) return;
+      setKey(unlocked);
+      await rememberJournalKey(account, unlocked).catch(() => {});
+      await finishMigration(unlocked);
+    } catch {
+      if (mounted.current) setKeyError(true);
     }
-    await apiPost("/sync", {
-      id: generated.vault.keyId, version: 1, key: "journal-vault", base: null, baseRevision: 0,
-      value: generated.vault, generation: current.generation,
-    }, { token });
-    if (!mounted.current) return;
-    setRegistered(generated.vault);
-    setKey(generated.key);
-    await rememberJournalKey(account, generated.key).catch(() => {});
-    await finishMigration(generated.key);
   };
 
+  const started = useRef(false);
+  const boot = useEffectEvent(openWithAccount);
+  useEffect(() => {
+    if (!store || started.current) return;
+    started.current = true;
+    void Promise.resolve().then(() => boot());
+  }, [store]);
   const unlock = async (code: string) => {
-    if (!vault) return;
+    if (!vault || vault.scheme) return;
     const recovered = await recoverJournalKey(account, vault, code);
     if (!mounted.current) return;
-    preparedLocal.current = recovered.id;
+    setLegacyLocked(false);
     setKey(recovered);
     await rememberJournalKey(account, recovered).catch(() => {});
     await finishMigration(recovered);
   };
-
-  const resumeRememberedKey = useEffectEvent((remembered: JournalKey) => finishMigration(remembered));
-  useEffect(() => {
-    if (!key || !localKeyChecked || preparedLocal.current === key.id || ready || registered) return;
-    preparedLocal.current = key.id;
-    void Promise.resolve().then(() => resumeRememberedKey(key));
-  }, [key, localKeyChecked, ready, registered]);
 
   useEffect(() => {
     if (!key || !ready || !store) return;
@@ -324,8 +328,8 @@ export function useEncryptedJournal(account: string) {
   };
 
   return {
-    loaded: !!store, vault, key, localKeyChecked, ready: ready && snapshot?.keyId === key?.id,
-    migrationError, activate, unlock, retryMigration: () => key && finishMigration(key),
+    loaded: !!store, ready: ready && snapshot?.keyId === key?.id,
+    migrationError, keyError, legacyLocked, unlock, retry: () => key ? finishMigration(key) : openWithAccount(),
     data: snapshot?.data ?? emptyCycleData(), draft: (day: string) => ({ ...storage, cached: snapshot?.drafts["diary:" + day] }),
     conflicts: Object.values(store?.conflicts ?? {}).filter(conflict => journalPage(conflict.operation.key)),
     readConflict: async (name: string, value: Value) => key && isSealed(value) ? openJournal<DiaryPage>(account, key, name, value) : null,

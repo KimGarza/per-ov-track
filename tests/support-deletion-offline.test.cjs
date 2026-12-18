@@ -219,14 +219,14 @@ test('the latest Terms wording exercise publishes in dev and preserves earlier a
     const { db, adapter } = await fixture(`crimrhyth_${environment}`);
     try {
       const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
-      const target = environment === 'dev' ? '2026-12-18-dev-1' : '2026-12-17';
+      const target = environment === 'dev' ? '2026-12-18-dev-2' : '2026-12-17';
       assert.equal((await currentTerms(adapter)).version, target);
       if (environment === 'dev') {
-        await db.query("UPDATE terms_publication SET version='2026-12-17' WHERE singleton");
-        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-17'), true);
         await db.query("UPDATE terms_publication SET version='2026-12-18-dev-1' WHERE singleton");
+        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), true);
+        await db.query("UPDATE terms_publication SET version='2026-12-18-dev-2' WHERE singleton");
         assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
-        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-17'), false);
+        assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), false);
       }
       assert.equal(await acceptTermsVersion(adapter, 'one', target), true);
       assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: true, termsUpdateRequired: false });
@@ -284,7 +284,7 @@ test('repeat lifecycle events trigger a review flag and a cleared flag starts a 
 test('dev purchase previews keep each plan in its login session without touching billing', async () => {
   const { db, adapter } = await fixture('crimrhyth_dev');
   try {
-    const { allowsSubscriptionPreview, subscriptionPreview } = await import('../server/api/dev-subscription-preview.mjs');
+    const { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } = await import('../server/api/dev-subscription-preview.mjs');
     assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_dev', 'session-one'), true);
     assert.equal(allowsSubscriptionPreview('prod', 'crimrhyth_prod', 'session-one'), false);
     assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_stage', 'session-one'), false);
@@ -295,6 +295,13 @@ test('dev purchase previews keep each plan in its login session without touching
     assert.equal((await subscriptionPreview(adapter, 'one', 'session-one', 'monthly')).previewPlan, 'monthly');
     assert.equal((await subscriptionPreview(adapter, 'one', 'session-one', 'annual')).previewPlan, 'annual');
     assert.equal((await subscriptionPreview(adapter, 'one', 'session-one')).planPromptSeen, true);
+    assert.equal(await changeSubscriptionPreview(adapter, 'one', 'session-two', 'cancel'), false);
+    assert.equal(await changeSubscriptionPreview(adapter, 'one', 'session-one', 'cancel'), true);
+    assert.equal((await subscriptionPreview(adapter, 'one', 'session-one')).previewCanceled, true);
+    assert.equal((await subscriptionPreview(adapter, 'one', 'session-one')).active, true);
+    assert.equal(await changeSubscriptionPreview(adapter, 'one', 'session-one', 'end'), true);
+    assert.equal(await subscriptionPreview(adapter, 'one', 'session-one'), null);
+    await subscriptionPreview(adapter, 'one', 'session-one', 'annual');
     assert.equal(await subscriptionPreview(adapter, 'one', 'session-two'), null);
     await db.query("SELECT set_config('app.cognito_sub','one',false),set_config('app.billing_environment','dev',false)");
     const hasAccess = async family => {
@@ -310,5 +317,25 @@ test('dev purchase previews keep each plan in its login session without touching
     assert.equal(await subscriptionPreview(adapter, 'one', 'session-one'), null);
     assert.deepEqual((await db.query('SELECT * FROM subscription_access')).rows, initialBilling);
     assert.equal((await db.query('SELECT * FROM account_notifications')).rows.length, 0);
+  } finally { await db.close(); }
+});
+
+test('support limits new tickets to three per rolling day and lets existing submissions retry', async () => {
+  const { db, adapter } = await fixture();
+  try {
+    const { receiveSupport } = await import('../server/api/support.mjs');
+    const input = { operationId: randomUUID(), category: 'Feedback', name: 'Test', message: 'Original ticket' };
+    const first = await receiveSupport(adapter, 'one', input);
+    for (let i = 0; i < 2; i++) {
+      const result = await receiveSupport(adapter, 'one', { ...input, operationId: randomUUID() });
+      assert.equal(result.status, 202);
+    }
+    const extra = { ...input, operationId: randomUUID(), message: 'Fourth' };
+    const limited = await receiveSupport(adapter, 'one', extra);
+    assert.equal(limited.status, 429);
+    assert.ok(limited.body.retryAfterSeconds > 86300);
+    assert.deepEqual(await receiveSupport(adapter, 'one', input), first);
+    await db.query("UPDATE support_messages SET created_at=NOW()-INTERVAL '25 hours' WHERE operation_id=$1", [input.operationId]);
+    assert.equal((await receiveSupport(adapter, 'one', extra)).status, 202);
   } finally { await db.close(); }
 });
