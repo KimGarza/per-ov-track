@@ -23,33 +23,53 @@ export async function receiveSupport(db, sub, input) {
         error: 'Select a topic and write a message (up to 4000 characters).',
       },
     };
-  const id = randomUUID();
-  const r = await db.query(
-    `INSERT INTO support_messages(id,cognito_sub,category,message,reply_email,status,operation_id,reply_name)
- SELECT $1,cognito_sub,$3,$4,email,'pending',$5,$6 FROM (SELECT cognito_sub,email FROM users WHERE cognito_sub=$2 AND account_status='active' FOR UPDATE) account
- ON CONFLICT(cognito_sub,operation_id) DO NOTHING RETURNING id`,
-    [id, sub, input.category, input.message.trim(), input.operationId, input.name?.trim() || null],
-  );
-  const existing =
-    r.rows[0] ??
-    (
-      await db.query(
-        'SELECT id,category,message,reply_name FROM support_messages WHERE cognito_sub=$1 AND operation_id=$2',
-        [sub, input.operationId],
-      )
-    ).rows[0];
-  if (!existing) return { status: 404, body: { error: 'Account unavailable' } };
-  if (
-    existing.message &&
-    (existing.message !== input.message.trim() ||
-      existing.category !== input.category || existing.reply_name !== (input.name?.trim() || null))
-  )
-    return { status: 409, body: { error: 'Operation ID already used' } };
-  return {
-    status: 202,
-    body: { received: true, reference: existing.id, delivery: 'pending' },
-  };
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [account] } = await client.query(
+      "SELECT email FROM users WHERE cognito_sub=$1 AND account_status='active' FOR UPDATE", [sub],
+    );
+    if (!account) {
+      await client.query('ROLLBACK');
+      return { status: 404, body: { error: 'Account unavailable' } };
+    }
+    const name = input.name?.trim() || null;
+    const message = input.message.trim();
+    const { rows: [existing] } = await client.query(
+      'SELECT id,category,message,reply_name FROM support_messages WHERE cognito_sub=$1 AND operation_id=$2',
+      [sub, input.operationId],
+    );
+    if (existing && (existing.message !== message || existing.category !== input.category || existing.reply_name !== name)) {
+      await client.query('ROLLBACK');
+      return { status: 409, body: { error: 'Operation ID already used' } };
+    }
+    if (existing) {
+      await client.query('COMMIT');
+      return { status: 202, body: { received: true, reference: existing.id, delivery: 'pending' } };
+    }
+    const { rows: [limit] } = await client.query(`
+      SELECT count(*)::int AS count, ceil(extract(epoch FROM
+        (min(created_at)+INTERVAL '24 hours'-statement_timestamp())))::int AS retry_seconds
+      FROM support_messages WHERE cognito_sub=$1
+        AND created_at>statement_timestamp()-INTERVAL '24 hours'`, [sub]);
+    if (limit.count >= 3) {
+      await client.query('ROLLBACK');
+      return { status: 429, body: { error: 'Support ticket limit reached', retryAfterSeconds: Math.max(1, limit.retry_seconds) } };
+    }
+    const id = randomUUID();
+    await client.query(`INSERT INTO support_messages(id,cognito_sub,category,message,reply_email,status,operation_id,reply_name,created_at)
+      VALUES($1,$2,$3,$4,$5,'pending',$6,$7,statement_timestamp())`,
+      [id, sub, input.category, message, account.email, input.operationId, name]);
+    await client.query('COMMIT');
+    return { status: 202, body: { received: true, reference: id, delivery: 'pending' } };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
+
 export async function deliverSupport(db, send) {
   // Lease records before network delivery. SES is at-least-once if acknowledgment is lost.
   const messages =

@@ -1,5 +1,5 @@
 import { notificationDelivery } from './notification-delivery.mjs';
-import { allowsSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
+import { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
 import { deliverAccountNotifications } from './account-notifications.mjs';
 import { savePreferredName } from './account-profile.mjs';
 import { flagRepeatedSignup } from './signup-flags.mjs';
@@ -32,6 +32,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
+import { accountJournalKeyService } from './journal-account-key.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
 import { handleAccountSecurityRoutes } from './account-security-routes.mjs';
 import { consumeDeletionGrant } from './account-deletion-verification.mjs';
@@ -403,6 +404,10 @@ export async function handler(event) {
       if (method === 'GET') return json(200, await readPreview());
       let input;
       try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid plan' }); }
+      if (input.action === 'cancel' || input.action === 'end') {
+        const ended = await changeSubscriptionPreview(db, userId, previewFamily, input.action);
+        return ended ? json(200, { updated: true }) : json(404, { error: 'Preview unavailable' });
+      }
       if (!['monthly', 'annual'].includes(input.plan)) return json(400, { error: 'Invalid plan' });
       const result = await subscriptionPreview(db, userId, previewFamily, input.plan);
       return result ? json(200, result) : json(403, { error: 'Preview unavailable' });
@@ -477,7 +482,7 @@ export async function handler(event) {
            AND (NOT a.is_sandbox OR $2 IN ('dev','stage'))
            AND (a.access_kind='subscription' OR (a.access_kind='free' AND EXISTS (
              SELECT 1 FROM user_free_access x JOIN free_access_windows w USING(email_key)
-             WHERE x.user_id=u.id AND w.expires_at>NOW()
+             WHERE x.user_id=u.id AND w.paid_started_at IS NULL AND w.expires_at>NOW()
            )))`,
         [userId, environment],
       );
@@ -489,6 +494,15 @@ export async function handler(event) {
       return json(503, {
         error: 'Subscription verification unavailable. Please try again.',
       });
+    }
+  }
+  if (method === 'POST' && path.endsWith('/sync/journal-key')) {
+    try {
+      const service = accountJournalKeyService(await freeAccessKey());
+      if (!service) return json(503, { error: 'Journal temporarily unavailable' });
+      return handleUnifiedSync(await pool(), userId, method, { action: 'journal-account-key' }, service);
+    } catch {
+      return json(503, { error: 'Journal temporarily unavailable' });
     }
   }
   if (

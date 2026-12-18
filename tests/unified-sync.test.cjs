@@ -33,12 +33,13 @@ async function fixture() {
     "UPDATE subscription_access SET active=true,expires_at=NOW()+INTERVAL '1 day',verified_until=NOW()+INTERVAL '1 day' WHERE user_id=$1",
     [uid],
   );
-  const invoke = async (method, body, sub = "one") => {
+  const invoke = async (method, body, sub = "one", accountJournalKeys) => {
     const r = await handleUnifiedSync(
       entitledPool(adapter, sub, "dev"),
       sub,
       method,
       body,
+      accountJournalKeys,
     );
     return { status: r.statusCode, ...JSON.parse(r.body) };
   };
@@ -500,8 +501,7 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
   const date = "2026-11-08";
   const day = "day:" + date;
   const page = "journal:" + date + ":1";
-  const keyId = randomUUID();
-  const vault = { version: 1, keyId, wrapped: Buffer.alloc(60, 4).toString("base64") };
+  let keyId;
   const envelope = byte => ({ version: 1, keyId, sealed: Buffer.alloc(100, byte).toString("base64") });
   const marker = "private journal before migration";
   try {
@@ -510,8 +510,18 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
     assert.ok(saved.value.diaryStyle.bookPages[1].number);
     const other = await f.invoke("POST", f.put(day, { notes: "keep", diary: marker + " alternate" }));
     assert.equal(other.status, 200);
-    assert.equal((await f.invoke("POST", f.put("journal-vault", vault))).status, 200);
-    assert.equal((await f.invoke("POST", f.put("journal-vault", { ...vault, keyId: randomUUID() }))).status, 409);
+    const { accountJournalKeyService } = await import("../server/api/journal-account-key.mjs");
+    const keys = accountJournalKeyService("fixture secret for the controlled database");
+    const keyRequest = { action: "journal-account-key" };
+    assert.equal((await f.invoke("POST", keyRequest)).status, 403);
+    const issued = await f.invoke("POST", keyRequest, "one", keys);
+    assert.equal(issued.status, 200);
+    assert.equal(issued.vault.scheme, "account-v1");
+    assert.equal((await f.invoke("POST", keyRequest, "one", keys)).key, issued.key);
+    assert.notEqual(issued.vault.wrapped, issued.key);
+    assert.throws(() => keys.open("someone-else", issued.vault));
+    keyId = issued.vault.keyId;
+    assert.equal((await f.invoke("POST", f.put("journal-vault", issued.vault))).status, 400);
     assert.equal((await f.invoke("POST", f.put(page, envelope(4)))).error, "JOURNAL_MIGRATION_REQUIRED");
     const stale = f.put(day, { notes: "keep", diary: "old plaintext edit" }, other.value, other.revision);
     assert.equal((await f.invoke("POST", stale)).error, "JOURNAL_MIGRATION_REQUIRED");

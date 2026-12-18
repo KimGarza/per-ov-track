@@ -117,3 +117,32 @@ test('development browser access reaches RLS without RevenueCat and cannot grant
   assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,0);
  } finally {await db.close();}
 });
+
+test("a real paid subscription retires the 72-hour free window, and sandbox access leaves it available", async () => {
+  const { verifyAndSaveAccess } = await import("../server/api/subscription-access.mjs");
+  const db = new PGlite();
+  try {
+    const directory = path.join(__dirname, "../server/api/migrations");
+    for (const name of fs.readdirSync(directory).filter(name => name.endsWith(".sql")).sort())
+      await db.exec(fs.readFileSync(path.join(directory, name), "utf8"));
+    const adapter = { connect: async () => ({ query: db.query.bind(db), release() {} }) };
+    const paid = sandbox => ({
+      active: true, sandbox, store: "app_store", productId: "crimson_monthly",
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    });
+    const verify = status => verifyAndSaveAccess({
+      db: adapter, userId: "buyer", email: "buyer@example.test", emailVerified: true,
+      environment: "dev", apiKey: "fixture-api-key", freeAccessKey: "fixture-free-access-key-of-sufficient-length",
+      billingVerifier: async () => status,
+    });
+    assert.equal((await verify({ active: false })).accessKind, "free");
+    assert.equal((await verify(paid(true))).accessKind, "subscription");
+    assert.equal((await verify({ active: false })).accessKind, "free");
+    const original = (await db.query("SELECT expires_at FROM free_access_windows")).rows[0].expires_at;
+    assert.equal((await verify(paid(false))).freeAccessEndsAt, null);
+    assert.equal((await verify({ active: false })).accessKind, "none");
+    const window = (await db.query("SELECT expires_at,paid_started_at FROM free_access_windows")).rows[0];
+    assert.ok(window.paid_started_at);
+    assert.deepEqual(window.expires_at, original);
+  } finally { await db.close(); }
+});

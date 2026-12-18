@@ -1,8 +1,8 @@
-import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync, getRandomBytesAsync, randomUUID } from "expo-crypto";
+import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-export type JournalVault = { version: 1; keyId: string; wrapped: string };
+export type JournalVault = { version: 1; keyId: string; wrapped: string; scheme?: "account-v1" };
 export type JournalKey = { id: string; key: Awaited<ReturnType<typeof AESEncryptionKey.generate>> };
 export type SealedJournal = { version: 1; keyId: string; sealed: string };
 
@@ -12,17 +12,9 @@ const context = (account: string, id: string, purpose: string, name: string) =>
   encoder.encode(JSON.stringify(["crimson-journal", 1, account, id, purpose, name]));
 const storageName = (account: string) => `crimson.journal-key.${account}`;
 export const normalizeRecoveryCode = (code: string) => code.replace(/[\s-]/g, "").toLowerCase();
-const hex = (data: Uint8Array) => Array.from(data, n => n.toString(16).padStart(2, "0")).join("");
-
-export async function prepareJournal(account: string) {
-  const key = { id: randomUUID(), key: await AESEncryptionKey.generate() };
-  const code = hex(await getRandomBytesAsync(32));
-  const recovery = await AESEncryptionKey.import(code, "hex");
-  const wrapped = await aesEncryptAsync(await key.key.bytes(), recovery, {
-    additionalData: context(account, key.id, "recovery", "vault"),
-  });
-  const vault: JournalVault = { version: 1, keyId: key.id, wrapped: await wrapped.combined("base64") };
-  return { code: code.match(/.{8}/g)!.join("-"), key, vault };
+export async function importAccountJournalKey(vault: JournalVault, hexKey: string): Promise<JournalKey> {
+  if (vault.scheme !== "account-v1" || !/^[a-f0-9]{64}$/.test(hexKey)) throw new Error("Invalid journal key");
+  return { id: vault.keyId, key: await AESEncryptionKey.import(hexKey, "hex") };
 }
 
 export async function rememberJournalKey(account: string, key: JournalKey) {

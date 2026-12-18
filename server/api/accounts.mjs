@@ -177,6 +177,6 @@ export async function freeAccessFor(client, user, claims, secret) {
   await client.query(`INSERT INTO free_access_windows(email_key) VALUES($1) ON CONFLICT DO NOTHING`, [key]);
   await client.query(`INSERT INTO user_free_access(user_id,email_key) VALUES($1,$2)
     ON CONFLICT(user_id) DO UPDATE SET email_key=EXCLUDED.email_key`, [user.id,key]);
-  const result = await client.query('SELECT started_at,expires_at,expires_at>NOW() AS active,NOW() AS server_now FROM free_access_windows WHERE email_key=$1',[key]);
+  const result = await client.query('SELECT started_at,expires_at,paid_started_at,(expires_at>NOW() AND paid_started_at IS NULL) AS active,NOW() AS server_now FROM free_access_windows WHERE email_key=$1',[key]);
   return result.rows[0];
 }

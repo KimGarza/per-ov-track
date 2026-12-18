@@ -34,7 +34,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
     '@aws-sdk/client-cognito-identity-provider': { CognitoIdentityProviderClient: class {} },
   };
   const unused = new Set([
-    './dev-subscription-preview.mjs', '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
+    './journal-account-key.mjs', './dev-subscription-preview.mjs', '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
     './account-notifications.mjs', './account-profile.mjs', './signup-flags.mjs', './terms.mjs', './account-security-routes.mjs', './account-deletion-verification.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
   ]);
   const exports = {};

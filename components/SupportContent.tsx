@@ -1,6 +1,6 @@
 import { userError } from "@/src/services/diagnostics";
 import { randomUUID } from "expo-crypto";
-import { apiPost } from "@/src/services/api";
+import { ApiError, apiPost } from "@/src/services/api";
 
 import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { refreshSession } from "@/src/services/auth";
@@ -62,12 +62,15 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         await discardDraft(profile.sub, "support", sent).catch(() => {});
       setSupportSent(true);
     } catch (error) {
-      setResetError(
-        userError(
-          error,
-          "Could not send your message. Your draft is still here; please try again.",
-        ),
-      );
+      if (error instanceof ApiError && error.status === 429) {
+        const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 60) / 60));
+        const hours = Math.floor(minutes / 60);
+        const remainder = minutes % 60;
+        const wait = hours ? `${hours} hr${remainder ? ` ${remainder} min` : ""}` : `${minutes} min`;
+        setResetError(`You can send up to 3 tickets per 24 hours. Try again in ${wait}. Your draft is saved.`);
+      } else {
+        setResetError(userError(error, "Could not send your message. Your draft is still here; please try again."));
+      }
     } finally {
       setBusy(false);
     }
@@ -90,9 +93,13 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       <Text style={g.caption}>
         Choose a topic and tell us what&apos;s on your mind.
       </Text>
-      <TextInput accessible accessibilityLabel="Preferred name (optional)" placeholder="Your name (optional)"
-        style={g.input} maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
+      <View style={{ gap: 6 }}>
+        <Text style={g.label}>Name (optional)</Text>
+        <TextInput accessibilityLabel="Name (optional)" placeholder="Your name"
+        placeholderTextColor={theme.colors.placeholder}
+        style={[g.input, { backgroundColor: theme.colors.surface }]} maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
         onChangeText={name => draft.setValue(p => ({ ...p, name, operationId: randomUUID() }))} />
+      </View>
       <Dropdown
         label="Support topic"
         value={supportCategory}

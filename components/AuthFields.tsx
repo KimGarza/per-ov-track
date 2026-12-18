@@ -14,6 +14,7 @@ export function AuthField({
   onSubmit,
   showErrorText = true,
   onFocus,
+  onBlur,
   name = false,
 }: {
   label: string;
@@ -26,6 +27,7 @@ export function AuthField({
   onSubmit?: () => void;
   showErrorText?: boolean;
   onFocus?: () => void;
+  onBlur?: () => void;
   name?: boolean;
 }) {
   const { styles: g, theme } = useAppTheme();
@@ -49,7 +51,7 @@ export function AuthField({
           onChangeText={onChange}
           editable={!disabled}
           onFocus={() => { setFocused(true); onFocus?.(); }}
-          onBlur={() => setFocused(false)}
+          onBlur={() => { setFocused(false); onBlur?.(); }}
           secureTextEntry={password && !visible}
           autoCapitalize="none"
           autoCorrect={false}

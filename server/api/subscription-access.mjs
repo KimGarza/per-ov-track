@@ -134,13 +134,20 @@ export async function verifyAndSaveAccess({
       ],
     );
     if (!saved.rows.length) throw new Error('Access verification was superseded');
+    if (subscriptionActive && status.sandbox === false && free && !free.paid_started_at) {
+      await client.query(
+        `UPDATE free_access_windows w SET paid_started_at=statement_timestamp()
+         FROM user_free_access f WHERE f.user_id=$1 AND f.email_key=w.email_key AND w.paid_started_at IS NULL`,
+        [user.id],
+      );
+    }
     await client.query('COMMIT');
     return {
       active: status.active,
       expiresAt: status.expiresAt,
       subscriptionActive,
       accessKind,
-      freeAccessEndsAt: free?.expires_at ?? null,
+      freeAccessEndsAt: subscriptionActive || free?.paid_started_at ? null : free?.expires_at ?? null,
       serverNow,
       planPromptSeen: user.plan_prompt_seen,
       billingId: user.billing_id,

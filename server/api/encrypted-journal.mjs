@@ -18,10 +18,6 @@ export function journalAddress(key) {
 const isSealed = (value, limit) => typeof value === 'string' && value.length >= 40 &&
   value.length <= limit && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
 const keyId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
-export function validJournalVault(value) {
-  return !!value && Object.keys(value).length === 3 && value.version === 1 &&
-    keyId.test(value.keyId) && isSealed(value.wrapped, 120);
-}
 export function validSealedPage(value, limit = 220000) {
   return !!value && value.version === 1 && keyId.test(value.keyId) && isSealed(value.sealed, limit) &&
     Object.keys(value).every(field => ['version', 'keyId', 'sealed'].includes(field));
@@ -140,35 +136,32 @@ export async function writeEncryptedJournal(db, user, input, state, append) {
   const { key, baseRevision } = input;
   let { value } = input;
   const address = journalAddress(key);
-  const isVault = key === journalVault;
   if (!Number.isSafeInteger(baseRevision) || baseRevision < 0 ||
-    !(isVault ? validJournalVault(value) : value === null || validSealedPage(value))) return { status: 400 };
-  if (!isVault && input.generation !== Number(state.generation)) {
+    !(value === null || validSealedPage(value))) return { status: 400 };
+  if (input.generation !== Number(state.generation)) {
     return { status: 409, error: 'RESET_GENERATION_CHANGED' };
   }
   const { rows: [previous] } = await db.query(
     'SELECT value,revision FROM sync_documents WHERE user_id=$1 AND key=$2', [user, key],
   );
   const remote = { key, value: previous?.value ?? null, revision: Number(previous?.revision ?? 0) };
-  if ((isVault && remote.value) || remote.revision !== baseRevision) {
+  if (remote.revision !== baseRevision) {
     return { status: 409, error: 'ENTRY_CONFLICT', remote };
   }
-  if (!isVault) {
-    const vault = await readVault(db, user);
-    if (!vault || (value && value.keyId !== vault.keyId)) return { status: 409, error: 'JOURNAL_SETUP_REQUIRED' };
-    const { rows: [legacy] } = await db.query(
-      'SELECT value FROM sync_documents WHERE user_id=$1 AND key=$2', [user, legacyKey(address.day)],
-    );
-    if (legacy && journalSlots(legacy.value).includes(address.slot)) {
-      return { status: 409, error: 'JOURNAL_MIGRATION_REQUIRED' };
-    }
-    if (value) {
-      const number = remote.value?.number ?? Number(state.journal_next_page);
-      if (!remote.value) await setNextJournalPage(db, user, number + 1);
-      value = { ...value, number, ...(remote.value && { modifiedAt: new Date().toISOString() }) };
-    } else {
-      await eraseEncryptedPage(db, user, key, append);
-    }
+  const vault = await readVault(db, user);
+  if (!vault || (value && value.keyId !== vault.keyId)) return { status: 409, error: 'JOURNAL_SETUP_REQUIRED' };
+  const { rows: [legacy] } = await db.query(
+    'SELECT value FROM sync_documents WHERE user_id=$1 AND key=$2', [user, legacyKey(address.day)],
+  );
+  if (legacy && journalSlots(legacy.value).includes(address.slot)) {
+    return { status: 409, error: 'JOURNAL_MIGRATION_REQUIRED' };
+  }
+  if (value) {
+    const number = remote.value?.number ?? Number(state.journal_next_page);
+    if (!remote.value) await setNextJournalPage(db, user, number + 1);
+    value = { ...value, number, ...(remote.value && { modifiedAt: new Date().toISOString() }) };
+  } else {
+    await eraseEncryptedPage(db, user, key, append);
   }
   return { status: 200, result: await append(key, value) };
 }
