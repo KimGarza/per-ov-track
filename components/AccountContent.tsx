@@ -220,7 +220,7 @@ export function AccountContent({
       // A durable pending deletion already disables account access.
       if (profile?.sub) {
         const sub = profile.sub;
-        await removeAccountStore(sub).catch(() => {});
+        await Promise.allSettled([removeAccountStore(sub), AsyncStorage.removeItem("crimson.journal-migrated." + sub)]);
         await AsyncStorage.removeItem("crimson.support-draft." + sub).catch(
           () => {},
         );

@@ -494,3 +494,62 @@ test("clear only cycle data keeps journal writing, notes, reflections, and prefe
     await f.db.close();
   }
 });
+
+test("encrypted journal migration preserves numbering, scrubs legacy stores, and rejects stale overwrites", async () => {
+  const f = await fixture();
+  const date = "2026-11-08";
+  const day = "day:" + date;
+  const page = "journal:" + date + ":1";
+  const keyId = randomUUID();
+  const vault = { version: 1, keyId, wrapped: Buffer.alloc(60, 4).toString("base64") };
+  const envelope = byte => ({ version: 1, keyId, sealed: Buffer.alloc(100, byte).toString("base64") });
+  const marker = "private journal before migration";
+  try {
+    const original = f.put(day, { notes: "keep", diary: marker });
+    const saved = await f.invoke("POST", original);
+    assert.ok(saved.value.diaryStyle.bookPages[1].number);
+    const other = await f.invoke("POST", f.put(day, { notes: "keep", diary: marker + " alternate" }));
+    assert.equal(other.status, 200);
+    assert.equal((await f.invoke("POST", f.put("journal-vault", vault))).status, 200);
+    assert.equal((await f.invoke("POST", f.put("journal-vault", { ...vault, keyId: randomUUID() }))).status, 409);
+    assert.equal((await f.invoke("POST", f.put(page, envelope(4)))).error, "JOURNAL_MIGRATION_REQUIRED");
+    const stale = f.put(day, { notes: "keep", diary: "old plaintext edit" }, other.value, other.revision);
+    assert.equal((await f.invoke("POST", stale)).error, "JOURNAL_MIGRATION_REQUIRED");
+    const legacy = await f.invoke("GET", { journalMigration: date });
+    assert.equal(legacy.status, 200);
+    assert.ok(legacy.archive?.id);
+    const migration = { version: 1, action: "journal-migrate", day: date, generation: legacy.generation };
+    const history = { ...migration, id: randomUUID(), archive: legacy.archive.id, pages: { 1: envelope(5) } };
+    assert.equal((await f.invoke("POST", history)).status, 200);
+    assert.equal((await f.invoke("POST", history)).status, 200);
+    const current = await f.invoke("GET", { journalMigration: date });
+    const migrate = { ...migration, id: randomUUID(), revision: current.revision, pages: { 1: envelope(7) } };
+    assert.equal((await f.invoke("POST", migrate)).status, 200);
+    assert.equal((await f.invoke("GET", { journalMigration: "1" })).date, null);
+    for (const table of ["sync_documents", "sync_changes", "sync_recovery", "sync_receipts", "cycle_day_entries"]) {
+      const { rows } = await f.db.query(`SELECT * FROM ${table} WHERE user_id=$1`, [f.uid]);
+      assert.ok(!JSON.stringify(rows).includes(marker), table);
+    }
+    const oldReceipt = await f.invoke("POST", original);
+    assert.equal(oldReceipt.value.diary, undefined);
+    const snapshot = await f.invoke("GET", { snapshot: "1" });
+    const entry = snapshot.documents.find(row => row.key === page);
+    assert.equal(entry.value.number, saved.value.diaryStyle.bookPages[1].number);
+    assert.equal(snapshot.documents.find(row => row.key === day).value.notes, "keep");
+    const edited = await f.invoke("POST", f.put(page, envelope(9), entry.value, entry.revision));
+    assert.equal(edited.value.number, entry.value.number);
+    assert.equal((await f.invoke("POST", f.put(page, envelope(10), entry.value, entry.revision))).error, "ENTRY_CONFLICT");
+    const unrelated = await f.invoke("POST", f.put("journal:" + date + ":2", envelope(11)));
+    assert.notEqual(unrelated.value.number, entry.value.number);
+    const reset = await f.invoke("POST", { version: 1, id: randomUUID(), action: "reset",
+      generation: 0, baseRevision: unrelated.revision, range: { scope: "all", mode: "cycle" } });
+    assert.equal(reset.status, 200);
+    assert.ok((await f.invoke("GET", { snapshot: "1" })).documents.find(row => row.key === page).value.sealed);
+    const removed = await f.invoke("POST", f.put(page, null, edited.value, edited.revision, reset.generation));
+    assert.equal(removed.status, 200);
+    assert.equal(removed.value, null);
+    const after = await f.invoke("GET", { snapshot: "1" });
+    assert.equal(after.documents.find(row => row.key.startsWith("journal-history:")).value, null);
+    assert.ok(after.documents.find(row => row.key === "journal:" + date + ":2").value.sealed);
+  } finally { await f.db.close(); }
+});

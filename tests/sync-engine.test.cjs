@@ -486,3 +486,38 @@ test("blocked calendar reviews identify every date and the editors that can fix 
     { date: "2026-11-03", editors: ["reflection"] },
   ]);
 });
+
+test("encrypted journal conflicts wait for a user choice while other pages keep syncing", async () => {
+  const f = fixture(), e = f.engine;
+  const key = "journal:2026-11-04:1", second = "journal:2026-11-04:2";
+  const mine = { sealed: "local" };
+  const theirs = { sealed: "remote", number: 1 };
+  await e.edit("one", { [key]: mine, [second]: { sealed: "other" } });
+  let conflict = true;
+  let uploaded = [];
+  f.setHandler(async (_url, options) => {
+    if (options.method === "GET") return { ok: true, status: 200, json: async () => ({
+      generation: 0, cursor: 0, boundary: 0, more: false, resets: [], changes: [],
+    }) };
+    const operation = JSON.parse(options.body);
+    uploaded.push(operation);
+    if (conflict && (operation.key === key || operation.action === "batch")) return {
+      ok: false, status: 409, json: async () => ({
+        error: "ENTRY_CONFLICT", remote: { key, value: theirs, revision: 10 },
+      }),
+    };
+    return { ok: true, status: 200, json: async () => ({ value: operation.value, revision: 11 }) };
+  });
+  await e.synchronize("one", "https://test", "token");
+  const after = await e.load("one");
+  assert.equal(after.conflicts[key].operation.value.sealed, "local");
+  assert.equal(after.conflicts[key].remote.value.sealed, "remote");
+  assert.equal(after.documents[second].value.sealed, "other");
+  await e.synchronize("one", "https://test", "token");
+  assert.equal(uploaded.length, 2);
+  await e.resolveConflict("one", key, "local");
+  conflict = false;
+  await e.synchronize("one", "https://test", "token");
+  assert.equal(uploaded.at(-1).baseRevision, 10);
+  assert.equal((await e.load("one")).documents[key].value.sealed, "local");
+});

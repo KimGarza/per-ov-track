@@ -142,7 +142,10 @@ export async function deleteStore(account: string) {
   });
   cache.delete(account);
   keyCache.delete(account);
-  await SecureStore.deleteItemAsync("crimson.data-key." + account);
+  await Promise.all([
+    SecureStore.deleteItemAsync("crimson.data-key." + account),
+    SecureStore.deleteItemAsync("crimson.journal-key." + account),
+  ]);
 }
 export async function storageLock<T>(
   _account: string,

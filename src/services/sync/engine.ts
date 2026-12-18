@@ -9,6 +9,10 @@ import {
   deleteStore,
 } from "./storage";
 import { developmentBrowserHeaders } from "../developmentAccess";
+const journalDay = (key: string) => /^(?:journal|journal-history):(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
+const isJournalPage = (key: string) => key.startsWith("journal:");
+const isResettable = (key: string) => key.startsWith("day:") || isJournalPage(key) || key === "settings";
+
 export type Value = Record<string, unknown> | null;
 export type Document = { value: Value; revision: number };
 export type Operation = {
@@ -133,6 +137,14 @@ function editGeneration(s: Store) {
   return s.generation + (range.scope === "months" ? new Set(range.months).size : 1);
 }
 
+const containsPlainJournal = (value: Value) => !!value && ("diary" in value || "diaryStyle" in value);
+function omitPlainJournal(value: Value): Value {
+  if (!containsPlainJournal(value) || !value) return value;
+  const { diary: _diary, diaryStyle: _style, ...rest } = value;
+  return Object.keys(rest).some(key => !['date', 'confirmed', 'deleted'].includes(key) && rest[key] != null)
+    ? rest : null;
+}
+
 function enqueue(s: Store, key: string, value: Value, batchId?: string) {
   const existing = s.pending.filter((p) => p.key === key && !p.blocked).at(-1);
   const base = existing
@@ -143,19 +155,20 @@ function enqueue(s: Store, key: string, value: Value, batchId?: string) {
     : (s.documents[key] ?? { value: null, revision: 0 });
   s.pending = s.pending.filter((p) => p.key !== key || (p.sent && !p.blocked));
   // Never modify a sent operation's identity/payload: callers serialize network and edits.
+  const protectedDay = key.startsWith("day:") && !!s.documents["journal-vault"]?.value;
   s.pending.push({
     id: randomUUID(),
     ...(batchId ? { batchId } : {}),
     version: 1,
     key,
-    value,
-    base: base.value,
+    value: protectedDay ? omitPlainJournal(value) : value,
+    base: protectedDay ? omitPlainJournal(base.value) : base.value,
     baseRevision: base.revision,
     generation:
-      s.reset && (key.startsWith("day:") || key === "settings")
+      s.reset && isResettable(key)
         ? editGeneration(s)
         : s.generation,
-    ...(s.reset && (key.startsWith("day:") || key === "settings")
+    ...(s.reset && isResettable(key)
       ? { afterReset: true }
       : {}),
     device: s.device,
@@ -194,7 +207,7 @@ export function blockedCalendarReviews(store: Store) {
 
 export type Updates =
   | Record<string, Value>
-  | ((s: Store) => Record<string, Value>);
+  | ((s: Store) => Record<string, Value> | Promise<Record<string, Value>>);
 export class DraftResetError extends Error {
   constructor() { super("This entry was cleared. Review the current record before saving."); }
 }
@@ -211,10 +224,11 @@ export function edit(account: string, updates: Updates, commit?: DraftCommit) {
       throw new DraftResetError();
     const batchId = randomUUID();
     for (const [key, value] of Object.entries(
-      typeof updates === "function" ? updates(s) : updates,
+      typeof updates === "function" ? await updates(s) : updates,
     )) {
       // A new explicit save supersedes this entity's old conflict without asking the user.
       if (s.conflicts[key]) {
+        if (isJournalPage(key)) throw new Error("Resolve the journal conflict before saving.");
         const old = s.conflicts[key];
         s.recovery ??= {};
         (s.recovery[key] ??= []).push(old);
@@ -482,12 +496,13 @@ export function synchronize(
         await mutate((s) => {
           for (const reset of b.resets ?? [])
             if (reset.generation > s.generation) {
-              const affected = (key: string) =>
-                key.startsWith("day:")
-                  ? !reset.from ||
-                    (key.slice(4) >= reset.from &&
-                      key.slice(4) <= reset.through)
+              const affected = (key: string) => {
+                const privateDay = journalDay(key);
+                if (privateDay && reset.mode === "cycle") return false;
+                const day = privateDay ?? (key.startsWith("day:") ? key.slice(4) : undefined);
+                return day ? !reset.from || (day >= reset.from && day <= reset.through)
                   : key === "settings" && !reset.from;
+              };
               s.pending = s.pending.flatMap((p) => {
                 if (!affected(p.key) || (p.afterReset && !p.afterCycleReset && p.generation >= reset.generation))
                   return [p];
@@ -498,7 +513,8 @@ export function synchronize(
                 return [{ ...p, base, value, blocked: undefined, afterReset: true, afterCycleReset: true }];
               });
               for (const key of Object.keys(s.drafts ?? {})) {
-                const day =
+                const privateDay = /^journal-device-history:(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
+                const day = privateDay ??
                   /^(?:check-in|diary|reflection):(\d{4}-\d{2}-\d{2})$/.exec(
                     key,
                   )?.[1];
@@ -508,7 +524,7 @@ export function synchronize(
                     !reset.from)
                 )
                   if ((s.drafts![key].generation ?? 0) < reset.generation) {
-                    if (reset.mode === "cycle" && /^(diary|reflection):/.test(key)) continue;
+                    if (reset.mode === "cycle" && (privateDay || /^(diary|reflection):/.test(key))) continue;
                     if (reset.mode === "cycle" && key.startsWith("check-in:")) {
                       const draft = s.drafts![key];
                       const value = draft.value as { entry?: unknown } | null;
@@ -586,6 +602,7 @@ export function synchronize(
     await pull();
     await mutate((s) => {
       for (const [key, c] of Object.entries(s.conflicts)) {
+        if (isJournalPage(key)) continue;
         s.recovery ??= {};
         (s.recovery[key] ??= []).push(c);
         const latest =
@@ -632,6 +649,11 @@ export function synchronize(
       check();
       let operations: Operation[] = [];
       await mutate((s) => {
+        if (s.documents["journal-vault"]?.value) {
+          for (const operation of s.pending)
+            if (operation.key.startsWith("day:") && (containsPlainJournal(operation.value) || containsPlainJournal(operation.base)))
+              operation.blocked ??= "legacy-journal";
+        }
         const first = s.pending.find((p) => !p.blocked && !s.conflicts[p.key]);
         if (first) {
           operations = first.batchId
@@ -688,6 +710,19 @@ export function synchronize(
         await pull();
         continue;
       }
+      if (r.status === 409 && r.body.error === "ENTRY_CONFLICT" &&
+        typeof r.body.remote?.key === "string" && isJournalPage(r.body.remote.key)) {
+        const { key, value, revision } = r.body.remote;
+        await mutate((s) => {
+          const operation = s.pending.filter(p => p.key === key).at(-1);
+          if (!operation) return;
+          s.conflicts[key] = { operation, remote: { value, revision }, reason: "journal-edit" };
+          const batchId = operations[0].batchId;
+          s.pending = s.pending.filter(p => p.key !== key).map(p => batchId && p.batchId === batchId
+            ? { ...p, sent: false, batchId: undefined } : p);
+        });
+        continue;
+      }
       if (r.status === 409) {
         await mutate((s) => {
           for (const p of s.pending)
@@ -718,8 +753,9 @@ export function synchronize(
               revision: body.revision,
             };
           for (const p of newer) {
-            p.value = rebaseValue(operation.value, p.value, body.value, p.key)!;
-            p.base = body.value;
+            if (!isJournalPage(p.key)) p.value = rebaseValue(operation.value, p.value, body.value, p.key)!;
+            p.base = p.key.startsWith("day:") && s.documents["journal-vault"]?.value
+              ? omitPlainJournal(body.value) : body.value;
             p.baseRevision = body.revision;
           }
         }
@@ -756,15 +792,15 @@ export async function resetOnline(
     ]);
     return JSON.stringify(
       [...keys]
-        .filter((key) =>
-          key.startsWith("day:")
-            ? r.scope === "all" ||
-              (r.scope === "months" && r.months?.includes(key.slice(4, 11))) ||
-              (!!r.from &&
-                key.slice(4) >= r.from &&
-                key.slice(4) <= (r.through ?? "9999-12-31"))
-            : key === "settings" && r.scope === "all",
-        )
+        .filter((key) => {
+          const privateDay = journalDay(key);
+          if (privateDay && (range as { mode?: string }).mode === "cycle") return false;
+          const date = privateDay ?? (key.startsWith("day:") ? key.slice(4) : undefined);
+          return date ? r.scope === "all" ||
+            (r.scope === "months" && r.months?.includes(date.slice(0, 7))) ||
+            (!!r.from && date >= r.from && date <= (r.through ?? "9999-12-31"))
+            : key === "settings" && r.scope === "all";
+        })
         .sort()
         .map((key) => [key, visible(s, key)]),
     );
@@ -798,4 +834,14 @@ export async function resetOnline(
     await save(account, s);
   });
   return synchronize(account, base, token, active);
+}
+
+// Run a journal-only upgrade under the existing account storage lock so the
+// network worker cannot interleave with the rewrite of device-only drafts.
+export function upgradeJournalStorage(account: string, upgrade: (state: Store) => Promise<void>) {
+  return serial(account, async () => {
+    const state = await read(account);
+    await upgrade(state);
+    await save(account, state);
+  });
 }
