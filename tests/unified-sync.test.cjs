@@ -514,12 +514,12 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
     const keys = accountJournalKeyService("fixture secret for the controlled database");
     const keyRequest = { action: "journal-account-key" };
     assert.equal((await f.invoke("POST", keyRequest)).status, 403);
-    const issued = await f.invoke("POST", keyRequest, "one", keys);
-    assert.equal(issued.status, 200);
-    assert.equal(issued.vault.scheme, "account-v1");
-    assert.equal((await f.invoke("POST", keyRequest, "one", keys)).key, issued.key);
-    assert.notEqual(issued.vault.wrapped, issued.key);
-    assert.throws(() => keys.open("someone-else", issued.vault));
+    assert.equal((await f.invoke("POST", keyRequest, "one", keys)).status, 409);
+    const issued = { vault: deviceVault() };
+    const install = { action: "journal-install", expected: null, vault: issued.vault };
+    assert.equal((await f.invoke("POST", install)).status, 200);
+    assert.equal((await f.invoke("POST", install)).status, 409);
+    assert.equal((await f.invoke("POST", { ...keyRequest, migrate: true }, "one", keys)).status, 409);
     keyId = issued.vault.keyId;
     assert.equal((await f.invoke("POST", f.put("journal-vault", issued.vault))).status, 400);
     assert.equal((await f.invoke("POST", f.put(page, envelope(4)))).error, "JOURNAL_MIGRATION_REQUIRED");
@@ -561,5 +561,43 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
     const after = await f.invoke("GET", { snapshot: "1" });
     assert.equal(after.documents.find(row => row.key.startsWith("journal-history:")).value, null);
     assert.ok(after.documents.find(row => row.key === "journal:" + date + ":2").value.sealed);
+  } finally { await f.db.close(); }
+});
+
+function deviceVault() {
+  return { version: 1, scheme: "device-v2", keyId: randomUUID(), revision: randomUUID(),
+    acknowledged: 1, kdf: "argon2id-64m-t3-p4", salt: "a".repeat(32),
+    passwordBox: "b".repeat(80), wrapped: "c".repeat(80) };
+}
+
+test("migration is owner-scoped, resumable and rejects stale writes and server key lookup", async () => {
+  const f = await fixture();
+  try {
+    const { accountJournalKeyService } = await import("../server/api/journal-account-key.mjs");
+    const keys = accountJournalKeyService("migration test");
+    const previous = keys.create(f.uid);
+    const getKey = { action: "journal-account-key", migrate: true };
+    await f.invoke("GET", { snapshot: "1" });
+    await f.db.query("INSERT INTO sync_documents(user_id,key,value,revision) VALUES($1,'journal-vault',$2,0)",
+      [f.uid, JSON.stringify(previous.vault)]);
+    assert.equal((await f.invoke("POST", getKey, "one", keys)).key, previous.key);
+    const name = "journal:2026-12-18:1";
+    const old = { version: 1, keyId: previous.vault.keyId, sealed: "d".repeat(80) };
+    const first = await f.invoke("POST", f.put(name, old));
+    assert.equal(first.status, 200);
+    const vault = { ...deviceVault(), previousBox: "f".repeat(80), previousId: previous.vault.keyId };
+    const install = { action: "journal-install", expected: vault.previousId, vault };
+    assert.equal((await f.invoke("POST", { ...install, vault: { ...vault, key: previous.key } })).status, 400);
+    assert.equal((await f.invoke("POST", install)).status, 200);
+    assert.equal((await f.invoke("POST", getKey, "one", keys)).status, 409);
+    const next = { action: "journal-next", expected: vault.revision };
+    const { item } = await f.invoke("POST", next);
+    assert.equal(item.key, name);
+    const reseal = { action: "journal-reseal", name, revision: Number(item.revision), expected: vault.revision,
+      page: { ...old, keyId: vault.keyId } };
+    assert.equal((await f.invoke("POST", reseal)).status, 200);
+    assert.equal((await f.invoke("POST", reseal)).status, 409);
+    assert.equal((await f.invoke("POST", next)).item, null);
+    assert.equal((await f.invoke("POST", f.put(name, old, first.value, first.revision))).status, 409);
   } finally { await f.db.close(); }
 });

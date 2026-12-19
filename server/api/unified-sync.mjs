@@ -1,3 +1,4 @@
+import { updateDeviceVault } from "./journal-device-vault.mjs";
 import { journalAddress, journalVault, migrateLegacyJournal,
   readLegacyJournal, readVault, splitLegacyJournal, writeEncryptedJournal } from './encrypted-journal.mjs';
 import { validateDocument } from "./sync-validation.mjs";
@@ -126,6 +127,12 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
       await backfillJournalPages(c, uid, (key, value) => append(c, uid, key, value, generation));
       state = (await c.query("SELECT * FROM sync_accounts WHERE user_id=$1", [uid])).rows[0];
     }
+    if (method === "POST" && ["journal-status", "journal-next", "journal-install", "journal-reseal"].includes(input.action)) {
+      const response = await updateDeviceVault(c, uid, input,
+        (name, value) => append(c, uid, name, value, generation));
+      await c.query(response.status === 200 ? "COMMIT" : "ROLLBACK");
+      return json(response.status, response.body);
+    }
     if (input.action === "journal-account-key") {
       // Only the dedicated authenticated API route supplies the key service.
       if (method !== "POST" || !accountJournalKeys) {
@@ -133,17 +140,15 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
         return json(403, { error: "Journal key unavailable" });
       }
       const previous = await readVault(c, uid);
-      if (previous && previous.scheme !== "account-v1") {
-        await c.query("COMMIT");
-        return json(200, { vault: previous, legacy: true });
+      // Only a legacy migration can request the old service-owned key.
+      if (previous?.scheme !== "account-v1" || !input.migrate) {
+        await c.query("ROLLBACK");
+        return json(409, { error: "JOURNAL_UPDATE_REQUIRED" });
       }
-      const issued = previous
-        ? { vault: previous, key: accountJournalKeys.open(uid, previous) }
-        : accountJournalKeys.create(uid);
-      if (!issued.key) throw new Error("Journal key could not be opened");
-      if (!previous) await append(c, uid, journalVault, issued.vault, generation);
+      const key = accountJournalKeys.open(uid, previous);
+      if (!key) throw new Error("Journal key could not be opened");
       await c.query("COMMIT");
-      return json(200, issued);
+      return json(200, { vault: previous, key });
     }
     if (method === "GET") {
       if (typeof input.journalMigration === "string" && input.journalMigration !== "1") {

@@ -1,3 +1,5 @@
+import { randomUUID } from 'expo-crypto';
+import { forgetJournalKey } from '@/src/services/journalCrypto';
 import { readOffline, clearOffline } from '@/src/services/offlineAccess';
 import { initializeAccount, recordTermsAcceptance, type AccountResult } from '@/src/services/accountSession';
 import { apiGet, apiPost, onSessionRejected, saveAccountPreferredName } from '@/src/services/api';
@@ -32,6 +34,12 @@ import {
   type Profile,
   type Session,
 } from '@/src/services/auth';
+
+async function removeRememberedKey(session: Session) {
+  const account = sessionProfile(session).sub;
+  if (account) await forgetJournalKey(account).catch(() =>
+    reportError("journal.cleanup", new Error("Device key cleanup failed")));
+}
 
 function accountStatus(error: unknown) {
   return error && typeof error === 'object' && 'status' in error ? error.status : undefined;
@@ -95,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       const stored = await loadSession();
       let current = stored ? await refreshSession(stored) : null;
+      if (stored && !current && isCurrent()) await removeRememberedKey(stored);
       if (!isCurrent()) return;
       if (current) {
         const sub = decodeProfile(current.idToken).sub;
@@ -102,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const result = await initializeAccount(current.idToken);
           if (!isCurrent()) return;
           current = accountSession(current, result.user);
+          current.journalLogin ??= randomUUID();
           await saveSession(current).catch(() => {});
           setTermsAccepted(result.termsAccepted); setTermsUpdateRequired(result.termsUpdateRequired === true);
         } catch (error) {
@@ -109,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const status = accountStatus(error);
           const denied = status === 401 || status === 403 || status === 404;
           if (denied) {
+            await removeRememberedKey(current);
             await clearOffline(sub).catch(() => {});
             if (!isCurrent()) return;
             if (status === 401) {
@@ -163,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await revokeSession(next, false);
         return;
       }
-      next = accountSession(next, result.user);
+      next = { ...accountSession(next, result.user), journalLogin: randomUUID() };
       await saveSession(next);
       if (attempt !== generation.current) return;
       setProfile(sessionProfile(next));
@@ -260,6 +271,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(next);
         setProfile(next ? sessionProfile(next) : null);
         if (!next) {
+          void removeRememberedKey(session);
+          setSignedOutNotice('Your session expired. Sign in again to continue.');
           setTermsAccepted(false);
           setAccountPending(false);
           setAccountError('');
@@ -311,6 +324,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const attempt = generation.current;
     return onSessionRejected?.((token) => {
       if (attempt !== generation.current || token !== session.idToken) return;
+      void removeRememberedKey(session);
+      setSignedOutNotice('Your session expired. Sign in again to continue.');
       generation.current++;
       invalidateSessions();
       setSession(null);
@@ -340,6 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (attempt !== generation.current) return;
       if (accountStatus(error) === 401) {
+        void removeRememberedKey(session);
         generation.current++;
         invalidateSessions();
         setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false);
@@ -376,6 +392,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const attempt = ++generation.current;
     invalidateSessions();
     const previous = session;
+    if (previous) void removeRememberedKey(previous);
     setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false); setAccountError('');
     await saveSession(null).catch(() => reportError("auth.logout-storage", new Error("Could not remove the stored session")));
     const tokenSubject = session ? decodeProfile(session.idToken).sub : undefined;

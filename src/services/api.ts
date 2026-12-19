@@ -27,6 +27,9 @@ export class ApiError extends Error {
 
 const rejectedSessions = new Set<(token: string) => void>();
 
+export function rejectSession(token: string) {
+  rejectedSessions.forEach(listener => listener(token));
+}
 export function onSessionRejected(listener: (token: string) => void) {
   rejectedSessions.add(listener);
   return () => { rejectedSessions.delete(listener); };

@@ -1,3 +1,5 @@
+import { takeFault } from "../services/sync/engine";
+import { rejectSession } from "../services/api";
 import { addNetworkStateListener } from "expo-network";
 import { reportError } from "../services/diagnostics";
 import {
@@ -219,7 +221,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
       } catch (e) {
         if (!(e instanceof SyncError) || e.status !== 401) throw e;
-        const renewed = await refreshSession({ ...session, expiresAt: 0 });
+        const renewed = takeFault(account, "reject") ? null :
+          takeFault(account, "timeout") ? session : await refreshSession({ ...session, expiresAt: 0 });
+        if (!renewed && attempt === generation.current) rejectSession(session.idToken);
         if (!renewed || renewed.idToken === session.idToken)
           throw new SyncError(
             401,

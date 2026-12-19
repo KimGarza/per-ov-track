@@ -10,6 +10,18 @@ import {
 } from "./storage";
 import { developmentBrowserHeaders } from "../developmentAccess";
 const journalDay = (key: string) => /^(?:journal|journal-history):(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
+export type JournalFault = "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
+const faults = new Map<string, Set<JournalFault>>();
+export function simulateJournal(account: string, fault: JournalFault | "resume") {
+  if (!__DEV__) return;
+  if (fault === "resume") { faults.delete(account); return; }
+  const active = faults.get(account) ?? new Set<JournalFault>();
+  active.add(fault);
+  faults.set(account, active);
+}
+export function takeFault(account: string, fault: JournalFault) {
+  return typeof __DEV__ !== "undefined" && __DEV__ && faults.get(account)?.delete(fault);
+}
 const isJournalPage = (key: string) => key.startsWith("journal:");
 const isResettable = (key: string) => key.startsWith("day:") || isJournalPage(key) || key === "settings";
 
@@ -438,6 +450,9 @@ export function synchronize(
   const existing = workers.get(account);
   if (existing) return existing;
   const work = async () => {
+    if (faults.get(account)?.has("pause") || takeFault(account, "offline"))
+      throw new SyncError(null, "Development sync paused");
+    if (takeFault(account, "refresh")) throw new SyncError(401, "Development session expired");
     const check = () => {
       if (!active()) throw new SyncError(null, "Account changed");
     };
@@ -650,6 +665,11 @@ export function synchronize(
       let operations: Operation[] = [];
       await mutate((s) => {
         if (s.documents["journal-vault"]?.value) {
+          const vault = s.documents["journal-vault"].value;
+          for (const op of s.pending) {
+            if (isJournalPage(op.key) && op.value && op.value.keyId !== vault.keyId)
+              op.blocked = "journal-rekey";
+          }
           for (const operation of s.pending)
             if (operation.key.startsWith("day:") && (containsPlainJournal(operation.value) || containsPlainJournal(operation.base)))
               operation.blocked ??= "legacy-journal";
@@ -663,6 +683,8 @@ export function synchronize(
         }
       });
       if (!operations.length) break;
+      if (takeFault(account, "delay")) await new Promise(resolve => setTimeout(resolve, 6000));
+      check();
       const outgoing = operations.map((p) => {
         const v = { ...p };
         delete v.sent;
@@ -706,6 +728,7 @@ export function synchronize(
         throw error;
       }
       check();
+      if (takeFault(account, "drop")) throw new SyncError(null, "Development response dropped");
       if (r.status === 409 && r.body.error === "RESET_GENERATION_CHANGED") {
         await pull();
         continue;

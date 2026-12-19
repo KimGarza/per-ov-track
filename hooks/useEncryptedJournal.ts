@@ -6,11 +6,11 @@ import { randomUUID } from "expo-crypto";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { refreshSession } from "@/src/services/auth";
-import { apiPost, getApiBaseUrl } from "@/src/services/api";
-import { discardDraft, load, saveDraft, synchronize, upgradeJournalStorage, type DraftCommit, type Store, type Value } from "@/src/services/sync/engine";
-import { importAccountJournalKey, knownJournalKey, openJournal, recoverJournalKey, rememberJournalKey, sealJournal,
+import { rejectSession, apiPost, getApiBaseUrl } from "@/src/services/api";
+import { takeFault, discardDraft, load, saveDraft, synchronize, upgradeJournalStorage, type DraftCommit, type Store, type Value } from "@/src/services/sync/engine";
+import { attachLegacy, forgetJournalKey, makeDeviceVault, unlockDevice, type DeviceVault, importAccountJournalKey, knownJournalKey, openJournal, recoverJournalKey, rememberJournalKey, sealJournal,
   type JournalKey, type JournalVault, type SealedJournal } from "@/src/services/journalCrypto";
-import { migrateJournal } from "@/src/services/journalMigration";
+import { migrateJournal, resealJournal } from "@/src/services/journalMigration";
 import { journalData, pageKey, pagesIn, updateContentsFormat } from "@/src/services/journalRecords";
 import { emptyCycleData, type DiaryPage, type DiaryFormatting } from "@/utils/cycle";
 import type { JournalRecord } from "@/utils/journalFormatting";
@@ -34,6 +34,36 @@ const withoutLegacy = (value: Value): Value => {
 async function protectOldDeviceData(account: string, key: JournalKey) {
   await upgradeJournalStorage(account, async state => {
     const drafts = state.drafts ??= {};
+    async function convert(name: string, value: Value): Promise<Value> {
+      if (!isSealed(value) || value.keyId === key.id) return value;
+      const plain = await openJournal(account, key, name, value);
+      const sealed = await sealJournal(account, key, name, plain);
+      if (!same(await openJournal(account, key, name, sealed), plain)) throw Error("Draft verification failed");
+      return sealed;
+    }
+    if (key.previous) {
+      for (const [name, draft] of Object.entries(drafts)) {
+        if (isSealed(draft.value)) draft.value = await convert(name, draft.value);
+        if (isSealed(draft.base)) draft.base = await convert(name + ":base", draft.base);
+      }
+      const conflicts = [...Object.values(state.conflicts), ...Object.values(state.recovery ?? {}).flat()];
+      for (const conflict of conflicts) {
+        if (journalPage(conflict.operation.key))
+          conflict.remote.value = await convert(conflict.operation.key, conflict.remote.value);
+      }
+      for (const op of [...state.pending, ...conflicts.map(conflict => conflict.operation)]) {
+        if (!journalPage(op.key)) continue;
+        const next = await convert(op.key, op.value);
+        const base = await convert(op.key, op.base);
+        if (next === op.value && base === op.base) continue;
+        op.value = next;
+        op.base = base;
+        op.id = randomUUID();
+        delete op.batchId;
+        delete op.blocked;
+        op.sent = false;
+      }
+    }
     for (const [name, draft] of Object.entries(drafts)) {
       if (!name.startsWith("diary:") || isSealed(draft.value)) continue;
       drafts[name] = {
@@ -80,19 +110,12 @@ async function protectOldDeviceData(account: string, key: JournalKey) {
 export function useEncryptedJournal(account: string) {
   const { session } = useAuth();
   const { store, write, resolve } = useSync();
-  const persisted = store?.documents["journal-vault"]?.value as JournalVault | undefined;
-  const [registered, setRegistered] = useState<JournalVault>();
-  const candidate = persisted ?? registered;
-  const vaultId = candidate?.keyId;
-  const wrapped = candidate?.wrapped;
-  const scheme = candidate?.scheme;
-  const vault = useMemo<JournalVault | undefined>(
-    () => vaultId && wrapped ? { version: 1, keyId: vaultId, wrapped, scheme } : undefined,
-    [vaultId, wrapped, scheme],
-  );
+  const [vault, setVault] = useState<DeviceVault | JournalVault | null>();
+  const [panel, setPanel] = useState<"loading" | "create" | "unlock" | "legacy" | "change">("loading");
+  const legacyKey = useRef<JournalKey | null>(null);
   const [key, setKey] = useState<JournalKey>();
   const [keyError, setKeyError] = useState(false);
-  const [legacyLocked, setLegacyLocked] = useState(false);
+
   const [ready, setReady] = useState(false);
   const [migrationError, setMigrationError] = useState(false);
   const [snapshot, setSnapshot] = useState<{
@@ -112,19 +135,22 @@ export function useEncryptedJournal(account: string) {
   const access = async () => {
     const base = getApiBaseUrl();
     const current = session && await refreshSession(session);
+    if (session && !current && mounted.current) rejectSession(session.idToken);
     if (!base || !current || !mounted.current) throw new Error("Connect and sign in again to continue.");
     return { base, token: current.idToken };
   };
 
-  const finishMigration = async (unlocked: JournalKey) => {
+  const finishMigration = async (unlocked: JournalKey, device: DeviceVault) => {
     setMigrationError(false);
     try {
+      if (takeFault(account, "migration")) throw Error("Development interruption");
       await protectOldDeviceData(account, unlocked);
       const marker = migrationMarker(account);
       if ((await AsyncStorage.getItem(marker).catch(() => null)) !== unlocked.id) {
         const { base, token } = await access();
         // Use the same worker as the rest of the app to drain writes before and after migration.
         await synchronize(account, base, token, () => mounted.current);
+        await resealJournal(token, account, unlocked, device.revision, () => mounted.current);
         await migrateJournal(token, account, unlocked, () => mounted.current);
         const migrated = await synchronize(account, base, token, () => mounted.current);
         if (Object.values(migrated.documents).some(document => hasLegacy(document.value))) {
@@ -138,54 +164,99 @@ export function useEncryptedJournal(account: string) {
     }
   };
 
-  const openWithAccount = async () => {
-    setKeyError(false);
-    try {
-      const remembered = vault && await knownJournalKey(account, vault);
-      let unlocked = remembered;
-      if (!unlocked) {
-        const { token, base } = await access();
-        if (!vault) {
-          // Flush saved edits from older clients before sealing the account.
-          const current = await synchronize(account, base, token, () => mounted.current);
-          if (current.pending.some(operation => operation.key.startsWith("day:") &&
-            (hasLegacy(operation.value) || hasLegacy(operation.base)))) {
-            throw new Error("Finish syncing saved edits first");
-          }
-        }
-        const response = await apiPost<{ vault: JournalVault; key?: string; legacy?: boolean }>("/sync/journal-key", {}, { token });
-        if (!mounted.current) return;
-        setRegistered(response.vault);
-        if (response.legacy || !response.key) {
-          setLegacyLocked(true);
-          return;
-        }
-        unlocked = await importAccountJournalKey(response.vault, response.key);
-      }
+  const activate = async (device: DeviceVault, unlocked: JournalKey) => {
+    if (!mounted.current) return;
+    setPanel("loading");
+    setVault(device);
+    setKey(unlocked);
+    legacyKey.current = null;
+    if (session?.journalLogin) {
+      await rememberJournalKey(account, unlocked, session.journalLogin).catch(() => {});
       if (!mounted.current) return;
-      setKey(unlocked);
-      await rememberJournalKey(account, unlocked).catch(() => {});
-      await finishMigration(unlocked);
+    }
+    await finishMigration(unlocked, device);
+  };
+
+  const openWithAccount = async (manual = false) => {
+    setKeyError(false);
+    setMigrationError(false);
+    setPanel("loading");
+    try {
+      const local = await load(account);
+      const cached = local.documents["journal-vault"]?.value as DeviceVault | undefined;
+      if (!manual && cached?.scheme === "device-v2" && session?.journalLogin) {
+        const remembered = await knownJournalKey(account, cached, session.journalLogin).catch(() => null);
+        if (remembered) {
+          const valid = await attachLegacy(account, cached, remembered).catch(() => null);
+          if (valid) return await activate(cached, valid);
+        }
+      }
+      const { token } = await access();
+      const response = await apiPost<{ vault: DeviceVault | JournalVault | null }>("/sync", { action: "journal-status" }, { token });
+      if (!mounted.current) return;
+      const existing = response.vault;
+      if (!existing && cached) throw Error("Missing vault");
+      setVault(existing);
+      if (existing?.scheme === "device-v2") {
+        setPanel("unlock");
+        return;
+      }
+      if (existing && !existing.scheme) {
+        legacyKey.current = await knownJournalKey(account, existing).catch(() => null);
+        if (!legacyKey.current) { setPanel("legacy"); return; }
+      }
+      setPanel("create");
     } catch {
       if (mounted.current) setKeyError(true);
     }
   };
-
   const started = useRef(false);
-  const boot = useEffectEvent(openWithAccount);
+  const boot = useEffectEvent(() => openWithAccount());
   useEffect(() => {
     if (!store || started.current) return;
     started.current = true;
     void Promise.resolve().then(() => boot());
   }, [store]);
-  const unlock = async (code: string) => {
-    if (!vault || vault.scheme) return;
-    const recovered = await recoverJournalKey(account, vault, code);
-    if (!mounted.current) return;
-    setLegacyLocked(false);
-    setKey(recovered);
-    await rememberJournalKey(account, recovered).catch(() => {});
-    await finishMigration(recovered);
+
+  const submit = async (secret: string, password: string, recovery: string, recovering: boolean) => {
+    if (vault === undefined) throw Error("Journal status unavailable");
+    if (panel === "legacy" && vault) {
+      legacyKey.current = await recoverJournalKey(account, vault, secret);
+      setPanel("create");
+      return;
+    }
+    const device = vault?.scheme === "device-v2" ? vault as DeviceVault : undefined;
+    const current = device ? await unlockDevice(account, device, secret, recovering) : undefined;
+    if (current && device && !recovering && panel === "unlock") return activate(device, current);
+    let previous = legacyKey.current ?? undefined;
+    if (vault?.scheme === "account-v1") {
+      const { token } = await access();
+      const old = await apiPost<{ vault: JournalVault; key: string }>("/sync/journal-key", { migrate: true }, { token });
+      if (old.vault.keyId !== vault.keyId) throw Error("Journal changed");
+      previous = await importAccountJournalKey(vault, old.key);
+    }
+    if (vault && !current && !previous) throw Error("Older journal is locked");
+    const created = await makeDeviceVault(account, password, recovery, current, previous);
+    if (device) {
+      created.vault.previousBox = device.previousBox;
+      created.vault.previousId = device.previousId;
+    }
+    const { token } = await access();
+    await apiPost("/sync", { action: "journal-install", expected: device?.revision ?? vault?.keyId ?? null,
+      vault: created.vault }, { token });
+    await activate(created.vault, created.key);
+  };
+
+  const lock = async (change = false) => {
+    setReady(false);
+    setKey(undefined);
+    setSnapshot(undefined);
+    cache.current.clear();
+    setPanel("loading");
+    await draftLane.current;
+    await forgetJournalKey(account).catch(() => {});
+    if (change) setPanel("change");
+    else await openWithAccount(true);
   };
 
   useEffect(() => {
@@ -245,6 +316,7 @@ export function useEncryptedJournal(account: string) {
           sealJournal(account, key, name + ":base", base),
         ]);
         // A close never turns a previously queued draft into readable local data.
+        if (takeFault(account, "local")) throw Error("Simulated storage failure");
         await saveDraft(account, name, encrypted, encryptedBase, generation);
       });
       draftLane.current = saving.catch(() => {});
@@ -329,7 +401,8 @@ export function useEncryptedJournal(account: string) {
 
   return {
     loaded: !!store, ready: ready && snapshot?.keyId === key?.id,
-    migrationError, keyError, legacyLocked, unlock, retry: () => key ? finishMigration(key) : openWithAccount(),
+    migrationError, keyError, panel, submit, lock, account,
+    retry: () => key && vault?.scheme === "device-v2" ? finishMigration(key, vault as DeviceVault) : openWithAccount(true),
     data: snapshot?.data ?? emptyCycleData(), draft: (day: string) => ({ ...storage, cached: snapshot?.drafts["diary:" + day] }),
     conflicts: Object.values(store?.conflicts ?? {}).filter(conflict => journalPage(conflict.operation.key)),
     readConflict: async (name: string, value: Value) => key && isSealed(value) ? openJournal<DiaryPage>(account, key, name, value) : null,

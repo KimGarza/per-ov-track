@@ -500,7 +500,7 @@ export async function handler(event) {
     try {
       const service = accountJournalKeyService(await freeAccessKey());
       if (!service) return json(503, { error: 'Journal temporarily unavailable' });
-      return handleUnifiedSync(await pool(), userId, method, { action: 'journal-account-key' }, service);
+      return handleUnifiedSync(await pool(), userId, method, { action: 'journal-account-key', migrate: JSON.parse(event.body || '{}').migrate === true }, service);
     } catch {
       return json(503, { error: 'Journal temporarily unavailable' });
     }
