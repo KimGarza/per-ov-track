@@ -61,6 +61,8 @@ function fixture({ failAccount = false, cancel = false, prompt, exchangeError, p
         replace: url => navigated.push(url),
       } },
       require: (name) => {
+        if (name === 'expo-crypto') return { randomUUID: () => 'new-login' };
+        if (name.endsWith('/journalCrypto')) return { forgetJournalKey: async () => {} };
         if (name === 'react') return fakeReact;
         if (name === 'react/jsx-runtime') return { jsx: (_, props) => props };
         if (name === 'react-native') return { Platform: { OS: 'web' } };
@@ -136,6 +138,7 @@ test('Google signin requests account choice, exchanges PKCE code and initializes
   assert.equal(app.exchanges[0].redirectUri, app.requests[0].options.redirectUri);
   assert.deepEqual(app.initialized, ['id-token']);
   assert.equal(app.saved.length, 1);
+  assert.equal(app.saved[0].journalLogin, 'new-login');
 });
 test('both signin methods fail safely when account service is unavailable; canceled Google signin creates no session', async () => {
   for (const method of ['google', 'email']) {

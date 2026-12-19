@@ -249,8 +249,10 @@ test("offline-cache write failure cannot invalidate an online entitlement and lo
   timer.fn();
   assert.equal(h.render("SubscriptionProvider").canEnter, true);
 });
-function authFixture({ lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session, recordTermsAcceptance }) {
+function authFixture({ forget = async () => {}, lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session, recordTermsAcceptance }) {
   return harness("src/providers/AuthProvider.tsx", (name) => {
+    if (name === "expo-crypto") return { randomUUID: () => "login-id" };
+    if (name.endsWith("/journalCrypto")) return { forgetJournalKey: forget };
     if (name.includes("offlineAccess"))
       return { clearOffline: async () => {}, readOffline: async () => grant };
     if (name.includes("accountSession")) return { initializeAccount: lookup, recordTermsAcceptance };
@@ -262,6 +264,7 @@ function authFixture({ lookup, grant, refresh = async () => session, save = asyn
     if (name.endsWith("/auth"))
       return {
         loadSession: async () => stored,
+        setSignedOutNotice() {},
         invalidateSessions() {},
         revokeSession: async () => {},
         authConfig: () => ({ clientId: 'test', logoutEndpoint: 'https://example.test/logout' }),
@@ -756,4 +759,19 @@ test("journal drafts keep the selected font on the same text as an incoming edit
   const second = result.format.pages[2];
   assert.equal(second.entry, "remote page text");
   assert.equal(second.title.slice(second.titleFonts[0].start, second.titleFonts[0].end), "ti");
+});
+
+test("sign-out removes the canonical journal key even for a linked login", async () => {
+  const removed = [];
+  const h = authFixture({
+    lookup: async () => ({ user: { account_subject: "canonical" }, termsAccepted: true }),
+    forget: async account => removed.push(account),
+  });
+  h.render("AuthProvider");
+  await h.flush();
+  const auth = h.render("AuthProvider");
+  await auth.signOut();
+  await h.flush();
+  assert.deepEqual(removed, ["canonical"]);
+  assert.equal(h.render("AuthProvider").session, null);
 });

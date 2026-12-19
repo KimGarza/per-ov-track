@@ -7,6 +7,7 @@ export async function initializeAccount(idToken: string, acceptTerms: string | b
   catch (error) {
     if (error instanceof ApiError) {
       const failed = (message: string) => Object.assign(new Error(message), { status: error.status, reason: error.reason });
+      if (error.status === 403 && error.code === "ACCOUNT_DELETED") throw error;
       if (error.status === 428) throw failed('Agree to the Terms and Conditions on the sign-up screen before creating your account.');
       if (error.code === 'SIGNUP_REVIEW_REQUIRED') throw Object.assign(
         failed('We can’t create your account right now. Please contact support@crimsonrhythm.app.'), { code: error.code });

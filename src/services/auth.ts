@@ -44,7 +44,7 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
     : 'crimsonrhythm://auth/callback';
 const storageKey = 'crimson-rhythm-session-v1';
 
-export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string; preferredName?: string | null; namePromptPending?: boolean };
+export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string; journalLogin?: string; preferredName?: string | null; namePromptPending?: boolean };
 export type Profile = { sub: string; auth_time?: number; origin_jti?: string; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string; preferredName?: string | null };
 
 export function authConfig() {
@@ -79,6 +79,7 @@ export function toSession(token: AuthSession.TokenResponse, previous?: Session):
     accessToken: token.accessToken, idToken: token.idToken,
     refreshToken: token.refreshToken ?? previous?.refreshToken,
     accountSubject: previous?.accountSubject,
+    journalLogin: previous?.journalLogin,
     preferredName: previous?.preferredName,
     namePromptPending: previous?.namePromptPending,
     expiresAt: Math.floor(Date.now() / 1000) + (token.expiresIn ?? 3600),
@@ -125,7 +126,8 @@ async function renewSession(session: Session): Promise<Session | null> {
     // Expired tokens are never accepted by the server; this only preserves cached access.
     if (attempt !== sessionGeneration) return null;
     const message = error instanceof Error ? error.message.toLowerCase() : '';
-    if (/network|fetch|offline|timeout|connection/.test(message)) return session;
+    const code = String((error as { code?: string })?.code ?? "");
+    if (!/invalid_grant|invalid_token|notauthorized|refresh token.*(expired|revoked|invalid)/i.test(code + " " + message)) return session;
     await saveSession(null);
     return null;
   }

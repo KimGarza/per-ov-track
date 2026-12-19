@@ -26,6 +26,7 @@ function fixture() {
     }).outputText,
     {
       exports,
+      __DEV__: true,
       require: (n) =>
         n.includes("sync-rules")
           ? require("../server/api/sync-rules.mjs")
@@ -520,4 +521,19 @@ test("encrypted journal conflicts wait for a user choice while other pages keep 
   await e.synchronize("one", "https://test", "token");
   assert.equal(uploaded.at(-1).baseRevision, 10);
   assert.equal((await e.load("one")).documents[key].value.sealed, "local");
+});
+
+test("a forced session failure leaves encrypted edits available only to the owner after restart", async () => {
+  const { engine, records } = fixture();
+  const name = "journal:2026-12-19:1";
+  const sealed = { version: 1, keyId: randomUUID(), sealed: "a".repeat(80) };
+  await engine.edit("owner", { [name]: sealed });
+  engine.simulateJournal("owner", "refresh");
+  await assert.rejects(engine.synchronize("owner", "https://example.test", "expired"), e => e.status === 401);
+  const restarted = fixture();
+  restarted.records.set("owner", records.get("owner"));
+  assert.equal((await restarted.engine.load("daughter")).pending.length, 0);
+  const saved = await restarted.engine.load("owner");
+  assert.equal(saved.pending.length, 1);
+  assert.equal(saved.pending[0].value.sealed, sealed.sealed);
 });
