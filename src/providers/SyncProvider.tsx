@@ -1,4 +1,3 @@
-import { takeFault } from "../services/sync/engine";
 import { rejectSession } from "../services/api";
 import { addNetworkStateListener } from "expo-network";
 import { reportError } from "../services/diagnostics";
@@ -18,6 +17,8 @@ import { useAuth } from "./AuthProvider";
 import { useSubscription } from "./SubscriptionProvider";
 import {
   load,
+  takeFault,
+  removeAccountStore,
   migrate,
   migrateDraft,
   edit,
@@ -53,7 +54,7 @@ export function useSync() {
   return c;
 }
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { profile, session, termsAccepted } = useAuth();
+  const { profile, session, termsAccepted, requireTerms } = useAuth();
   const { canEnter, access } = useSubscription();
   const canSync = termsAccepted && (canEnter || access?.active === true);
   const account = profile?.sub;
@@ -221,9 +222,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         );
       } catch (e) {
         if (!(e instanceof SyncError) || e.status !== 401) throw e;
+        const expired = { ...session, expiresAt: 0 };
         const renewed = takeFault(account, "reject") ? null :
-          takeFault(account, "timeout") ? session : await refreshSession({ ...session, expiresAt: 0 });
+          takeFault(account, "timeout") ? expired : await refreshSession(expired);
         if (!renewed && attempt === generation.current) rejectSession(session.idToken);
+        if (renewed === expired) throw new SyncError(null, "Refresh delayed. Saved locally.");
         if (!renewed || renewed.idToken === session.idToken)
           throw new SyncError(
             401,
@@ -253,6 +256,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       return { outcome: "success" as const };
     } catch (e) {
       if (attempt === generation.current) {
+        if (e instanceof SyncError && e.status === 403 && "code" in e) {
+          if (e.code === "ACCOUNT_DELETED") {
+            rejectSession(session.idToken);
+            await removeAccountStore(account).catch(() => reportError("deleted-account-storage", Error("Cleanup failed")));
+          } else if (e.code === "TERMS_REQUIRED") requireTerms(true);
+        }
         reportError(
           "sync-worker",
           e,
@@ -290,7 +299,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     } finally {
       busy.current = false;
     }
-  }, [account, session, base, canSync]);
+  }, [account, session, base, canSync, requireTerms]);
   useEffect(() => {
     retryLatest.current = retry;
   }, [retry]);

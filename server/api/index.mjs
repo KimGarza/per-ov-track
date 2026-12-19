@@ -305,7 +305,7 @@ export async function handler(event) {
     if (!(method === 'DELETE' && path.endsWith('/users/me')) &&
         (await hasDeletionRecord(db, authSubject) ||
           (userId !== authSubject && await hasDeletionRecord(db, userId))))
-      return json(403, { error: 'Account is unavailable' });
+      return json(403, { error: 'ACCOUNT_DELETED' });
   } catch {
     return json(503, { error: 'Unable to verify account status.' });
   }

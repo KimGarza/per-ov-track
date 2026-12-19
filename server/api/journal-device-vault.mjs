@@ -10,10 +10,11 @@ const wrapped = v => typeof v === "string" && /^[a-zA-Z0-9+/]{80}$/.test(v);
 export function validDeviceVault(v, prior) {
   if (v?.version !== 1 || v.scheme !== "device-v2" || !uuid(v.keyId) || !uuid(v.revision) ||
       v.kdf !== "argon2id-64m-t3-p4" || typeof v.salt !== "string" || !/^[a-f0-9]{32}$/.test(v.salt) ||
-      !wrapped(v.wrapped) || !wrapped(v.passwordBox) || v.acknowledged !== 1 ||
+      !wrapped(v.check) || typeof v.acknowledgedAt !== "string" || v.acknowledgedAt.length !== 24 ||
+      !Number.isFinite(Date.parse(v.acknowledgedAt)) || !wrapped(v.wrapped) || !wrapped(v.passwordBox) || v.acknowledged !== 1 ||
       Object.keys(v).some(k => !["version","scheme","revision","keyId","salt","kdf","wrapped","passwordBox",
-        "acknowledged","previousId","previousBox"].includes(k))) return false;
-  if (!prior) return !v.previousId && !v.previousBox;
+        "acknowledged","acknowledgedAt","check","previousId","previousBox"].includes(k))) return false;
+  if (!prior) return v.previousId === undefined && v.previousBox === undefined;
   if (prior.scheme === "device-v2") {
     return v.keyId === prior.keyId && v.revision !== prior.revision &&
       v.previousId === prior.previousId && v.previousBox === prior.previousBox;

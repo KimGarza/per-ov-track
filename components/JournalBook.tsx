@@ -360,6 +360,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
               {__DEV__ && <JournalTesting journal={journal} />}
+              {journal.rememberFailed && <Text style={g.caption}>This device couldn’t save your key. Unlock again next time.</Text>}
+              {journal.syncPending && <Text style={g.caption}>Saved on this device. Sync pending.</Text>}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>
                 A journal page could not be unlocked. Your encrypted pages are kept.
               </Text>}

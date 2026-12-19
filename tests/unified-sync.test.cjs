@@ -566,7 +566,7 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
 
 function deviceVault() {
   return { version: 1, scheme: "device-v2", keyId: randomUUID(), revision: randomUUID(),
-    acknowledged: 1, kdf: "argon2id-64m-t3-p4", salt: "a".repeat(32),
+    acknowledged: 1, acknowledgedAt: new Date().toISOString(), check: "d".repeat(80), kdf: "argon2id-64m-t3-p4", salt: "a".repeat(32),
     passwordBox: "b".repeat(80), wrapped: "c".repeat(80) };
 }
 

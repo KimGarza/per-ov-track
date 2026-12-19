@@ -7,6 +7,7 @@ import { useAppTheme } from "./ThemeProvider";
 import type { useEncryptedJournal } from "@/hooks/useEncryptedJournal";
 import { newRecovery } from "@/src/services/journalCrypto";
 import { simulateJournal, type JournalFault } from "@/src/services/sync/engine";
+import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync } from "@/src/providers/SyncProvider";
 
 type Journal = ReturnType<typeof useEncryptedJournal>;
@@ -99,10 +100,12 @@ export function JournalTesting({ journal }: { journal: Journal }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const { store, retry, status } = useSync();
+  const { requireTerms } = useAuth();
   const { styles: g } = useAppTheme();
   if (!__DEV__) return null;
   const buttons: [string, JournalFault | "resume"][] = [
-    ["Pause sync", "pause"], ["Resume and reset", "resume"], ["Force successful refresh attempt", "refresh"],
+    ["Simulate missing key on next open", "missing"], ["Mismatched key on next open", "mismatch"],
+    ["Server unavailable", "server"], ["Pause sync", "pause"], ["Resume and reset", "resume"], ["Force successful refresh attempt", "refresh"],
     ["Reject next refresh", "reject"], ["Refresh timeout", "timeout"], ["Fail next sync", "offline"],
     ["Lose next write response", "drop"], ["Delay next write", "delay"], ["Fail next draft save", "local"],
     ["Interrupt next migration", "migration"],
@@ -120,6 +123,7 @@ export function JournalTesting({ journal }: { journal: Journal }) {
         setMessage(label);
         if (["reject", "refresh", "timeout", "resume"].includes(fault)) void retry();
       }}>{label}</ActionButton>)}
+      <ActionButton variant="quiet" onPress={() => requireTerms(true)}>Require updated Terms</ActionButton>
       <ActionButton variant="quiet" onPress={() => { void journal.lock(); }}>Remove saved key and lock</ActionButton>
     </View>}
   </View>;

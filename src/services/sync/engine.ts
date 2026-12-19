@@ -10,7 +10,7 @@ import {
 } from "./storage";
 import { developmentBrowserHeaders } from "../developmentAccess";
 const journalDay = (key: string) => /^(?:journal|journal-history):(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
-export type JournalFault = "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
+export type JournalFault = "missing" | "mismatch" | "server" | "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
 const faults = new Map<string, Set<JournalFault>>();
 export function simulateJournal(account: string, fault: JournalFault | "resume") {
   if (!__DEV__) return;
@@ -452,6 +452,7 @@ export function synchronize(
   const work = async () => {
     if (faults.get(account)?.has("pause") || takeFault(account, "offline"))
       throw new SyncError(null, "Development sync paused");
+    if (takeFault(account, "server")) throw new SyncError(503, "Development server unavailable");
     if (takeFault(account, "refresh")) throw new SyncError(401, "Development session expired");
     const check = () => {
       if (!active()) throw new SyncError(null, "Account changed");

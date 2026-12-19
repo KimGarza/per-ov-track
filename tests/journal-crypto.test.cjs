@@ -6,7 +6,7 @@ const ts = require("typescript");
 const { randomUUID, randomBytes } = require("node:crypto");
 
 // Execute the real Expo Web AES implementation against Node's Web Crypto.
-function browserJournal() {
+function browserJournal(nativeStore) {
   const cache = new Map();
   const expo = path.join(process.cwd(), "node_modules/expo-crypto/src/aes");
   const load = file => {
@@ -20,8 +20,8 @@ function browserJournal() {
       if (name.startsWith("@noble/")) return require(name);
       if (name === "expo") return { NativeModule: class {}, registerWebModule: C => new C() };
       if (name === "expo-modules-core") return { CodedError: Error };
-      if (name === "react-native") return { Platform: { OS: "web" } };
-      if (name === "expo-secure-store") return {
+      if (name === "react-native") return { Platform: { OS: nativeStore ? "ios" : "web" } };
+      if (name === "expo-secure-store") return nativeStore ?? {
         setItemAsync() { throw Error("The web journal must not persist the key."); },
       };
       if (name === "expo-crypto") return {
@@ -104,4 +104,26 @@ test("legacy pages and offline drafts remain readable after a device key replace
   const next = await client.unlockDevice("a", vault, code, true);
   assert.notEqual(next.id, previous.id);
   assert.equal(await client.openJournal("a", next, "diary:date", draft), "offline");
+});
+
+test("native keys require matching owner, login and key ID and sign-out wins delayed writes", async () => {
+  const data = new Map();
+  const native = browserJournal({
+    setItemAsync: async (name, value) => {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      data.set(name, value);
+    },
+    getItemAsync: async name => data.get(name),
+    deleteItemAsync: async name => data.delete(name),
+  });
+  const id = randomUUID();
+  const key = await native.importAccountJournalKey({ scheme: "account-v1", keyId: id }, randomBytes(32).toString("hex"));
+  const vault = { scheme: "device-v2", keyId: id };
+  await native.rememberJournalKey("one", key, "session1");
+  assert.equal((await native.knownJournalKey("one", vault, "session1")).id, id);
+  assert.equal(await native.knownJournalKey("one", vault, "session2"), null);
+  assert.equal(await native.knownJournalKey("two", vault, "session1"), null);
+  assert.equal(await native.knownJournalKey("one", { ...vault, keyId: randomUUID() }, "session1"), null);
+  await Promise.all([native.rememberJournalKey("one", key, "session1"), native.forgetJournalKey("one")]);
+  assert.equal(data.size, 0);
 });

@@ -74,7 +74,7 @@ async function apiRequest<T>(
         status: response.status,
         requestId: response.headers?.get?.("x-amzn-requestid") ?? undefined,
       });
-      const detail = response.status === 429 || (response.status === 403 && path === "/users/me/sync")
+      const detail = response.status === 429 || response.status === 403
         ? await Promise.resolve().then(() => response.json()).catch(() => null) : null;
       const retry = detail?.retryAfterSeconds;
       throw new ApiError(
@@ -82,7 +82,7 @@ async function apiRequest<T>(
         "http",
         "The app service could not complete this request. Please try again.",
         Number.isSafeInteger(retry) && retry > 0 ? retry : undefined,
-        detail?.error === "SIGNUP_REVIEW_REQUIRED" ? detail.error : undefined,
+        ["SIGNUP_REVIEW_REQUIRED", "ACCOUNT_DELETED"].includes(detail?.error) ? detail.error : undefined,
       );
     }
     try {

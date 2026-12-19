@@ -11,6 +11,8 @@ export type DeviceVault = JournalVault & {
   kdf: "argon2id-64m-t3-p4";
   revision: string;
   acknowledged: 1;
+  acknowledgedAt: string;
+  check: string;
   previousId?: string;
   previousBox?: string;
 };
@@ -28,15 +30,24 @@ export async function importAccountJournalKey(vault: JournalVault, hexKey: strin
   return { id: vault.keyId, key: await AESEncryptionKey.import(hexKey, "hex") };
 }
 
+// Serialize save and removal so a slow keychain write cannot outlive sign-out.
+let keyStorage: Promise<void> = Promise.resolve();
+function serializeKeyChange(change: () => Promise<void>) {
+  const next = keyStorage.then(change);
+  keyStorage = next.catch(() => {});
+  return next;
+}
+
 export async function rememberJournalKey(account: string, key: JournalKey, login = "") {
   if (Platform.OS === "web") return;
-  await SecureStore.setItemAsync(storageName(account), [key.id, await key.key.encoded("hex"), login].join(":"), {
+  await serializeKeyChange(async () => SecureStore.setItemAsync(storageName(account), [key.id, await key.key.encoded("hex"), login].join(":"), {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  }));
 }
 
 export async function knownJournalKey(account: string, vault: JournalVault, login = ""): Promise<JournalKey | null> {
   if (Platform.OS === "web") return null;
+  await keyStorage;
   const stored = await SecureStore.getItemAsync(storageName(account));
   const [id, hexKey, owner = ""] = stored?.split(":") ?? [];
   if (vault.scheme === "device-v2" && (!login || owner !== login)) return null;
@@ -70,7 +81,7 @@ export async function openJournal<T>(account: string, key: JournalKey, name: str
 }
 
 export async function forgetJournalKey(account: string) {
-  if (Platform.OS !== "web") await SecureStore.deleteItemAsync(storageName(account));
+  if (Platform.OS !== "web") await serializeKeyChange(() => SecureStore.deleteItemAsync(storageName(account)));
 }
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -104,6 +115,10 @@ async function unwrap(account: string, id: string, purpose: string, wrapping: AE
 }
 
 export async function attachLegacy(account: string, vault: DeviceVault, current: JournalKey) {
+  const verified = await aesDecryptAsync(AESSealedData.fromCombined(vault.check), current.key, {
+    additionalData: context(account, current.id, "check", "vault"),
+  });
+  if (hex(verified) !== vault.keyId.replace(/-/g, "").repeat(2)) throw Error("Wrong device key");
   if (vault.previousId && vault.previousBox) {
     current.previous = { id: vault.previousId, key: await unwrap(account, current.id,
       "previous:" + vault.previousId, current.key, vault.previousBox) };
@@ -126,8 +141,14 @@ export async function makeDeviceVault(account: string, password: string, recover
   const vault: DeviceVault = {
     version: 1, scheme: "device-v2", revision: randomUUID(), keyId: key.id,
     kdf: "argon2id-64m-t3-p4", salt: hex(await getRandomBytesAsync(16)), acknowledged: 1,
-    wrapped: "", passwordBox: "",
+    wrapped: "", passwordBox: "", acknowledgedAt: new Date().toISOString(),
+    check: "",
   };
+  const identifier = key.id.replace(/-/g, "").repeat(2);
+  const check = await aesEncryptAsync(Uint8Array.from(identifier.match(/../g)!, pair => parseInt(pair, 16)), key.key, {
+    additionalData: context(account, key.id, "check", "vault"),
+  });
+  vault.check = await check.combined("base64");
   const protector = await passwordKey(password, vault);
   const backup = await AESEncryptionKey.import(normalizeRecoveryCode(recovery), "hex");
   vault.passwordBox = await wrap(account, key.id, "password", protector, key.key);

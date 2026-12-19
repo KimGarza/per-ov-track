@@ -122,6 +122,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await removeRememberedKey(current);
             await clearOffline(sub).catch(() => {});
             if (!isCurrent()) return;
+            if (error instanceof Error && "code" in error && error.code === "ACCOUNT_DELETED") {
+              const { removeAccountStore } = await import("../services/sync/engine");
+              await removeAccountStore(sessionProfile(current).sub).catch(() => {});
+              await saveSession(null);
+              return;
+            }
             if (status === 401) {
               await saveSession(null).catch(() => reportError("auth.expired-storage", new Error("Could not clear rejected session")));
               return;
@@ -392,9 +398,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const attempt = ++generation.current;
     invalidateSessions();
     const previous = session;
-    if (previous) void removeRememberedKey(previous);
+    const cleanup = previous && removeRememberedKey(previous);
     setSession(null); setProfile(null); setTermsAccepted(false); setAccountPending(false); setAccountError('');
     await saveSession(null).catch(() => reportError("auth.logout-storage", new Error("Could not remove the stored session")));
+    await cleanup;
     const tokenSubject = session ? decodeProfile(session.idToken).sub : undefined;
     if (tokenSubject) await clearOffline(tokenSubject).catch(() => {});
     await clearBillingIdentity().catch(() => {});
