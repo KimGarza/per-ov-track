@@ -223,8 +223,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         if (!(e instanceof SyncError) || e.status !== 401) throw e;
         const expired = { ...session, expiresAt: 0 };
-        const renewed = takeFault(account, "reject") ? null :
-          takeFault(account, "timeout") ? expired : await refreshSession(expired);
+        let renewed;
+        if (takeFault(account, "reject")) renewed = null;
+        else if (takeFault(account, "timeout")) renewed = expired;
+        else if (takeFault(account, "concurrent")) {
+          const attempts = await Promise.all([refreshSession(expired), refreshSession(expired)]);
+          renewed = attempts[0];
+        } else renewed = await refreshSession(expired);
         if (!renewed && attempt === generation.current) rejectSession(session.idToken);
         if (renewed === expired) throw new SyncError(null, "Refresh delayed. Saved locally.");
         if (!renewed || renewed.idToken === session.idToken)

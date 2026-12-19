@@ -1,3 +1,4 @@
+import { setStringAsync } from "expo-clipboard";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ export function JournalCover({ journal, onClose }: { journal: Journal; onClose: 
   const [confirmation, setConfirmation] = useState("");
   const [code, setCode] = useState("");
   const [recover, setRecover] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +42,7 @@ export function JournalCover({ journal, onClose }: { journal: Journal; onClose: 
     setBusy(true);
     try {
       if (setup && !code) {
+        setCopied(false);
         setCode(await newRecovery());
         setShow(false);
         return;
@@ -65,7 +68,13 @@ export function JournalCover({ journal, onClose }: { journal: Journal; onClose: 
               {code ? <>
                 <Text style={g.label}>Save your new recovery code</Text>
                 <Text selectable style={g.body}>{code}</Text>
-                <Text style={g.caption}>Press and hold to copy. Keep it somewhere private. If you lose both your password and code and have no unlocked device, we can’t recover your journal.</Text>
+                <ActionButton variant="quiet" onPress={() => {
+                  void setStringAsync(code).then(success => {
+                    if (!success) throw Error("Clipboard unavailable");
+                    setCopied(true);
+                  }).catch(() => setError("Select the code and copy it manually."));
+                }}>{copied ? "Copied" : "Copy recovery code"}</ActionButton>
+                <Text style={g.caption}>Keep it somewhere private. If you lose both your password and code and have no unlocked device, we can’t recover your journal.</Text>
                 {panel !== "create" && <Text style={g.caption}>This replaces your previous password and recovery code after verification.</Text>}
                 <ActionButton variant="quiet" disabled={busy} onPress={() => setCode("")}>Back</ActionButton>
               </> : <>
@@ -105,7 +114,8 @@ export function JournalTesting({ journal }: { journal: Journal }) {
   if (!__DEV__) return null;
   const buttons: [string, JournalFault | "resume"][] = [
     ["Simulate missing key on next open", "missing"], ["Mismatched key on next open", "mismatch"],
-    ["Server unavailable", "server"], ["Pause sync", "pause"], ["Resume and reset", "resume"], ["Force successful refresh attempt", "refresh"],
+    ["Simulate unreadable page on next open", "corrupt"], ["Conflict on next saved page", "conflict"],
+    ["Concurrent refresh attempts", "concurrent"], ["Server unavailable", "server"], ["Pause sync", "pause"], ["Resume and reset", "resume"], ["Force successful refresh attempt", "refresh"],
     ["Reject next refresh", "reject"], ["Refresh timeout", "timeout"], ["Fail next sync", "offline"],
     ["Lose next write response", "drop"], ["Delay next write", "delay"], ["Fail next draft save", "local"],
     ["Interrupt next migration", "migration"],
@@ -113,15 +123,16 @@ export function JournalTesting({ journal }: { journal: Journal }) {
   return <View>
     <ActionButton variant="quiet" onPress={() => setOpen(!open)}>Journal testing</ActionButton>
     {open && <View style={g.card}>
+      <Text style={g.caption}>{journal.ready ? "Unlocked" : "Locked"} · {String(store?.documents["journal-vault"]?.value?.scheme ?? "No device vault")} · Last sync {store?.lastSync ?? "pending"}</Text>
       <Text style={g.caption}>{status} · {store?.pending.filter(p => p.key.startsWith("journal:")).length ?? 0} pending · {message}</Text>
       {buttons.map(([label, fault]) => <ActionButton key={fault} variant="quiet" onPress={() => {
-        if (["reject", "refresh", "timeout"].includes(fault)) {
+        if (["reject", "refresh", "concurrent", "timeout"].includes(fault)) {
           simulateJournal(journal.account, "resume");
           simulateJournal(journal.account, "refresh");
         }
         simulateJournal(journal.account, fault);
         setMessage(label);
-        if (["reject", "refresh", "timeout", "resume"].includes(fault)) void retry();
+        if (["reject", "refresh", "concurrent", "timeout", "resume"].includes(fault)) void retry();
       }}>{label}</ActionButton>)}
       <ActionButton variant="quiet" onPress={() => requireTerms(true)}>Require updated Terms</ActionButton>
       <ActionButton variant="quiet" onPress={() => { void journal.lock(); }}>Remove saved key and lock</ActionButton>

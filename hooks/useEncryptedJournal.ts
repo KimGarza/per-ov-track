@@ -290,6 +290,10 @@ export function useEncryptedJournal(account: string) {
         const batch = await Promise.all(names.slice(index, index + 32).map(async name => {
           const envelope = visible(store, name);
           if (!isSealed(envelope)) return;
+          if (takeFault(account, "corrupt")) {
+            unreadable = true;
+            return;
+          }
           if (known.get(name)?.sealed !== envelope.sealed) {
             known.set(name, { sealed: envelope.sealed, value: openJournal<DiaryPage>(account, key, name, envelope) });
           }

@@ -10,7 +10,7 @@ import {
 } from "./storage";
 import { developmentBrowserHeaders } from "../developmentAccess";
 const journalDay = (key: string) => /^(?:journal|journal-history):(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
-export type JournalFault = "missing" | "mismatch" | "server" | "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
+export type JournalFault = "corrupt" | "conflict" | "concurrent" | "missing" | "mismatch" | "server" | "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
 const faults = new Map<string, Set<JournalFault>>();
 export function simulateJournal(account: string, fault: JournalFault | "resume") {
   if (!__DEV__) return;
@@ -697,7 +697,11 @@ export function synchronize(
       });
       let r;
       try {
-        r = await request(
+        const conflictTarget = operations.find(op => isJournalPage(op.key));
+        if (conflictTarget && takeFault(account, "conflict")) {
+          const remote = (await load(account)).documents[conflictTarget.key] ?? { value: null, revision: 0 };
+          r = { status: 409, body: { error: "ENTRY_CONFLICT", remote: { key: conflictTarget.key, ...remote } } };
+        } else r = await request(
           base,
           token,
           "/sync",
