@@ -1,7 +1,8 @@
+import { HistoryModal } from "@/components/HistoryModal";
 import { userError } from "@/src/services/diagnostics";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text } from "@/components/Themed";
 import { LegalViewer } from "@/components/LegalPage";
@@ -22,9 +23,9 @@ export default function TermsConsent() {
   return (
     <SafeAreaView style={g.screen}>
       {document && reading && (
-        <Modal visible animationType="none" onRequestClose={() => setReading(false)}>
+        <HistoryModal visible animationType="none" onRequestClose={() => setReading(false)}>
           <LegalViewer terms document={document} onBack={() => setReading(false)} />
-        </Modal>
+        </HistoryModal>
       )}
       <ScrollView
         contentContainerStyle={[

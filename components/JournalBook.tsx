@@ -1,12 +1,15 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   View, useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Themed";
 import Svg, { Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useBrowserBackGuard } from "@/hooks/useBrowserBackGuard";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { useAuth } from "@/src/providers/AuthProvider";
+import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import { useEncryptedJournal } from "@/hooks/useEncryptedJournal";
 import { ActionButton } from "./ActionButton";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -22,6 +25,7 @@ import { HeaderIcon } from "./HeaderIcons";
 import { JournalTools, defaultDiaryStyle } from "./JournalTools";
 import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
+import { JournalHeader, journalPaperWidth } from "./JournalHeader";
 import { JournalCover, JournalTesting } from "./JournalCover";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
@@ -77,13 +81,22 @@ export function JournalIconButton({ onPress }: { onPress: () => void }) {
 type JournalProps = { onClose: () => void; initialDay?: string; openForReview?: boolean };
 
 export function JournalBook(props: JournalProps) {
-  const { profile, termsAccepted } = useAuth();
-  return termsAccepted && profile?.sub ? <JournalForAccount key={profile.sub} account={profile.sub} {...props} /> : null;
+  const { profile, session, termsAccepted } = useAuth();
+  const { canEnter } = useSubscription();
+  return canEnter && session && termsAccepted && profile?.sub ? <JournalForAccount key={profile.sub + ":" + session.journalLogin} account={profile.sub} {...props} /> : null;
 }
 
 function JournalForAccount({ account, ...props }: JournalProps & { account: string }) {
   const journal = useEncryptedJournal(account);
-  if (!journal.ready) return <JournalCover key={journal.panel} journal={journal} onClose={props.onClose} />;
+  const [unlockAttempt, setUnlockAttempt] = useState(false);
+  const animating = journal.ready && unlockAttempt;
+  useEffect(() => {
+    if (!animating) return;
+    const timer = setTimeout(() => setUnlockAttempt(false), 770);
+    return () => clearTimeout(timer);
+  }, [animating]);
+  if (!journal.ready || animating) return <JournalCover journal={journal} onClose={props.onClose}
+    onUnlockAttempt={() => setUnlockAttempt(true)} onUnlockFailed={() => setUnlockAttempt(false)} animating={animating} />;
   return <JournalWorkspace {...props} journal={journal} />;
 }
 
@@ -100,12 +113,15 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const [activePage, setActivePage] = useState(1);
   const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
   const selection = useRef<JournalSelection | undefined>(undefined);
-  const [confirmation, setConfirmation] = useState<{ page: number; type: "delete" | "discard"; closeAfter?: boolean }>();
+  const [confirmation, setConfirmation] = useState<{ page: number; type: "delete" | "discard" }>();
   const [resumeEditing, setResumeEditing] = useState<{ page: number; field: JournalTextField; revision: number }>();
   const [typingStyle, setTypingStyle] = useState<Partial<DiaryFormatting>>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
+  const [exitRequest, setExitRequest] = useState<"close" | "contents">();
+  const pendingExit = useRef<"close" | "contents" | undefined>(undefined);
+  const [closeAfterEdit, setCloseAfterEdit] = useState(false);
   const navigating = useRef(false);
   const saving = useRef<Promise<void> | undefined>(undefined);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -118,9 +134,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const front = number === 0;
   const future = day > today;
   const editable = journal.ready && !busy && draft.ready && !future && !front;
-  const paperWidth = viewport.width
-    ? Math.min(viewport.width - (viewport.width > 650 ? 48 : 12), Math.max(550, (viewport.height - 140) * bookRatio), 1200)
-    : 1200;
+  const paperWidth = journalPaperWidth(viewport.width, viewport.height);
 
   const { fontScale } = useWindowDimensions();
   const [contentsPage, setContentsPage] = useState(0);
@@ -190,31 +204,56 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     Keyboard.dismiss();
   };
 
-  const discard = (closeAfter = false) => {
+  const discard = () => {
     if (draft.pendingCommit()) {
-      setConfirmation({ page: editing?.page ?? (front ? 0 : activePage), type: "discard", closeAfter });
+      setConfirmation({ page: editing?.page ?? (front ? 0 : activePage), type: "discard" });
       return;
     }
     void navigate(async () => {
       await draft.reset();
-      endEditing();
+      finishEditing();
       setSaveError("");
-      if (closeAfter) onClose();
     });
   };
-  const closeJournal = () => {
+  const toContents = () => {
+    setAddress({ day, number: 0 });
+    setContentsPage(0);
+    setContentsQuery("");
+    setContentsSelection(undefined);
+  };
+  const finishEditing = () => {
+    endEditing();
+    setExitRequest(undefined);
+    const destination = pendingExit.current;
+    pendingExit.current = undefined;
+    if (destination === "close") setCloseAfterEdit(true);
+    else if (destination === "contents") toContents();
+  };
+  const requestExit = (destination: "close" | "contents") => {
     if (busy) return;
-    if (editing || draft.pendingCommit()) discard(true);
-    else void navigate(onClose);
+    if (editing || draft.pendingCommit()) {
+      if (!editing) {
+        if (front) { setAddress({ day, number: 1 }); setActivePage(1); }
+        setEditing({ page: front ? 1 : activePage, field: "entry" });
+      }
+      pendingExit.current = destination;
+      setExitRequest(destination);
+      return;
+    }
+    if (destination === "close") onClose();
+    else void navigate(toContents);
   };
-  const close = useEffectEvent(closeJournal);
+  const closeJournal = () => requestExit("close");
+  // Both the browser's history and Android's hardware Back use the same guard.
+  const blockNavigation = !!editing || !!draft.pendingCommit() || (busy && !closeAfterEdit);
+  useBrowserBackGuard(blockNavigation, () => requestExit("close"));
+  usePreventRemove(blockNavigation, () => requestExit("close"));
+  const closeAfterSave = useEffectEvent(() => { setCloseAfterEdit(false); onClose(); });
   useEffect(() => {
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
-      return true;
-    });
-    return () => subscription.remove();
-  }, []);
+    if (!closeAfterEdit || blockNavigation || busy) return;
+    const frame = requestAnimationFrame(() => closeAfterSave());
+    return () => cancelAnimationFrame(frame);
+  }, [closeAfterEdit, blockNavigation, busy]);
 
   const showPage = (target: PageAddress, play: PlayTurn, direction: number, turns?: number) => {
     void navigate(async () => {
@@ -295,9 +334,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     if (confirmation.type === "discard") {
       void navigate(async () => {
         await draft.reset();
-        endEditing();
+        finishEditing();
         setSaveError("");
-        if (confirmation.closeAfter) onClose();
       });
       return;
     }
@@ -322,7 +360,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
         }
         setEditing({ page: pageNumber, field });
       }}
-      onSave={() => { void navigate(endEditing, true); }}
+      onSave={() => { void navigate(finishEditing, true); }}
+      exitWarning={!!exitRequest && editing?.page === pageNumber}
       onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
       confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
@@ -345,21 +384,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
-            <View style={[spread.header, { maxWidth: paperWidth, paddingLeft: coverLeft }]}>
-              <View style={spread.headingRow}>
-                <Text accessibilityRole="header" style={[g.heading, { flexShrink: 1, color: theme.colors.onBackground }]}>My Little Journal</Text>
-                <Svg width={22} height={22} viewBox="0 0 24 24" aria-hidden>
-                  <Path fill={theme.colors.onBackground} fillRule="evenodd"
-                    d="M17 2l5 5-3 3-3 9-13 3 3-13 8-4 3-3ZM5 19l7-7a2 2 0 1 0-1-1l-7 7-.5 2 1.5-1Z" />
-                </Svg>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close journal" disabled={busy}
-                onPress={closeJournal} style={spread.closeButton}>
-                <Text style={{ color: theme.colors.onBackground, fontSize: 28 }}>×</Text>
-              </Pressable>
-            </View>
+            <JournalHeader width={paperWidth} inset={coverLeft} onClose={closeJournal} busy={busy} />
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
-              {__DEV__ && <JournalTesting journal={journal} />}
               {journal.rememberFailed && <Text style={g.caption}>This device couldn’t save your key. Unlock again next time.</Text>}
               {journal.syncPending && <Text style={g.caption}>Saved on this device. Sync pending.</Text>}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>
@@ -367,9 +393,12 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               </Text>}
               {journal.conflicts.length > 0 && <JournalConflict journal={journal} />}
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
+              {!!exitRequest && <Text accessibilityRole="alert" style={g.errorText}>Please save or discard your journal entry.</Text>}
+              {front && journal.contentsOffline && <Text style={g.caption}>Couldn’t sync saved journal contents. Your local pages are available.</Text>}
+              {front && journal.contentsLoading && <Text accessibilityLiveRegion="polite" style={g.caption}>Loading saved journal contents…</Text>}
               {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
                 <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
-                {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(endEditing, true); }}>
+                {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(finishEditing, true); }}>
                   <Text style={g.label}>Retry</Text>
                 </Pressable>}
               </View>}
@@ -386,9 +415,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                     <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
                       onChange={applyFormatting} />
                     <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
-                      disabled={busy || !!editing || !!confirmation} style={spread.glossaryButton} onPress={() => showPage(
-                        { day, number: 0 }, () => Promise.resolve(), -1,
-                      )}>
+                      disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
                         <Path d="M12 5v15M3 5.5c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V19c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0zM6 9h3m-3 3h3m6-3h3m-3 3h3" fill="none"
                           stroke={theme.colors.onBackground} strokeWidth={1.8} strokeLinecap="round" />
@@ -428,9 +455,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   <ActionButton variant="quiet" disabled={busy} onPress={() => { void navigate(() => journal.lock()); }}>Lock journal</ActionButton>
                   <ActionButton variant="quiet" disabled={busy} onPress={() => { void navigate(() => journal.lock(true)); }}>Change password & recovery code</ActionButton>
                 </View>}
-                {front && <ActionButton variant="quiet" disabled={!journal.ready || busy || journal.unreadable}
-                  onPress={() => { void navigate(journal.exportEntries); }}>Export journal</ActionButton>}
               </View>
+              <JournalTesting journal={journal} />
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
@@ -480,11 +506,8 @@ function JournalConflict({ journal }: { journal: ReturnType<typeof useEncryptedJ
 
 const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
-  header: { width: "100%", alignSelf: "center", flexDirection: "row", alignItems: "center", paddingRight: 7, paddingTop: 5 },
-  headingRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
   glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
 });

@@ -1,3 +1,4 @@
+import { ThemedInput } from "./ThemedInput";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
 import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
@@ -8,7 +9,7 @@ import { DraftResetError } from "@/src/services/sync/engine";
 import { useToday } from "./useToday";
 import { CycleOptions } from "./CycleOptions";
 import { useState, useEffect, useRef } from "react";
-import { Platform, Pressable, ScrollView, TextInput, type TextStyle, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Text } from "@/components/Themed";
 import { holidayFor } from "@/utils/faith";
@@ -171,7 +172,6 @@ function DayEditorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [notesFocused, setNotesFocused] = useState(false);
   const cancel = () => {
     void draft
       .reset()
@@ -556,7 +556,7 @@ function DayEditorForm({
           </View>
           {(moreSymptoms ||
             (!!initialField && initialField === "symptoms")) && (
-            <TextInput
+            <ThemedInput
               accessibilityLabel="Symptoms"
               value={entry.symptoms}
               editable={!disabled}
@@ -623,7 +623,7 @@ function DayEditorForm({
           {(customMood ||
             (!!entry.mood &&
               !moodOptions.some((mood) => mood === entry.mood))) && (
-            <TextInput
+            <ThemedInput
               accessibilityLabel="Mood"
               editable={!disabled}
               value={entry.mood}
@@ -640,10 +640,8 @@ function DayEditorForm({
             title={past ? "Notes" : "A little space for your thoughts"}
           />
           <View style={{ paddingHorizontal: theme.spacing.xs, paddingBottom: theme.spacing.xs }}>
-            <TextInput
+            <ThemedInput
               accessibilityLabel="Notes"
-              onFocus={() => setNotesFocused(true)}
-              onBlur={() => setNotesFocused(false)}
               autoFocus={editing && initialField === "notes"}
               editable={!disabled}
               value={entry.notes}
@@ -654,10 +652,7 @@ function DayEditorForm({
               maxLength={5000}
               placeholder="Anything you’d like to remember…"
               placeholderTextColor={theme.colors.placeholder}
-              style={[g.input, g.noteInput, {
-                borderColor: notesFocused ? theme.colors.primaryAction : theme.colors.backgroundBorder,
-                outlineColor: Platform.OS === "web" ? theme.colors.primaryAction : undefined,
-              } as TextStyle]}
+              style={[g.input, g.noteInput]}
             />
           </View>
         </View>

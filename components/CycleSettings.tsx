@@ -1,5 +1,6 @@
+import { ThemedInput } from "./ThemedInput";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useCycleData } from "./CycleDataProvider";
 import { useAppTheme } from "./ThemeProvider";
 import { Text } from "./Themed";
@@ -118,7 +119,7 @@ export function CycleSettings() {
         ).map(([key, label]) => (
           <View key={key} style={row}>
             <Text style={[g.label, { flex: 1 }]}>{label}</Text>
-            <TextInput
+            <ThemedInput
               accessibilityLabel={label}
               keyboardType="number-pad"
               maxLength={2}

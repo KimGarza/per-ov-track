@@ -32,6 +32,8 @@ export async function importAccountJournalKey(vault: JournalVault, hexKey: strin
 
 // Serialize save and removal so a slow keychain write cannot outlive sign-out.
 let keyStorage: Promise<void> = Promise.resolve();
+// Never persist a browser key: retain it only in this running authenticated session.
+const webKeys = new Map<string, { key: JournalKey; login: string }>();
 function serializeKeyChange(change: () => Promise<void>) {
   const next = keyStorage.then(change);
   keyStorage = next.catch(() => {});
@@ -39,14 +41,20 @@ function serializeKeyChange(change: () => Promise<void>) {
 }
 
 export async function rememberJournalKey(account: string, key: JournalKey, login = "") {
-  if (Platform.OS === "web") return;
+  if (Platform.OS === "web") {
+    if (login) webKeys.set(account, { key, login });
+    return;
+  }
   await serializeKeyChange(async () => SecureStore.setItemAsync(storageName(account), [key.id, await key.key.encoded("hex"), login].join(":"), {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   }));
 }
 
 export async function knownJournalKey(account: string, vault: JournalVault, login = ""): Promise<JournalKey | null> {
-  if (Platform.OS === "web") return null;
+  if (Platform.OS === "web") {
+    const saved = webKeys.get(account);
+    return login && saved?.login === login && saved.key.id === vault.keyId ? saved.key : null;
+  }
   await keyStorage;
   const stored = await SecureStore.getItemAsync(storageName(account));
   const [id, hexKey, owner = ""] = stored?.split(":") ?? [];
@@ -81,6 +89,7 @@ export async function openJournal<T>(account: string, key: JournalKey, name: str
 }
 
 export async function forgetJournalKey(account: string) {
+  webKeys.delete(account);
   if (Platform.OS !== "web") await serializeKeyChange(() => SecureStore.deleteItemAsync(storageName(account)));
 }
 

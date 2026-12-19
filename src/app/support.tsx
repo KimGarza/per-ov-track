@@ -4,5 +4,5 @@ import { SupportContent } from '@/components/SupportContent';
 import { useAppTheme } from '@/components/ThemeProvider';
 export default function SupportScreen() {
   const { styles: g } = useAppTheme();
-  return <ScrollView style={g.screen} contentContainerStyle={g.content}><SupportContent onClose={() => router.back()} /></ScrollView>;
+  return <ScrollView style={g.screen} contentContainerStyle={g.content}><SupportContent onClose={() => { if (router.canGoBack()) router.back(); else router.replace("/"); }} /></ScrollView>;
 }

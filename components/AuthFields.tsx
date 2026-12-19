@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { ThemedInput } from "./ThemedInput";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
@@ -32,26 +33,20 @@ export function AuthField({
 }) {
   const { styles: g, theme } = useAppTheme();
   const [visible, setVisible] = useState(false);
-  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       <Text style={g.label}>{label}</Text>
-      <View
-        style={[
-          g.fieldFrame,
-          focused && g.fieldFocused,
-          !!error && g.fieldError,
-        ]}
-      >
-        <TextInput
+      <ThemedInput
+          frameStyle={g.fieldFrame}
+          error={!!error}
           testID="themed-auth-input"
           accessibilityLabel={label}
           accessibilityHint={error}
           value={value}
           onChangeText={onChange}
           editable={!disabled}
-          onFocus={() => { setFocused(true); onFocus?.(); }}
-          onBlur={() => { setFocused(false); onBlur?.(); }}
+          onFocus={onFocus}
+          onBlur={onBlur}
           secureTextEntry={password && !visible}
           autoCapitalize="none"
           autoCorrect={false}
@@ -73,23 +68,19 @@ export function AuthField({
           returnKeyType={onSubmit ? "done" : "next"}
           maxLength={code ? 8 : password ? 256 : name ? 80 : 254}
           placeholderTextColor={theme.colors.placeholder}
-          style={g.fieldInput}
-        />
-        {password && (
+          accessory={password ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
             accessibilityState={{ expanded: visible }}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             disabled={disabled}
             onPress={() => setVisible(!visible)}
             style={g.fieldAccessory}
           >
             <Text style={g.caption}>{visible ? "Hide" : "Show"}</Text>
           </Pressable>
-        )}
-      </View>
+        ) : undefined}
+      />
       {!!error && showErrorText && (
         <Text accessibilityRole="alert" style={g.errorText}>
           {error}

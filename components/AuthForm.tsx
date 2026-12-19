@@ -1,3 +1,4 @@
+import { HistoryModal } from "./HistoryModal";
 import { DevAccountReset } from "./DevAccountReset";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
@@ -25,7 +26,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -261,10 +261,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const social = mode === "signin" || mode === "signup";
   return (
     <SafeAreaView style={g.screen}>
-      {legal && <Modal visible animationType="none" onRequestClose={() => setLegal(null)}>
+      {legal && <HistoryModal visible animationType="none" onRequestClose={() => setLegal(null)}>
         <LegalViewer terms={legal === "terms"} document={legal === "terms" ? document ?? undefined : undefined}
           onBack={() => setLegal(null)} />
-      </Modal>}
+      </HistoryModal>}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}

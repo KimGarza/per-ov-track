@@ -31,8 +31,9 @@ export default function Root({ children }: { children: ReactNode }) {
 
 const webStyles = `
   body { background-color: ${themes[defaultThemeName].colors.background}; }
-  #root :is(input, textarea):focus { outline: none !important; }
-  #root :is(input, textarea):focus-visible:not([data-testid="themed-auth-input"]):not([data-testid="journal-paper-input"]) {
-    box-shadow: 0 0 0 2px currentColor;
+  #root input[data-testid="journal-cover-password"] { caret-color: #4C3329; }
+  #root :is(input, textarea):focus, #root :is(input, textarea):focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
   }
 `;

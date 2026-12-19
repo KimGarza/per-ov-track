@@ -73,6 +73,7 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
             };
           if (name === "./Themed") return { Text: native.Text };
           if (name === "./PanelNavigationGuard") return { usePanelNavigationGuard: () => () => () => {} };
+          if (name === "./HistoryModal") return { HistoryModal: native.Modal };
           if (name === "./LegalPage") return { LegalViewer: () => null };
           if (name === "./LegalContent")
             return {
@@ -83,7 +84,7 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
                   "Privacy policy · Terms of Use",
                 ),
             };
-          if (["./AuthButton", "./AuthFields", "./PasswordReset"].includes(name))
+          if (["./AuthButton", "./AuthFields", "./ThemedInput", "./PasswordReset"].includes(name))
             return load(`components/${name.slice(2)}.tsx`);
           if (name.includes("authValidation"))
             return load("utils/authValidation.ts");

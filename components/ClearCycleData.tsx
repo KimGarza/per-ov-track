@@ -1,7 +1,8 @@
+import { HistoryModal } from "./HistoryModal";
 import { userError } from "@/src/services/diagnostics";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
@@ -280,7 +281,7 @@ export function ClearCycleData() {
       </View>
       {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
       {pending && (
-        <Modal transparent visible animationType="fade" onRequestClose={() => { if (!busy) dismiss(); }}>
+        <HistoryModal transparent visible animationType="fade" onRequestClose={() => { if (!busy) dismiss(); }}>
           <View style={{ flex: 1, justifyContent: "center", padding: theme.spacing.md, backgroundColor: theme.colors.overlay }}>
             <View accessibilityViewIsModal style={[g.card, { width: "100%", maxWidth: 500, alignSelf: "center", gap: theme.spacing.md }]}>
               <Text accessibilityRole="header" style={g.heading}>What would you like to clear?</Text>
@@ -306,7 +307,7 @@ export function ClearCycleData() {
               <ActionButton disabled={busy} onPress={dismiss}>Cancel</ActionButton>
             </View>
           </View>
-        </Modal>
+        </HistoryModal>
       )}
     </View>
   );

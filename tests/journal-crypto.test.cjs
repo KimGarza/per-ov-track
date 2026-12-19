@@ -127,3 +127,18 @@ test("native keys require matching owner, login and key ID and sign-out wins del
   await Promise.all([native.rememberJournalKey("one", key, "session1"), native.forgetJournalKey("one")]);
   assert.equal(data.size, 0);
 });
+
+test("web journal keeps only a matching in-memory login key and forgets it at lock/sign-out", async () => {
+  const web = browserJournal();
+  const id = randomUUID();
+  const key = await web.importAccountJournalKey({ scheme: "account-v1", keyId: id }, randomBytes(32).toString("hex"));
+  const vault = { scheme: "device-v2", keyId: id };
+  await web.rememberJournalKey("one", key, "login-a");
+  assert.equal((await web.knownJournalKey("one", vault, "login-a")).id, id);
+  assert.equal(await web.knownJournalKey("one", vault, "login-b"), null);
+  assert.equal(await web.knownJournalKey("two", vault, "login-a"), null);
+  assert.equal(await web.knownJournalKey("one", { ...vault, keyId: randomUUID() }, "login-a"), null);
+  assert.equal(await browserJournal().knownJournalKey("one", vault, "login-a"), null);
+  await web.forgetJournalKey("one");
+  assert.equal(await web.knownJournalKey("one", vault, "login-a"), null);
+});

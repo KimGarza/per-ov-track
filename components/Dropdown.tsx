@@ -1,3 +1,4 @@
+import { useOverlayHistory } from "@/hooks/useOverlayHistory";
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from './Themed';
@@ -7,6 +8,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, di
 }) {
   const { styles: g } = useAppTheme();
   const [open, setOpen] = useState(false);
+  useOverlayHistory(open && !disabled ? 1 : 0, () => setOpen(false), true);
   return <View style={g.dropdown}>
     <Pressable accessibilityRole="combobox" accessibilityLabel={label} accessibilityValue={{ text: options.find(option => option.value === value)?.label ?? '' }} accessibilityState={{ expanded: open && !disabled, disabled }} disabled={disabled} onPress={() => setOpen(previous => !previous)} style={g.dropdownTrigger}>
       <Text style={[g.body, { flex: 1 }]}>{options.find(option => option.value === value)?.label}</Text><Text style={g.body}>{open ? '▴' : '▾'}</Text>

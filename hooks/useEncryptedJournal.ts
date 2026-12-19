@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { Platform, Share } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { equal } from "@/server/api/sync-rules.mjs";
 import { randomUUID } from "expo-crypto";
@@ -109,7 +108,7 @@ async function protectOldDeviceData(account: string, key: JournalKey) {
 
 export function useEncryptedJournal(account: string) {
   const { session } = useAuth();
-  const { store, write, resolve } = useSync();
+  const { store, write, resolve, status } = useSync();
   const [vault, setVault] = useState<DeviceVault | JournalVault | null>();
   const [panel, setPanel] = useState<"loading" | "create" | "unlock" | "legacy" | "change">("loading");
   const legacyKey = useRef<JournalKey | null>(null);
@@ -162,6 +161,14 @@ export function useEncryptedJournal(account: string) {
         }
         await AsyncStorage.setItem(marker, unlocked.id).catch(() => {});
       }
+      // Do not wait for the scheduled background sync to retrieve the first page index.
+      const local = await load(account);
+      if (!local.lastSync) {
+        try {
+          const { base, token } = await access();
+          await synchronize(account, base, token, () => mounted.current);
+        } catch { /* Offline local pages are still available. */ }
+      }
       if (mounted.current) setReady(true);
     } catch {
       if (mounted.current) setMigrationError(true);
@@ -191,9 +198,12 @@ export function useEncryptedJournal(account: string) {
     try {
       const local = await load(account);
       const cached = local.documents["journal-vault"]?.value as DeviceVault | undefined;
-      if (!manual && !takeFault(account, "missing") && cached?.scheme === "device-v2" && session?.journalLogin) {
-        const remembered = await knownJournalKey(account, cached, session.journalLogin).catch(() => null);
+      const allowRemembered = !manual && !takeFault(account, "missing") && !!session?.journalLogin;
+      let attemptedRemembered = false;
+      if (allowRemembered && cached?.scheme === "device-v2") {
+        const remembered = await knownJournalKey(account, cached, session?.journalLogin).catch(() => null);
         if (remembered) {
+          attemptedRemembered = true;
           const valid = takeFault(account, "mismatch") ? null : await attachLegacy(account, cached, remembered).catch(() => null);
           if (valid) return await activate(cached, valid);
         }
@@ -206,6 +216,11 @@ export function useEncryptedJournal(account: string) {
       if (!existing && cached) throw Error("Missing vault");
       setVault(existing);
       if (existing?.scheme === "device-v2") {
+        if (allowRemembered && !attemptedRemembered) {
+          const remembered = await knownJournalKey(account, existing, session?.journalLogin).catch(() => null);
+          const valid = remembered && !takeFault(account, "mismatch") ? await attachLegacy(account, existing as DeviceVault, remembered).catch(() => null) : null;
+          if (valid) return await activate(existing as DeviceVault, valid);
+        }
         setPanel("unlock");
         return;
       }
@@ -377,6 +392,29 @@ export function useEncryptedJournal(account: string) {
         transaction.draft = { key: draftName, value: stored };
       return changes;
     }, transaction);
+    // The save is already durably encrypted on this device. Populate the
+    // Contents immediately from that committed local version, not the next poll.
+    const committed = await load(account).catch(() => null);
+    if (!committed || !mounted.current) return;
+    const names = new Set([...Object.keys(committed.documents), ...committed.pending.map(op => op.key), ...Object.keys(committed.conflicts)].filter(journalPage));
+    const saved = await Promise.all([...names].map(async name => {
+      const envelope = visible(committed, name);
+      if (!isSealed(envelope)) return undefined;
+      const original = committed.documents[name]?.value as SavedPage | null | undefined;
+      try {
+        const known = cache.current;
+        if (known.get(name)?.sealed !== envelope.sealed)
+          known.set(name, { sealed: envelope.sealed, value: openJournal<DiaryPage>(account, key, name, envelope) });
+        const page = await known.get(name)!.value;
+        return [name, page, { number: envelope.number ?? original?.number, modifiedAt: envelope.modifiedAt ?? original?.modifiedAt }] as [string, DiaryPage, { number?: number; modifiedAt?: string }];
+      } catch { return undefined; }
+    }));
+    if (mounted.current) setSnapshot(previous => {
+      if (previous?.keyId !== key.id || previous.unreadable) return previous;
+      const drafts = { ...previous.drafts };
+      if (!committed.drafts?.["diary:" + day]) delete drafts["diary:" + day];
+      return { ...previous, drafts, data: journalData(saved.filter(page => page !== undefined)) };
+    });
   };
 
   const styleContents = async (day: string, slot: number, change: Partial<DiaryFormatting>) => {
@@ -388,46 +426,14 @@ export function useEncryptedJournal(account: string) {
     });
   };
 
-  const exportEntries = async () => {
-    if (!key || snapshot?.unreadable) throw new Error("Unlock all pages before exporting.");
-    const state = await load(account);
-    const names = new Set([...Object.keys(state.documents), ...state.pending.map(op => op.key),
-      ...Object.keys(state.conflicts)].filter(name => journalPage(name) || name.startsWith("journal-history:")));
-    const pages = await Promise.all([...names].sort().map(async name => {
-      const value = visible(state, name);
-      const alternate = state.conflicts[name]?.remote.value;
-      return isSealed(value) || isSealed(alternate) ? {
-        page: name,
-        number: isSealed(value) ? value.number : undefined,
-        content: isSealed(value) ? await openJournal(account, key, name, value) : null,
-        ...(name in state.conflicts && {
-          alternate: isSealed(alternate) ? await openJournal(account, key, name, alternate) : null,
-        }),
-      } : undefined;
-    }));
-    const drafts = await Promise.all(Object.entries(state.drafts ?? {}).map(async ([name, draft]) =>
-      (name.startsWith("diary:") || name.startsWith("journal-device-history:")) && isSealed(draft.value)
-        ? { page: name, content: await openJournal(account, key, name, draft.value) } : undefined));
-    const text = JSON.stringify({ pages: pages.filter(Boolean), drafts: drafts.filter(Boolean) }, null, 2);
-    if (!mounted.current) return;
-    if (Platform.OS === "web") {
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "crimson-rhythm-journal.json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } else await Share.share({ message: text, title: "Crimson Rhythm Journal" });
-  };
-
   return {
-    loaded: !!store, ready: ready && snapshot?.keyId === key?.id,
+    loaded: !!store, contentsLoading: !snapshot || (!store?.lastSync && !Object.keys(snapshot.data.diaryStyles ?? {}).length && (status === "pending" || status === "syncing" || status === "loading")), contentsOffline: !store?.lastSync && (status === "saved locally" || status === "action required"), ready: ready && snapshot?.keyId === key?.id,
     migrationError, keyError, panel, submit, lock, account, rememberFailed,
     syncPending: !!store?.pending.some(p => journalPage(p.key)),
     retry: () => key && vault?.scheme === "device-v2" ? finishMigration(key, vault as DeviceVault) : openWithAccount(true),
     data: snapshot?.data ?? emptyCycleData(), draft: (day: string) => ({ ...storage, cached: snapshot?.drafts["diary:" + day] }),
     conflicts: Object.values(store?.conflicts ?? {}).filter(conflict => journalPage(conflict.operation.key)),
     readConflict: async (name: string, value: Value) => key && isSealed(value) ? openJournal<DiaryPage>(account, key, name, value) : null,
-    resolve, save, styleContents, exportEntries, unreadable: snapshot?.unreadable === true,
+    resolve, save, styleContents, unreadable: snapshot?.unreadable === true,
   };
 }

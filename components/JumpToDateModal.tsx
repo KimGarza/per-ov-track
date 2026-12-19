@@ -1,5 +1,6 @@
+import { HistoryModal } from "./HistoryModal";
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useAppTheme } from './ThemeProvider';
 
 const months = Array.from({ length: 12 }, (_, index) =>
@@ -28,7 +29,7 @@ export function JumpToDateModal({ visible, initial, onClose, onJump }: {
     setExpanded(undefined);
   };
   const active = fields.find(field => field.label === expanded);
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+  return <HistoryModal visible={visible} historyDepth={expanded ? 2 : 1} transparent animationType="fade" onRequestClose={() => { if (expanded) setExpanded(undefined); else onClose(); }}>
     <View style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.md, backgroundColor: theme.colors.overlay }}>
       <View style={[g.card, { gap: theme.spacing.md, maxWidth: 520, width: '100%', alignSelf: 'center' }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -55,5 +56,5 @@ export function JumpToDateModal({ visible, initial, onClose, onJump }: {
         <Pressable accessibilityRole="button" onPress={() => { onJump(date); onClose(); }} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>
       </View>
     </View>
-  </Modal>;
+  </HistoryModal>;
 }
