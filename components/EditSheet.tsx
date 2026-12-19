@@ -1,5 +1,6 @@
+import { HistoryModal } from "./HistoryModal";
 import type { PropsWithChildren, ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from './ThemeProvider';
@@ -22,5 +23,5 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>;
-  return embedded ? content : <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}>{content}</Modal>;
+  return embedded ? content : <HistoryModal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}>{content}</HistoryModal>;
 }

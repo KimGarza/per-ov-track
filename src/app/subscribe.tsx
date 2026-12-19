@@ -21,7 +21,7 @@ export default function SubscribeScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (canEnter && plans !== '1' && !canTrySubscriptionPreview()) return <Redirect href="/(tabs)" />;
-  const free = status === 'active' && access?.accessKind === 'free';
+  const free = status === 'active' && access?.active === true && access.accessKind === 'free';
   const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
   return (
     <SafeAreaView style={g.screen}>
@@ -57,30 +57,19 @@ export default function SubscribeScreen() {
                   {new Date(access.freeAccessEndsAt).toLocaleString()}.
                 </Text>
               )}
-              <BillingContent paywall />
-              {free && (
-                <ActionButton
-                  variant="quiet"
-                  disabled={busy}
-                  onPress={() => {
+              <BillingContent paywall trialOption={free ? (
+                <View style={g.planOption}>
+                  <Text style={g.sectionHeading}>Free 3-Day Trial</Text>
+                  <ActionButton variant="primary" disabled={busy} onPress={() => {
                     setBusy(true);
                     setError('');
                     void chooseLater()
                       .then(() => router.replace('/(tabs)'))
-                      .catch(() =>
-                        setError('Could not confirm access. Please try again.'),
-                      )
+                      .catch(() => setError('Could not confirm access. Please try again.'))
                       .finally(() => setBusy(false));
-                  }}
-                >
-                  Choose later
-                </ActionButton>
-              )}
-              {canEnter && (
-                <ActionButton onPress={() => router.replace('/(tabs)')}>
-                  Back to app
-                </ActionButton>
-              )}
+                  }}>Continue to app</ActionButton>
+                </View>
+              ) : undefined} />
               {status === 'error' && (
                 <ActionButton
                   onPress={() => {
@@ -97,20 +86,21 @@ export default function SubscribeScreen() {
               )}
             </>
           )}
-          <ActionButton variant="quiet" onPress={() => router.push('/account')}>
-            My Account &amp; Privacy
-          </ActionButton>
-          <ActionButton onPress={() => router.push('/support')}>
-            Help &amp; Support
-          </ActionButton>
-          <ActionButton
-            variant="quiet"
-            onPress={() => {
-              void signOut();
-            }}
-          >
-            Sign out
-          </ActionButton>
+          <View style={{ gap: 8, marginTop: theme.spacing.md }}>
+            <ActionButton variant="outline" style={{ alignSelf: "stretch" }} onPress={() => router.push('/account')}>
+              My Account &amp; Privacy
+            </ActionButton>
+            <ActionButton variant="outline" style={{ alignSelf: "stretch" }} onPress={() => router.push('/support')}>
+              Help &amp; Support
+            </ActionButton>
+            <ActionButton variant="primary" style={{ alignSelf: "stretch" }} onPress={() => { void signOut(); }}>
+              Sign out
+            </ActionButton>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: theme.spacing.md }}>
+            <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/terms")}>Terms of Service</Text>
+            <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

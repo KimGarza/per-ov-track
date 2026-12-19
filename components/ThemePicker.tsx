@@ -1,5 +1,6 @@
+import { HistoryModal } from "./HistoryModal";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Dimensions, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SymbolView } from 'expo-symbols';
 import { themeOptions, themes } from '@/constants/Theme';
@@ -32,7 +33,7 @@ export function ThemePicker() {
         <Text style={s.triggerText}>Themes</Text>
       </Pressable>
     </View>
-    <Modal visible={position !== null} transparent animationType="none" onRequestClose={close} onOrientationChange={close}>
+    <HistoryModal visible={position !== null} transparent animationType="none" onRequestClose={close} onOrientationChange={close}>
       <View style={{ flex: 1 }} onAccessibilityEscape={close}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close themes" onPress={close} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[g.card, s.menu, position]}>
@@ -43,6 +44,6 @@ export function ThemePicker() {
           </Pressable>)}</ScrollView>
         </View>
       </View>
-    </Modal>
+    </HistoryModal>
   </>;
 }

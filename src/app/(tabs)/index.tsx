@@ -1,3 +1,4 @@
+import { useOverlayHistory } from "@/hooks/useOverlayHistory";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CalendarAgenda } from "@/components/CalendarAgenda";
 import { useAuth } from "@/src/providers/AuthProvider";
@@ -31,7 +32,7 @@ import {
 import { FaithBackdrop } from "@/components/FaithBackdrop";
 import { GothicMoonlight } from "@/components/GothicMoonlight";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
-import { JournalBook, JournalIconButton } from "@/components/JournalBook";
+import { JournalIconButton } from "@/components/JournalBook";
 import { JumpToDateModal } from "@/components/JumpToDateModal";
 import { panelTitles, type PrimaryPanel } from "@/components/PrimaryPanels";
 import { MenuButton, usePrimaryPanel } from "@/components/SideMenu";
@@ -102,6 +103,7 @@ export default function HomeScreen() {
   const preferenceKey = profile?.sub ? `crimson:calendar-view:${profile.sub}` : undefined;
   const [{ view, defaultView }, dispatchView] = useReducer(calendarViewReducer, initialCalendarView);
   const [expanded, setExpanded] = useState(false);
+  useOverlayHistory(expanded ? 1 : 0, () => setExpanded(false), true);
   const [preferenceError, setPreferenceError] = useState(false);
   const [focus, setFocus] = useState(() => parseDate(today));
   useEffect(() => {
@@ -127,7 +129,6 @@ export default function HomeScreen() {
     }
   };
   const [selected, setSelected] = useState<string>();
-  const [journalPage, setJournalPage] = useState<{ day: string; review?: boolean }>();
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const timeline = useMemo(
@@ -220,8 +221,6 @@ export default function HomeScreen() {
       )}
     </>
   );
-  if (journalPage) return <JournalBook key={journalPage.day} initialDay={journalPage.day}
-    openForReview={journalPage.review} onClose={() => setJournalPage(undefined)} />;
   return (
     <SafeAreaView style={g.screen} edges={["top"]}>
       {name !== "grace" && <FaithBackdrop />}
@@ -254,7 +253,7 @@ export default function HomeScreen() {
                 <DailyVerseReference day={today} onRead={() => setVerseOpen(true)} />
               </View>
             </View>
-            <JournalIconButton onPress={() => setJournalPage({ day: today })} />
+            <JournalIconButton onPress={() => router.push({ pathname: "/(tabs)/journal", params: { day: today } })} />
             <VerseIconButton onPress={() => setVerseOpen(true)} />
           </View>
           {!ready ? (
@@ -280,7 +279,7 @@ export default function HomeScreen() {
             <>
               <FreeAccessNotice />
               <CalendarSyncNotice keys={blockedChanges} dates={blockedReviews} onReview={(date, editor) => {
-                if (editor === "journal") setJournalPage({ day: date, review: true });
+                if (editor === "journal") router.push({ pathname: "/(tabs)/journal", params: { day: date, review: "1" } });
                 else if (editor === "reflection") setReflectionDay(date);
                 else openDay(date);
               }} onReviewSettings={() => openPanel("settings")} />

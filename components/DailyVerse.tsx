@@ -1,5 +1,6 @@
+import { HistoryModal } from "./HistoryModal";
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Themed';
 import { HeaderIcon } from './HeaderIcons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,7 +43,7 @@ export function VerseModal({ verse, title, onClose }: { verse: Verse; title: str
     }).catch(() => { if (!cancelled) { scale.setValue(1); opacity.setValue(1); } });
     return () => { cancelled = true; scale.stopAnimation(); opacity.stopAnimation(); };
   }, [scale, opacity]);
-  return <Modal visible transparent animationType="none" onRequestClose={onClose}>
+  return <HistoryModal visible transparent animationType="none" onRequestClose={onClose}>
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.overlay, justifyContent: 'center', padding: theme.spacing.md }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close verse" onPress={onClose} style={StyleSheet.absoluteFill} />
       <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[g.card, { maxHeight: '90%', width: '100%', maxWidth: 620, alignSelf: 'center', opacity, transform: [{ scale: reducedMotion ? 1 : scale }] }]}>
@@ -56,5 +57,5 @@ export function VerseModal({ verse, title, onClose }: { verse: Verse; title: str
         </ScrollView>
       </Animated.View>
     </SafeAreaView>
-  </Modal>;
+  </HistoryModal>;
 }

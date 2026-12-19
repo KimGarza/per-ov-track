@@ -36,12 +36,13 @@ export function JournalInputStyles() {
 }
 
 export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, date, onActivate,
-  onChange, onDate, onSelection, onSave, onDiscard, onDelete, confirmation, onConfirm, onCancel }: {
+  onChange, onDate, onSelection, onSave, onDiscard, onDelete, exitWarning, confirmation, onConfirm, onCancel }: {
   number: number;
   right: boolean;
   page: DiaryPage;
   formatting: DiaryFormatting;
   editing: boolean;
+  exitWarning?: boolean;
   focusField?: JournalTextField;
   resumeEditing?: { field: JournalTextField; revision: number };
   canEdit: boolean;
@@ -62,17 +63,17 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
-    {confirmation ? <View style={[styles.pageActions, right && !editing && { alignSelf: "flex-end" }]}>
+    {confirmation ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm}>
         <Text style={styles.confirmAction}>{confirmation === "delete" ? "Delete entry" : "Discard changes"}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onCancel}><Text style={styles.confirmAction}>Cancel</Text></Pressable>
-    </View> : editing ? <View style={styles.pageActions}>
+    </View> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
-        <Text style={styles.pageAction}>✓</Text>
+        <Text style={[styles.pageAction, exitWarning && styles.warningAction]}>✓</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit} onPress={onDiscard} hitSlop={6}>
-        <Text style={styles.pageAction}>×</Text>
+        <Text style={[styles.pageAction, exitWarning && styles.warningAction]}>×</Text>
       </Pressable>
     </View> : canEdit && !!(page.title || page.entry) && <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${location.toLowerCase()} journal entry`} onPress={onDelete} hitSlop={6}>
@@ -125,6 +126,7 @@ const styles = StyleSheet.create({
   pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 12 },
   confirmAction: { color: "#713D43", fontSize: 13, paddingVertical: 3 },
   pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
+  warningAction: { color: "#B22222", fontWeight: "700" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },
   title: { flex: 1, minWidth: 0, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },

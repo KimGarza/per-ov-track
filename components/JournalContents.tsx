@@ -1,5 +1,6 @@
+import { ThemedInput } from "./ThemedInput";
 import { letteringStyle } from "./JournalLettering";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
 import { dateLabel, modifiedDateLabel, type ContentsEntry } from "@/utils/journalContents";
@@ -45,16 +46,13 @@ export function JournalContents({ items, rowsPerSheet, disabled, query, selected
         <Text style={s.todayLabel}>Open today’s pages</Text>
       </Pressable>
         : <>
-          <View style={s.search}>
-            <Svg width={14} height={14} viewBox="0 0 16 16" aria-hidden>
+          <ThemedInput frameStyle={s.search} leading={<Svg width={14} height={14} viewBox="0 0 16 16" aria-hidden>
               <Circle cx={6.5} cy={6.5} r={4.2} fill="none" stroke="#79544A" strokeWidth={1.4} />
               <Path d="m9.7 9.7 3.6 3.6" stroke="#79544A" strokeWidth={1.4} strokeLinecap="round" />
-            </Svg>
-            <TextInput testID="journal-paper-input" accessibilityLabel="Find journal date or page" value={query}
+            </Svg>} accessibilityLabel="Find journal date or page" value={query}
               onChangeText={onSearch} editable={!disabled} autoCapitalize="none" autoCorrect={false} maxLength={80}
               underlineColorAndroid="transparent" placeholder="Find a date or page"
               placeholderTextColor="#79544A" style={s.searchInput} />
-          </View>
           <Text accessibilityRole="header" style={[s.paper, s.heading]}>Contents</Text>
         </>}
       {!right && !items.length && !!query.trim() && <Text style={s.paper}>No matching entries</Text>}
@@ -83,7 +81,7 @@ export function JournalContents({ items, rowsPerSheet, disabled, query, selected
 
 const s = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 32, marginBottom: 4,
-    width: "100%", maxWidth: 260, paddingHorizontal: 7, borderWidth: 1, borderColor: "#A4897D", borderRadius: 6 },
+    width: "100%", maxWidth: 260, paddingHorizontal: 7, backgroundColor: "transparent" },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 4, color: "#3A2023", fontSize: 12 },
   pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   control: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },

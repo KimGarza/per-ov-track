@@ -1,8 +1,11 @@
+import { useOverlayHistory } from "@/hooks/useOverlayHistory";
+import { HistoryModal } from "./HistoryModal";
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useAppTheme } from './ThemeProvider';
 export type AnchorRect = { x: number; y: number; width: number; height: number };
 export function OptionPopover({ anchor, onClose, children, embedded = false }: { anchor: AnchorRect; onClose: () => void; children: ReactNode; embedded?: boolean }) {
+  useOverlayHistory(embedded ? 1 : 0, onClose, true);
   const { theme, styles: g } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const menuWidth = Math.min(250, width - 24);
@@ -13,5 +16,5 @@ export function OptionPopover({ anchor, onClose, children, embedded = false }: {
     <Pressable accessibilityRole="button" accessibilityLabel="Dismiss options" onPress={onClose} style={StyleSheet.absoluteFill} />
     <View accessibilityViewIsModal style={[g.card, { position: 'absolute', left, top, width: menuWidth, maxHeight: Math.min(290, height - 24), padding: theme.spacing.sm, borderRadius: theme.radius.sm }]}>{children}</View>
   </View>;
-  return embedded ? content : <Modal visible transparent animationType="fade" onRequestClose={onClose}>{content}</Modal>;
+  return embedded ? content : <HistoryModal visible transparent animationType="fade" onRequestClose={onClose}>{content}</HistoryModal>;
 }

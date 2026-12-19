@@ -1,3 +1,4 @@
+import { ThemedInput } from "./ThemedInput";
 import { userError } from "@/src/services/diagnostics";
 import { randomUUID } from "expo-crypto";
 import { ApiError, apiPost } from "@/src/services/api";
@@ -6,7 +7,7 @@ import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { refreshSession } from "@/src/services/auth";
 import { discardDraft } from "@/src/services/sync/engine";
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "./Themed";
 import { ActionButton } from "./ActionButton";
 import { Dropdown } from "./Dropdown";
@@ -95,7 +96,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       </Text>
       <View style={{ gap: 6 }}>
         <Text style={g.label}>Name (optional)</Text>
-        <TextInput accessibilityLabel="Name (optional)" placeholder="Your name"
+        <ThemedInput accessibilityLabel="Name (optional)" placeholder="Your name"
         placeholderTextColor={theme.colors.placeholder}
         style={[g.input, { backgroundColor: theme.colors.surface }]} maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
         onChangeText={name => draft.setValue(p => ({ ...p, name, operationId: randomUUID() }))} />
@@ -107,7 +108,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         onChange={setSupportCategory}
         disabled={busy || !draft.ready}
       />
-      <TextInput
+      <ThemedInput
         multiline
         editable={!busy && draft.ready}
         accessibilityLabel="Support message"

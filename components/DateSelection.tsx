@@ -1,5 +1,6 @@
+import { ThemedInput } from "./ThemedInput";
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { CalendarGrid, MonthNavigation } from './CalendarGrid';
 import { Text } from './Themed';
 import { useAppTheme } from './ThemeProvider';
@@ -21,7 +22,7 @@ export function DateSelection({ value, onChange, single = false, earliest, lates
     {!single && <View style={g.tagRow}>{([{id:'range',label:'Date range'},{id:'from',label:'Date → today'},{id:'before',label:'Through a date'},{id:'months',label:'Months'}] as const).map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:mode===option.id}} onPress={()=>{setMode(option.id);setFirstMonth(null);onChange({start:null,end:null});}} style={[g.tag,mode===option.id&&g.tagSelected]}><Text style={g.tagText}>{option.label}</Text></Pressable>)}</View>}
     {mode==='months' && !single ? <>
       <Text style={g.caption}>Choose a month, then an ending month to include every month in between.</Text>
-      <TextInput accessibilityLabel="Range year" keyboardType="number-pad" maxLength={4} value={year} onChangeText={text=>{setYear(text);setFirstMonth(null);onChange({start:null,end:null});}} style={g.input}/>
+      <ThemedInput accessibilityLabel="Range year" keyboardType="number-pad" maxLength={4} value={year} onChangeText={text=>{setYear(text);setFirstMonth(null);onChange({start:null,end:null});}} style={g.input}/>
       <View style={g.tagRow}>{['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((label,index)=>{
         const valid=/^\d{4}$/.test(year)&&Number(year)>=1900&&Number(year)<=2200;
         const start=valid?dateKey(new Date(Number(year),index,1)):'';

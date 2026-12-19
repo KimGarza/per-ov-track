@@ -1,6 +1,7 @@
+import { ThemedInput } from "./ThemedInput";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "@/components/Themed";
 import {
   parseDate,
@@ -362,7 +363,7 @@ export function CycleEditor({
                 }}
               >
                 <Text style={{ color: theme.colors.text }}>Year</Text>
-                <TextInput
+                <ThemedInput
                   accessibilityLabel="Calendar year"
                   keyboardType="number-pad"
                   maxLength={4}

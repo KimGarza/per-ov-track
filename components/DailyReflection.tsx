@@ -1,8 +1,9 @@
+import { ThemedInput } from "./ThemedInput";
 import { reportError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "@/components/Themed";
 import type { ReflectionEntry } from "@/utils/cycle";
 import { useAppTheme } from "./ThemeProvider";
@@ -103,7 +104,7 @@ export function DailyReflection({ day }: { day: string }) {
       <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
         What pattern do you notice?
       </Text>
-      <TextInput
+      <ThemedInput
         accessibilityLabel="Pattern I notice"
         value={entry.pattern}
         editable={!busy && draft.ready}
@@ -119,7 +120,7 @@ export function DailyReflection({ day }: { day: string }) {
       <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
         One small step for today
       </Text>
-      <TextInput
+      <ThemedInput
         accessibilityLabel="Today's small step"
         value={entry.action}
         editable={!busy && draft.ready}

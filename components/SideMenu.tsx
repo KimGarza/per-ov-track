@@ -1,9 +1,10 @@
+import { HistoryModal } from "./HistoryModal";
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
 import { ThemeChoices } from './ThemeChoices';
 import { PanelNavigationGuard } from './PanelNavigationGuard';
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Modal, Platform, Pressable, ScrollView, Text as NativeText, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, Text as NativeText, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryPanels, panelTitles, type PrimaryPanel } from './PrimaryPanels';
@@ -87,7 +88,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, filter: softenCalendar ? (Platform.OS === 'web' ? 'blur(6px)' : nativeBlur ? [{ blur: 6 }] : undefined) : undefined, opacity: softenCalendar && Platform.OS !== 'web' && !nativeBlur ? 0.45 : 1 }} accessibilityElementsHidden={inactive} importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}>{children}</View>
     </View>
-    <Modal visible={open || mounted} transparent animationType="none" onShow={focusHeading}
+    <HistoryModal historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={open || mounted} transparent animationType="none" onShow={focusHeading}
       onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ pointerEvents: "none", position: 'absolute', inset: 0, opacity: slide, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
@@ -129,6 +130,6 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
         </SafeAreaView>
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </HistoryModal>
   </MenuContext.Provider></PanelNavigationGuard.Provider>;
 }

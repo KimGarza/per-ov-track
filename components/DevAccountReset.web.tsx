@@ -1,5 +1,6 @@
+import { ThemedInput } from "./ThemedInput";
 import { useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AuthButton } from './AuthButton';
 import { useAppTheme } from './ThemeProvider';
 
@@ -18,7 +19,7 @@ export function DevAccountReset() {
     let presses = 0;
     let lastPress = 0;
     const handleKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.code !== 'Space' || event.repeat) return;
+      if (!event.ctrlKey || event.shiftKey || event.code !== 'Space' || event.repeat) return;
       event.preventDefault();
       const now = Date.now();
       presses = now - lastPress > 1200 ? 1 : presses + 1;
@@ -63,7 +64,7 @@ export function DevAccountReset() {
       {confirming && (
         <>
           <Text style={styles.body}>Type {confirmationPhrase} to confirm.</Text>
-          <TextInput accessibilityLabel="Confirm dev account reset" value={phrase}
+          <ThemedInput accessibilityLabel="Confirm dev account reset" value={phrase}
             onChangeText={setPhrase} editable={!busy} autoCapitalize="characters" style={styles.fieldInput} />
           <AuthButton label="Confirm permanent dev deletion" disabled={busy || phrase !== confirmationPhrase}
             onPress={() => void reset()} />

@@ -1,11 +1,12 @@
+import { HistoryModal } from "./HistoryModal";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
 import { canTrySubscriptionPreview } from "@/src/services/developmentAccess";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, View } from "react-native";
 import type { PurchasesPackage } from "react-native-purchases";
 import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import {
@@ -20,7 +21,7 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
-export function BillingContent({ paywall = false }: { paywall?: boolean }) {
+export function BillingContent({ paywall = false, trialOption }: { paywall?: boolean; trialOption?: ReactNode }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -213,6 +214,8 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               </View>
             );
           })}
+          {trialOption}
+          <View style={{ gap: 4 }}>
           <Text style={g.caption}>
             Paid plans renew automatically until canceled in the App Store or Google Play.
           </Text>
@@ -227,6 +230,7 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
               Plans are not available yet. Please try again later.
             </Text>
           )}
+          </View>
         </>
       )}
       {!!access?.previewPlan && <ActionButton variant="quiet" disabled={busy}
@@ -250,29 +254,18 @@ export function BillingContent({ paywall = false }: { paywall?: boolean }) {
           Manage subscription
         </ActionButton>
       )}
-      {!previewing && paywall && !paid && (
-        <ActionButton
-          variant="quiet"
-          disabled={busy || !!unavailable || !userId}
-          onPress={() => {
-            void run("recover");
-          }}
-        >
-          I already subscribed
-        </ActionButton>
-      )}
       {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…
         </Text>
       )}
-      <View style={{ flexDirection: "row", gap: theme.spacing.md, flexWrap: "wrap" }}>
+      {!paywall && <View style={{ flexDirection: "row", gap: theme.spacing.md, flexWrap: "wrap" }}>
         <Text accessibilityRole="link" onPress={() => setPolicy("terms")} style={g.linkText}>Terms of Service</Text>
         <Text accessibilityRole="link" onPress={() => setPolicy("privacy")} style={g.linkText}>Privacy Policy</Text>
-      </View>
-      {policy && <Modal visible onRequestClose={() => setPolicy(undefined)}>
+      </View>}
+      {!paywall && policy && <HistoryModal visible onRequestClose={() => setPolicy(undefined)}>
         <LegalViewer terms={policy === "terms"} onBack={() => setPolicy(undefined)} />
-      </Modal>}
+      </HistoryModal>}
       {busy && <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Loading subscription" />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>
