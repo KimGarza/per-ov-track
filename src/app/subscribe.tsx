@@ -10,7 +10,6 @@ import { ActionButton } from '@/components/ActionButton';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
-import { canTrySubscriptionPreview } from "@/src/services/developmentAccess";
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
@@ -20,7 +19,7 @@ export default function SubscribeScreen() {
   const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (canEnter && plans !== '1' && !canTrySubscriptionPreview()) return <Redirect href="/(tabs)" />;
+  if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.active === true && access.accessKind === 'free';
   const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
   return (

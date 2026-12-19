@@ -83,6 +83,10 @@ try {
 
   const remaining = new Set([...remainingDatabase, ...remainingPool, ...failures]);
   const count = [...deleted].filter(subject => !remaining.has(subject)).length;
+  if (!remaining.size) {
+    if (invoke({ action: 'finish', confirmation }).reset !== true)
+      throw new Error('Dev trial history reset was not confirmed');
+  }
   const summary = `${count} ${count === 1 ? 'user' : 'users'} deleted.`;
   console.log(remaining.size
     ? `${summary} Remaining: ${remainingDatabase.size} database users, ${remainingPool.size} Cognito profiles. ${failures.size} deletion attempts failed. Retry to finish cleanup.`

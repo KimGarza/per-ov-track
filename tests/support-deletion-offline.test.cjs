@@ -214,17 +214,17 @@ test('deletion email codes verify once and confirmation is bound to the original
 });
 
 
-test('the latest Terms wording exercise publishes in dev and preserves earlier acceptance', async () => {
-  for (const environment of ['dev', 'stage']) {
+test('all environments publish the canonical Terms and preserve archived acceptance', async () => {
+  for (const environment of ['dev', 'stage', 'prod']) {
     const { db, adapter } = await fixture(`crimrhyth_${environment}`);
     try {
       const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
-      const target = environment === 'dev' ? '2026-12-18-dev-2' : '2026-12-17';
+      const target = '2026-12-17';
       assert.equal((await currentTerms(adapter)).version, target);
       if (environment === 'dev') {
         await db.query("UPDATE terms_publication SET version='2026-12-18-dev-1' WHERE singleton");
         assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), true);
-        await db.query("UPDATE terms_publication SET version='2026-12-18-dev-2' WHERE singleton");
+        await db.query("UPDATE terms_publication SET version='2026-12-17' WHERE singleton");
         assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
         assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), false);
       }
@@ -338,4 +338,23 @@ test('support limits new tickets to three per rolling day and lets existing subm
     await db.query("UPDATE support_messages SET created_at=NOW()-INTERVAL '25 hours' WHERE operation_id=$1", [input.operationId]);
     assert.equal((await receiveSupport(adapter, 'one', extra)).status, 202);
   } finally { await db.close(); }
+});
+
+test('confirmed full dev reset can clear retained trial and signup history only after every account is deleted', async () => {
+  for (const environment of ['dev', 'stage', 'prod']) {
+    const { db } = await fixture(`crimrhyth_${environment}`);
+    try {
+      await db.query("INSERT INTO free_access_windows(email_key) VALUES('reset-test')");
+      await db.query("INSERT INTO user_free_access(user_id,email_key) SELECT id,'reset-test' FROM users");
+      await db.query("INSERT INTO account_signup_flags(email_key) VALUES('reset-test')");
+      assert.equal((await db.query('SELECT public.finish_dev_account_reset() AS reset')).rows[0].reset,false);
+      assert.equal((await db.query('SELECT * FROM free_access_windows')).rows.length,1);
+      await db.query('DELETE FROM users');
+      assert.equal((await db.query('SELECT public.finish_dev_account_reset() AS reset')).rows[0].reset,environment==='dev');
+      for (const table of ['free_access_windows','account_signup_flags','account_lifecycle_history']) {
+        const {rows}=await db.query('SELECT * FROM '+table);
+        assert.equal(rows.length===0,environment==='dev');
+      }
+    } finally { await db.close(); }
+  }
 });

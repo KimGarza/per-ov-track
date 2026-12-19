@@ -29,9 +29,10 @@ const silver = {
   lock: require("../assets/images/gothic-sanctuary/journal-lock.webp"),
 };
 
-function Eye({ shown, onPress }: { shown: boolean; onPress: () => void }) {
+function Eye({ shown, onPress, compact = false }: { shown: boolean; onPress: () => void; compact?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"} onPress={onPress}
-    style={{ minWidth: 40, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+    hitSlop={compact ? { left: 6, right: 6 } : undefined}
+    style={{ minWidth: compact ? 28 : 40, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
     <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
       <Path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" stroke="#604538" strokeWidth={1.7} fill="none" />
       <Circle cx={12} cy={12} r={3} stroke="#604538" strokeWidth={1.7} fill="none" />
@@ -53,6 +54,12 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   const coverHeight = openHeight * (1033 / 1170) / (name === "sanctuary" ? 1260 / 1448 : 1205 / 1448);
   const coverWidth = coverHeight * 1086 / 1448;
   const artwork = name === "sanctuary" ? silver : gold;
+  // Both illustrations place the window on the centerline; it ends at ~53%
+  // of the image. Anchor the field independently of its unlock button.
+  const passwordHeight = 46;
+  const keyHeight = passwordHeight + 8;
+  const keyWidth = Math.min(36, coverWidth * 0.15);
+  const lockSize = coverWidth * 0.105;
   const [secret, setSecret] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -128,29 +135,28 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
               opacity: opening.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
               transform: [{ scaleX: opening.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) }] }}>
               <Image source={artwork.cover} resizeMode="contain" accessible={false} style={{ width: "100%", height: "100%" }} />
-              <View pointerEvents="none" style={{ position: "absolute", right: "1%", top: "39%", width: "25%", aspectRatio: 1 }}>
+              <View pointerEvents="none" style={{ position: "absolute", right: "11%", top: "44%", width: lockSize, height: lockSize }}>
                 <Animated.View style={{ position: "absolute", inset: "10%", borderRadius: 100, backgroundColor: name === "sanctuary" ? "#E7E2FF" : "#FFDA82", opacity: glow, boxShadow: "0 0 24px 12px #FFE6AE" }} />
                 <Image source={artwork.lock} resizeMode="contain" accessible={false} style={{ width: "100%", height: "100%" }} />
               </View>
-              {normal && <View style={{ position: "absolute", top: "57%", left: coverWidth < 220 ? "12%" : "19%", right: coverWidth < 220 ? "9%" : "13%", gap: 3 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <ThemedInput testID="journal-cover-password" maskWithAsterisks accessibilityLabel="Password" placeholder="Password" placeholderTextColor="#725748"
-                      editable={!busy && !animating && panel === "unlock"} secureTextEntry={!show} value={secret}
-                      autoCapitalize="none" autoCorrect={false} onChangeText={setSecret}
-                      onSubmitEditing={() => { void submit(); }} returnKeyType="go"
-                      frameStyle={{ backgroundColor: "#EAD9B7", minHeight: 44 }} texture={paper}
-                      style={{ color: "#4C3329", paddingHorizontal: 7, fontSize: coverWidth < 220 ? 12 : 15, paddingVertical: 8 }}
-                      accessory={<Eye shown={show} onPress={() => setShow(!show)} />} />
-                  </View>
+              {normal && <View style={{ position: "absolute", top: "56%", left: "25%", width: "50%", gap: 5 }}>
+                <View style={{ minHeight: passwordHeight, justifyContent: "center" }}>
+                  <ThemedInput testID="journal-cover-password" maskWithAsterisks accessibilityLabel="Password" placeholder="Password" placeholderTextColor="#725748"
+                    editable={!busy && !animating && panel === "unlock"} secureTextEntry={!show} value={secret}
+                    autoCapitalize="none" autoCorrect={false} onChangeText={setSecret}
+                    onSubmitEditing={() => { void submit(); }} returnKeyType="go"
+                    frameStyle={{ backgroundColor: "#EAD9B7", minHeight: passwordHeight }} texture={paper}
+                    style={{ color: "#4C3329", paddingHorizontal: 7, fontSize: coverWidth < 220 ? 12 : 15, paddingVertical: 8 }}
+                    accessory={<Eye shown={show} compact={coverWidth < 220} onPress={() => setShow(!show)} />} />
                   <Pressable accessibilityRole="button" accessibilityLabel="Unlock journal" disabled={busy || animating || panel !== "unlock" || !secret}
-                    onPress={() => { void submit(); }} style={{ width: Math.max(36, coverWidth * .17), height: Math.max(60, coverWidth * .29), alignItems: "center", justifyContent: "center" }}>
-                    <Animated.View pointerEvents="none" style={{ position: "absolute", inset: 2, borderRadius: 24, backgroundColor: "#FFE6AE", opacity: glow, boxShadow: "0 0 18px 6px #FFE6AE" }} />
+                    onPress={() => { void submit(); }} hitSlop={5}
+                    style={{ position: "absolute", left: "100%", marginLeft: 4, top: (passwordHeight - keyHeight) / 2, width: keyWidth, height: keyHeight, alignItems: "center", justifyContent: "center" }}>
+                    <Animated.View pointerEvents="none" style={{ position: "absolute", inset: 2, borderRadius: 24, backgroundColor: "#FFE6AE", opacity: glow, boxShadow: "0 0 12px 4px #FFE6AE" }} />
                     <Image source={artwork.key} resizeMode="contain" accessible={false} style={{ width: "100%", height: "100%" }} />
                   </Pressable>
                 </View>
                 <Text accessibilityRole="link" onPress={() => { if (!busy && !animating) { setSecret(""); setError(""); setRecover(true); } }}
-                  style={{ color: "#FFF2DF", fontSize: 12, textAlign: "right", textDecorationLine: "underline" }}>Use recovery code</Text>
+                  style={{ color: "#FFF2DF", fontSize: coverWidth < 220 ? 10 : 12, textAlign: "right", textDecorationLine: "underline" }}>Use recovery code</Text>
               </View>}
             </Animated.View>
             {normal && !!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}

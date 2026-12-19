@@ -5,6 +5,7 @@ import {
 } from "react-native";
 import { Text } from "@/components/Themed";
 import Svg, { Path } from "react-native-svg";
+import { SymbolView } from "expo-symbols";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useBrowserBackGuard } from "@/hooks/useBrowserBackGuard";
 import { usePreventRemove } from "expo-router/react-navigation";
@@ -27,10 +28,13 @@ import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
 import { JournalHeader, journalPaperWidth } from "./JournalHeader";
 import { JournalCover, JournalTesting } from "./JournalCover";
+import { OptionPopover, type AnchorRect } from "./OptionPopover";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
 import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress, type ContentsEntry } from "@/utils/journalContents";
+
+type JournalDestination = "close" | "contents" | "lock" | "change";
 
 const blankPage: DiaryPage = { entry: "", title: "" };
 
@@ -119,9 +123,10 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
-  const [exitRequest, setExitRequest] = useState<"close" | "contents">();
-  const pendingExit = useRef<"close" | "contents" | undefined>(undefined);
-  const [closeAfterEdit, setCloseAfterEdit] = useState(false);
+  const [exitRequest, setExitRequest] = useState<JournalDestination>();
+  const pendingExit = useRef<JournalDestination | undefined>(undefined);
+  const [afterEdit, setAfterEdit] = useState<Exclude<JournalDestination, "contents">>();
+  const [settingsAnchor, setSettingsAnchor] = useState<AnchorRect | null>(null);
   const navigating = useRef(false);
   const saving = useRef<Promise<void> | undefined>(undefined);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -226,10 +231,10 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     setExitRequest(undefined);
     const destination = pendingExit.current;
     pendingExit.current = undefined;
-    if (destination === "close") setCloseAfterEdit(true);
-    else if (destination === "contents") toContents();
+    if (destination === "contents") toContents();
+    else if (destination) setAfterEdit(destination);
   };
-  const requestExit = (destination: "close" | "contents") => {
+  const requestExit = (destination: JournalDestination) => {
     if (busy) return;
     if (editing || draft.pendingCommit()) {
       if (!editing) {
@@ -241,19 +246,24 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       return;
     }
     if (destination === "close") onClose();
-    else void navigate(toContents);
+    else if (destination === "contents") void navigate(toContents);
+    else void navigate(() => journal.lock(destination === "change"));
   };
   const closeJournal = () => requestExit("close");
   // Both the browser's history and Android's hardware Back use the same guard.
-  const blockNavigation = !!editing || !!draft.pendingCommit() || (busy && !closeAfterEdit);
+  const blockNavigation = !!editing || !!draft.pendingCommit() || (busy && !afterEdit);
   useBrowserBackGuard(blockNavigation, () => requestExit("close"));
   usePreventRemove(blockNavigation, () => requestExit("close"));
-  const closeAfterSave = useEffectEvent(() => { setCloseAfterEdit(false); onClose(); });
+  const completeAfterSave = useEffectEvent(() => {
+    setAfterEdit(undefined);
+    if (afterEdit === "close") onClose();
+    else if (afterEdit) void navigate(() => journal.lock(afterEdit === "change"));
+  });
   useEffect(() => {
-    if (!closeAfterEdit || blockNavigation || busy) return;
-    const frame = requestAnimationFrame(() => closeAfterSave());
+    if (!afterEdit || blockNavigation || busy) return;
+    const frame = requestAnimationFrame(() => completeAfterSave());
     return () => cancelAnimationFrame(frame);
-  }, [closeAfterEdit, blockNavigation, busy]);
+  }, [afterEdit, blockNavigation, busy]);
 
   const showPage = (target: PageAddress, play: PlayTurn, direction: number, turns?: number) => {
     void navigate(async () => {
@@ -407,21 +417,33 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   <Pressable accessibilityRole="button" onPress={confirm}><Text style={g.label}>Discard changes</Text></Pressable>
                   <Pressable accessibilityRole="button" onPress={() => setConfirmation(undefined)}><Text style={g.label}>Cancel</Text></Pressable>
                 </View>}
-                {front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
-                  <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
-                    disabled={!journal.ready || busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
-                </View>}
-                {!front && <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop }]}>
-                    <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
-                      onChange={applyFormatting} />
-                    <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
+                <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop, flexWrap: "wrap" }]}>
+                  {front
+                    ? <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
+                      disabled={!journal.ready || busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
+                    : <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
+                      onChange={applyFormatting} />}
+                  <View style={{ flexDirection: "row", alignItems: "center", marginLeft: "auto" }}>
+                    {!front && <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
                         <Path d="M12 5v15M3 5.5c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V19c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0zM6 9h3m-3 3h3m6-3h3m-3 3h3" fill="none"
                           stroke={theme.colors.onBackground} strokeWidth={1.8} strokeLinecap="round" />
                       </Svg>
+                    </Pressable>}
+                    <Pressable accessibilityRole="button" accessibilityLabel="Journal settings"
+                      accessibilityState={{ expanded: !!settingsAnchor, disabled: busy }}
+                      disabled={busy} style={spread.glossaryButton}
+                      onPress={event => event.currentTarget.measureInWindow((x, y, width, height) =>
+                        setSettingsAnchor({ x, y, width, height }))}>
+                      <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={25} tintColor={theme.colors.onBackground} />
                     </Pressable>
-                  </View>}
+                  </View>
+                </View>
+                {settingsAnchor && <OptionPopover anchor={settingsAnchor} onClose={() => setSettingsAnchor(null)}>
+                  <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("lock"); }}>Lock journal</ActionButton>
+                  <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery code</ActionButton>
+                </OptionPopover>}
                 <JournalSpread key={name} themeName={name}
                   canGoBack={!confirmation && !editing && !busy && draft.ready && (front ? indexPage > 0 : true)}
                   canGoNext={!confirmation && !editing && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
@@ -451,10 +473,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                     }} /> : <>{writingPage(number, false)}{writingPage(number + 1, true)}</>}
                 </JournalSpread>
                 {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
-                {front && <View style={g.stack}>
-                  <ActionButton variant="quiet" disabled={busy} onPress={() => { void navigate(() => journal.lock()); }}>Lock journal</ActionButton>
-                  <ActionButton variant="quiet" disabled={busy} onPress={() => { void navigate(() => journal.lock(true)); }}>Change password & recovery code</ActionButton>
-                </View>}
               </View>
               <JournalTesting journal={journal} />
             </ScrollView>

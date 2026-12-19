@@ -26,9 +26,7 @@ function fixture(response) {
         require: (name) =>
           name.endsWith("/diagnostics")
             ? { reportError() {} }
-            : name.includes("developmentAccess")
-              ? { developmentBrowserHeaders: () => ({}) }
-              : (cache["src/services/api.ts"] ?? load("src/services/api.ts")),
+            : (cache["src/services/api.ts"] ?? load("src/services/api.ts")),
         fetch: async (url, request) => {
           calls.push({ url, request });
           if (response instanceof Error) throw response;

@@ -26,7 +26,6 @@ function render(status, access) {
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ signOut() {} }) };
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
-    if (name.endsWith("/developmentAccess")) return { canTrySubscriptionPreview: () => false };
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };
     throw Error(name);
   } });

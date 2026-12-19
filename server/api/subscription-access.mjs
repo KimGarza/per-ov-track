@@ -2,22 +2,6 @@ import { flagRepeatedSignup } from './signup-flags.mjs';
 import { emailAccessKey, provisionAccount, accountForSubject, accountForEmail, freeAccessFor, verifiedEmail } from './accounts.mjs';
 import { fetchBillingStatus } from './billing.mjs';
 
-// Origin is only a development scope check, not proof of an authentic browser/app.
-export function allowsDevelopmentBrowser(event, environment, enabled) {
-  let origin;
-  try {
-    origin = new URL(event.headers?.origin);
-  } catch {
-    return false;
-  }
-  return (
-    environment === 'dev' &&
-    enabled === 'true' &&
-    event.headers?.['x-crimson-dev-browser'] === '1' &&
-    ['http:', 'https:'].includes(origin.protocol) &&
-    ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
-  );
-}
 export const isPaidRoute = (path) =>
   !path.endsWith('/users/me/sync') && /\/(?:cycle|sync)(?:\/|$)/.test(path);
 export async function verifyAndSaveAccess({
@@ -27,7 +11,6 @@ export async function verifyAndSaveAccess({
   apiKey,
   environment,
   fetchImpl,
-  developmentBrowser = false,
   freeAccessKey,
   emailVerified = false,
   identities,
@@ -36,8 +19,6 @@ export async function verifyAndSaveAccess({
 }) {
   if (!['dev', 'stage', 'prod'].includes(environment))
     throw new Error('Billing environment not configured');
-  if (developmentBrowser && environment !== 'dev')
-    throw new Error('Development access forbidden');
   const claims = { sub: userId, email, email_verified: emailVerified, identities, 'cognito:username': username };
   const setup = await db.connect();
   let billingId;
@@ -56,14 +37,7 @@ export async function verifyAndSaveAccess({
   // No connection or account lock is held while waiting for the billing provider.
   let status;
   let billingError;
-  if (developmentBrowser) {
-    status = {
-      active: true,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-      sandbox: true,
-      productId: 'development_browser',
-    };
-  } else if (apiKey) {
+  if (apiKey || billingVerifier) {
     try {
       status = billingVerifier
         ? await billingVerifier(billingId)
@@ -81,7 +55,7 @@ export async function verifyAndSaveAccess({
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const signupEmailKey = environment === 'prod' && freeAccessKey && verifiedEmail(emailVerified) && typeof email === 'string'
+    const signupEmailKey = freeAccessKey && verifiedEmail(emailVerified) && typeof email === 'string'
       ? emailAccessKey(email, freeAccessKey) : undefined;
     const { user, created } = await provisionAccount(client, claims, { signupEmailKey });
     if (user.billing_id !== billingId) throw new Error('Billing identity changed');
@@ -92,10 +66,8 @@ export async function verifyAndSaveAccess({
     if (status?.active && !(Date.parse(status.expiresAt) > Date.parse(serverNow))) {
       status = { ...status, active: false };
     }
-    const subscriptionActive = status?.active === true && !developmentBrowser;
-    const accessKind = developmentBrowser && status?.active
-      ? 'development'
-      : subscriptionActive
+    const subscriptionActive = status?.active === true;
+    const accessKind = subscriptionActive
         ? 'subscription'
         : free?.active
           ? 'free'

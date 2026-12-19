@@ -43,7 +43,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
     let count = 0;
     let previous = 0;
     const shortcut = (event: KeyboardEvent) => {
-      if (!event.shiftKey || event.altKey || event.metaKey || event.repeat ||
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat ||
         (event.code !== "Space" && event.key !== " ")) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable=true]")) return;
       event.preventDefault();

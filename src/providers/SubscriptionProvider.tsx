@@ -22,9 +22,7 @@ import {
 import { AppState } from "react-native";
 import { useAuth } from "./AuthProvider";
 import { ApiError, apiGet, apiPost } from "@/src/services/api";
-import { isDevelopmentBrowser } from "@/src/services/developmentAccess";
 import {
-  developmentAccess,
   resolveSubscriptionAccess,
   type AccessStatus,
 } from "@/src/services/subscriptionAccess";
@@ -44,12 +42,9 @@ export function useSubscription() {
 }
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { session, termsAccepted, requireTerms } = useAuth();
-  const local = !!session && isDevelopmentBrowser();
   const sessionFamily = session ? decodeProfile(session.idToken).origin_jti : undefined;
-  const [status, setStatus] = useState<Status>(local ? "active" : "loading");
-  const [access, setAccess] = useState<AccessStatus | null>(
-    local ? developmentAccess : null,
-  );
+  const [status, setStatus] = useState<Status>("loading");
+  const [access, setAccess] = useState<AccessStatus | null>(null);
   const [previewFamily, setPreviewFamily] = useState<string>();
   const request = useRef(0);
   const expiryVersion = useRef(0);
@@ -66,10 +61,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const currentSession = await refreshSession(session);
       if (!currentSession)
         throw new ApiError(401, "http", "Sign in again to check access.");
-      const preview = local && termsAccepted ? await apiGet<AccessStatus | null>("/billing/dev-preview", {
-        token: currentSession.idToken,
-      }).catch(() => null) : null;
-      let result = preview ?? await resolveSubscriptionAccess(currentSession.idToken, () =>
+      let result = await resolveSubscriptionAccess(currentSession.idToken, () =>
         apiGet<AccessStatus>("/billing/status?device=" + device, {
           token: currentSession.idToken,
         }),
@@ -175,7 +167,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setAccess(null);
       return null;
     }
-  }, [session, requireTerms, local, termsAccepted, sessionFamily]);
+  }, [session, requireTerms, termsAccepted, sessionFamily]);
   const refresh = useCallback(
     function refreshAccess(fresh = false): Promise<AccessStatus | null> {
       if (inFlight.current)
