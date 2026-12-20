@@ -8,7 +8,7 @@ import { ActionButton } from "./ActionButton";
 import { ThemedInput } from "./ThemedInput";
 import { useAppTheme } from "./ThemeProvider";
 import type { useEncryptedJournal } from "@/hooks/useEncryptedJournal";
-import { newRecovery } from "@/src/services/journalCrypto";
+import { newRecovery, validJournalPassword, journalPasswordRequirement } from "@/src/services/journalCrypto";
 import { simulateJournal, type JournalFault } from "@/src/services/sync/engine";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync } from "@/src/providers/SyncProvider";
@@ -29,10 +29,10 @@ const silver = {
   lock: require("../assets/images/gothic-sanctuary/journal-lock.webp"),
 };
 
-function Eye({ shown, onPress, compact = false }: { shown: boolean; onPress: () => void; compact?: boolean }) {
+function Eye({ shown, onPress, compact = false, height = 44 }: { shown: boolean; onPress: () => void; compact?: boolean; height?: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"} onPress={onPress}
     hitSlop={compact ? { left: 6, right: 6 } : undefined}
-    style={{ minWidth: compact ? 28 : 40, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+    style={{ minWidth: compact ? 28 : 40, minHeight: height, alignItems: "center", justifyContent: "center" }}>
     <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
       <Path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" stroke="#604538" strokeWidth={1.7} fill="none" />
       <Circle cx={12} cy={12} r={3} stroke="#604538" strokeWidth={1.7} fill="none" />
@@ -51,15 +51,13 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   // Match the visible hardcover height to the open spread (1033/1170).
   // The closed illustrations include a ribbon below the hardcover.
   const openHeight = width / bookRatio;
-  const coverHeight = openHeight * (1033 / 1170) / (name === "sanctuary" ? 1260 / 1448 : 1205 / 1448);
-  const coverWidth = coverHeight * 1086 / 1448;
+  const naturalCoverHeight = openHeight * (1033 / 1170) / (name === "sanctuary" ? 1260 / 1448 : 1205 / 1448);
+  const naturalCoverWidth = naturalCoverHeight * 1086 / 1448;
   const artwork = name === "sanctuary" ? silver : gold;
   // Both illustrations place the window on the centerline; it ends at ~53%
   // of the image. Anchor the field independently of its unlock button.
   const passwordHeight = 46;
   const keyHeight = passwordHeight + 8;
-  const keyWidth = Math.min(36, coverWidth * 0.15);
-  const lockSize = coverWidth * 0.105;
   const [secret, setSecret] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -69,6 +67,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [glow] = useState(() => new Animated.Value(0));
   const [opening] = useState(() => new Animated.Value(0));
@@ -93,17 +92,35 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   const setup = panel === "create" || panel === "change" || recover;
   const failed = journal.keyError || journal.migrationError;
   const normal = !failed && !recover && (panel === "unlock" || unlocking || animating);
+  const creating = !failed && panel === "create" && !code;
+  // On narrow devices two fields need a little more room than a single unlock
+  // field. Keep the whole cover proportional rather than letting fields overflow.
+  const coverHeight = creating ? Math.min(Math.max(naturalCoverHeight, 340), (viewport.width - 24) * 1448 / 1086) : naturalCoverHeight;
+  const coverWidth = creating ? coverHeight * 1086 / 1448 : naturalCoverWidth;
+  const keyWidth = Math.min(36, coverWidth * 0.15);
+  const lockSize = coverWidth * 0.105;
+  const createHeight = coverHeight < 405 ? 34 : 42;
+  const createGap = coverHeight < 405 ? 4 : 7;
+  const createFont = coverWidth < 300 ? 11 : 14;
+  const missingPassword = submitted && !validJournalPassword(password);
+  const mismatched = submitted && password !== confirmation;
   const field = (label: string, value: string, change: (input: string) => void) => <View>
     <Text style={g.label}>{label}</Text>
-    <ThemedInput accessibilityLabel={label} editable={!busy} secureTextEntry={!show} value={value}
-      onChangeText={change} autoCapitalize="none" autoCorrect={false} accessory={<Eye shown={show} onPress={() => setShow(!show)} />} />
+    <ThemedInput accessibilityLabel={label} editable={!busy} secureTextEntry={!show} value={value} maskWithAsterisks
+      onChangeText={change} autoCapitalize="none" autoCorrect={false}
+      frameStyle={{ backgroundColor: "#EAD9B7" }} texture={paper}
+      style={{ color: "#4C3329", paddingHorizontal: 7 }}
+      error={label === "Confirm password" ? mismatched : label.includes("journal password") && missingPassword}
+      accessory={<Eye shown={show} onPress={() => setShow(!show)} />} />
   </View>;
 
   async function submit() {
     if (busy || animating || (panel === "loading")) return;
     setError("");
-    if (setup && password.length < 12) return setError("Use at least 12 characters.");
-    if (setup && password !== confirmation) return setError("The passwords don’t match.");
+    if (setup) {
+      setSubmitted(true);
+      if (!validJournalPassword(password) || password !== confirmation) return;
+    }
     if (panel !== "create" && !secret) return;
     setBusy(true);
     try {
@@ -129,7 +146,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={{ width: "100%", maxWidth: width + 24, alignSelf: "center", flex: 1 }}>
           <JournalHeader width={width} inset={width * bookLeftInset(name)} onClose={onClose} busy={busy || animating} />
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 }}>
+          <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 }}>
             <Animated.View style={{ alignSelf: "center", width: coverWidth, height: coverHeight,
               marginTop: openHeight * bookTopInset(name) - coverHeight * 0.026,
               opacity: opening.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
@@ -158,9 +175,34 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                 <Text accessibilityRole="link" onPress={() => { if (!busy && !animating) { setSecret(""); setError(""); setRecover(true); } }}
                   style={{ color: "#FFF2DF", fontSize: coverWidth < 220 ? 10 : 12, textAlign: "right", textDecorationLine: "underline" }}>Use recovery code</Text>
               </View>}
+              {creating && <View style={{ position: "absolute", top: "55%", left: "24%", width: "52%", gap: createGap }}>
+                {([
+                  { label: "Create journal password", value: password, change: setPassword, error: missingPassword },
+                  { label: "Confirm password", value: confirmation, change: setConfirmation, error: mismatched },
+                ]).map(({ label, value, change, error: invalid }, index) => <View key={label} style={{ height: createHeight }}>
+                  <ThemedInput maskWithAsterisks maskHeight={createHeight - 2} maskFontSize={createFont}
+                    accessibilityLabel={label} placeholder={index === 0 && coverWidth < 420 ? "Create password" : label} placeholderTextColor="#725748"
+                    editable={!busy} secureTextEntry={!show} value={value} autoCapitalize="none" autoCorrect={false}
+                    onChangeText={change} onSubmitEditing={index === 1 ? () => { void submit(); } : undefined}
+                    returnKeyType={index === 1 ? "go" : "next"} error={invalid}
+                    frameStyle={{ backgroundColor: "#EAD9B7", minHeight: createHeight, height: createHeight }} texture={paper}
+                    style={{ color: "#4C3329", paddingHorizontal: 7, paddingVertical: 0, fontSize: createFont }}
+                    accessory={<Eye shown={show} compact height={createHeight - 2} onPress={() => setShow(!show)} />} />
+                  {index === 1 && <Pressable accessibilityRole="button" accessibilityLabel="Continue journal password setup" disabled={busy}
+                    onPress={() => { void submit(); }} hitSlop={5} style={{ position: "absolute", left: "100%", marginLeft: 4,
+                      top: -3, width: Math.min(30, coverWidth * 0.08), height: createHeight + 6, justifyContent: "center" }}>
+                    <Image source={artwork.key} resizeMode="contain" accessible={false} style={{ width: "100%", height: "100%" }} />
+                  </Pressable>}
+                </View>)}
+              </View>}
             </Animated.View>
             {normal && !!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
-            {!normal && <View style={{ width: "100%", maxWidth: 420, gap: 10 }}>
+            {creating && <View style={{ width: "100%", maxWidth: 420, gap: 2 }}>
+              {missingPassword && <Text accessibilityRole="alert" style={g.errorText}>• {journalPasswordRequirement}</Text>}
+              {mismatched && <Text accessibilityRole="alert" style={g.errorText}>• The passwords don’t match.</Text>}
+              {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
+            </View>}
+            {!normal && !creating && <View style={{ width: "100%", maxWidth: 420, gap: 10 }}>
               {failed ? <>
                 <Text style={g.caption}>Couldn’t finish loading your journal. Your saved pages are preserved.</Text>
                 <ActionButton onPress={() => { setUnlocking(false); onUnlockFailed(); void journal.retry(); }}>Retry</ActionButton>
@@ -169,7 +211,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                   <Text style={g.label}>Save your new recovery code</Text>
                   <Text selectable style={g.body}>{code}</Text>
                   <ActionButton variant="quiet" onPress={() => {
-                    void setStringAsync(code).then(success => { if (!success) throw Error("Clipboard unavailable"); setCopied(true); })
+                    void setStringAsync(code).then((success: boolean) => { if (!success) throw Error("Clipboard unavailable"); setCopied(true); })
                       .catch(() => setError("Select the code and copy it manually."));
                   }}>{copied ? "Copied" : "Copy recovery code"}</ActionButton>
                   <Text style={g.caption}>Keep it somewhere private. If you lose both your password and code and have no unlocked device, we can’t recover your journal.</Text>
@@ -180,7 +222,8 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                   {setup && <>
                     {field(panel === "create" ? "Create journal password" : "New journal password", password, setPassword)}
                     {field("Confirm password", confirmation, setConfirmation)}
-                    <Text style={g.caption}>Use at least 12 characters. This password protects your journal separately from your account.</Text>
+                    {missingPassword && <Text accessibilityRole="alert" style={g.errorText}>• {journalPasswordRequirement}</Text>}
+                    {mismatched && <Text accessibilityRole="alert" style={g.errorText}>• The passwords don’t match.</Text>}
                   </>}
                 </>}
                 <ActionButton disabled={busy || (panel !== "create" && !secret)} onPress={() => { void submit(); }}>
@@ -224,7 +267,7 @@ export function JournalTesting({ journal }: { journal: Journal }) {
     ["Simulate unreadable page on next open", "corrupt"], ["Conflict on next saved page", "conflict"],
     ["Concurrent refresh attempts", "concurrent"], ["Server unavailable", "server"], ["Pause sync", "pause"], ["Resume and reset", "resume"], ["Force successful refresh attempt", "refresh"],
     ["Reject next refresh", "reject"], ["Refresh timeout", "timeout"], ["Fail next sync", "offline"],
-    ["Lose next write response", "drop"], ["Delay next write", "delay"], ["Fail next draft save", "local"],
+    ["Lose next write response", "drop"], ["Delay next write", "delay"], ["Fail next local save", "local"],
     ["Interrupt next migration", "migration"],
   ];
   return <View>

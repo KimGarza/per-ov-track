@@ -23,10 +23,12 @@ export function MonthNavigation({
   onChange,
   onTitlePress,
   headerActions,
+  navigation,
 }: {
   month: Date;
   onChange: (month: Date) => void;
   onTitlePress?: () => void;
+  navigation?: { title: string; subtitle?: string; previous?: () => void; next?: () => void; unit: "cycle" | "month" };
   headerActions?: {
     leading: ReactNode;
     trailing: ReactNode;
@@ -38,11 +40,11 @@ export function MonthNavigation({
 }) {
   const { theme } = useAppTheme();
   const s = useMemo(() => createStyles(theme), [theme]);
-  const monthLabel = month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const monthLabel = navigation?.title ?? month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const title = (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${monthLabel}, open calendar`}
+      accessibilityRole={onTitlePress ? "button" : "header"}
+      accessibilityLabel={onTitlePress ? `${monthLabel}, open calendar` : monthLabel}
       onPress={onTitlePress}
       disabled={!onTitlePress}
       style={s.monthTitle}
@@ -71,17 +73,18 @@ export function MonthNavigation({
         </Text>
         <TitleFlourish small mirrored compact={headerActions?.compact} />
       </View>
+      {navigation?.subtitle && <Text style={{ fontSize: 12, textAlign: "center", color: theme.colors.text }}>{navigation.subtitle}</Text>}
     </Pressable>
   );
   const previous = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Previous month"
-      onPress={() =>
-        onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))
-      }
+      accessibilityLabel={`Previous ${navigation?.unit ?? "month"}`}
+      disabled={!!navigation && !navigation.previous}
+      accessibilityState={{ disabled: !!navigation && !navigation.previous }}
+      onPress={navigation ? navigation.previous : () => onChange(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
       hitSlop={headerActions?.compact ? { left: 4, right: 4 } : undefined}
-      style={[s.arrow, headerActions?.compact && s.compactArrow]}
+      style={[s.arrow, headerActions?.compact && s.compactArrow, !!navigation && !navigation.previous && { opacity: theme.opacity.disabled }]}
     >
       <Text style={s.arrowText}>‹</Text>
     </Pressable>
@@ -89,12 +92,12 @@ export function MonthNavigation({
   const next = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Next month"
-      onPress={() =>
-        onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))
-      }
+      accessibilityLabel={`Next ${navigation?.unit ?? "month"}`}
+      disabled={!!navigation && !navigation.next}
+      accessibilityState={{ disabled: !!navigation && !navigation.next }}
+      onPress={navigation ? navigation.next : () => onChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
       hitSlop={headerActions?.compact ? { left: 4, right: 4 } : undefined}
-      style={[s.arrow, headerActions?.compact && s.compactArrow]}
+      style={[s.arrow, headerActions?.compact && s.compactArrow, !!navigation && !navigation.next && { opacity: theme.opacity.disabled }]}
     >
       <Text style={s.arrowText}>›</Text>
     </Pressable>

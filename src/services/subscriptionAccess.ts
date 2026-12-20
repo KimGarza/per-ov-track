@@ -13,6 +13,11 @@ export type AccessStatus = {
   serverNow?: string;
   planPromptSeen?: boolean;
   billingId?: string;
+  billingStore?: "app_store" | "play_store" | null;
+  renewalCanceled?: boolean;
+  refundPolicyLimited?: boolean;
+  refundWindowEndsAt?: string | null;
+  refundWindowOpen?: boolean;
 };
 export async function resolveSubscriptionAccess(
   token: string | undefined,

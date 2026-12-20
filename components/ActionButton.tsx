@@ -9,8 +9,8 @@ function mixHex(start: string, end: string, fraction: number) {
   if (!a || !b || a.length !== 3 || b.length !== 3) return start;
   return '#' + a.map((value, i) => Math.round(value + (b[i] - value) * fraction).toString(16).padStart(2, '0')).join('');
 }
-export function ActionButton({ children, onPress, disabled, variant = 'outline', style }: {
-  children: ReactNode; onPress: () => void; disabled?: boolean; variant?: Variant; style?: StyleProp<ViewStyle>;
+export function ActionButton({ children, onPress, disabled, variant = 'outline', style, leading }: {
+  children: ReactNode; onPress: () => void; disabled?: boolean; variant?: Variant; style?: StyleProp<ViewStyle>; leading?: ReactNode;
 }) {
   const { theme, styles: g } = useAppTheme();
   const [focused, setFocused] = useState(false);
@@ -29,6 +29,8 @@ export function ActionButton({ children, onPress, disabled, variant = 'outline',
     {gradient && <View style={{ pointerEvents: "none", position: 'absolute', inset: 0, flexDirection: 'row' }}>
       {Array.from({ length: 32 }, (_, i) => <View key={i} style={{ flex: 1, backgroundColor: mixHex(from, to, i / 31) }} />)}
     </View>}
-    <Text style={{ color: danger ? c.onDanger : gradient ? c.primaryActionText : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>
+    {leading ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {leading}<Text style={{ color: danger ? c.onDanger : gradient ? c.primaryActionText : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>
+    </View> : <Text style={{ color: danger ? c.onDanger : gradient ? c.primaryActionText : c.text, fontSize: 14, fontWeight: '600' }}>{children}</Text>}
   </Pressable>;
 }

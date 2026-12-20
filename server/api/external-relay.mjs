@@ -11,7 +11,7 @@ import {
   SecretsManagerClient,
   GetSecretValueCommand,
 } from '@aws-sdk/client-secrets-manager';
-import { fetchBillingStatus } from './billing.mjs';
+import { cancelDeletedAccountRenewals, fetchBillingStatus } from './billing.mjs';
 // IAM-only, outside the VPC. No database permissions and no public function URL.
 const options = {
   maxAttempts: 1,
@@ -58,7 +58,9 @@ async function setPermanentPassword(client, username, password) {
 }
 export async function handler(event) {
   if (event.requestContext) throw new Error('IAM invocation required');
-  if (event.operation === 'billing') {
+  if (event.operation === 'billing' || event.operation === 'billing-deletion') {
+    if (event.operation === 'billing-deletion' && process.env.APP_ENV !== 'prod')
+      throw new Error('Real subscription cancellation is unavailable outside production');
     if (typeof event.billingId !== 'string' || event.billingId.length > 200)
       throw new Error('Invalid billing identity');
     const secret = await new SecretsManagerClient(options).send(
@@ -66,7 +68,7 @@ export async function handler(event) {
         SecretId: process.env.REVENUECAT_SECRET_ARN,
       }),
     );
-    return fetchBillingStatus({
+    return (event.operation === 'billing-deletion' ? cancelDeletedAccountRenewals : fetchBillingStatus)({
       userId: event.billingId,
       apiKey: JSON.parse(secret.SecretString).apiKey,
       allowSandbox: process.env.APP_ENV !== 'prod',

@@ -19,9 +19,9 @@ export function Encouragement({ day }: { day: string }) {
   const verse = dailyVerse(day);
   return <View style={g.encouragement}><Text style={g.eyebrow}>✝ A little encouragement</Text><Text style={[g.body, { fontFamily: g.sectionHeading.fontFamily }]}>{verse.text}</Text><Text style={g.scriptureReference}>{verse.reference} · KJV</Text></View>;
 }
-export function FlowerMood({ mood, selected = false, small = false }: { mood: string; selected?: boolean; small?: boolean }) {
+export function FlowerMood({ mood, selected = false, small = false, inlineSize }: { mood: string; selected?: boolean; small?: boolean; inlineSize?: number }) {
   const { theme } = useAppTheme();
-  const size = small ? 32 : theme.forms.flowerSize;
+  const size = inlineSize ?? (small ? 32 : theme.forms.flowerSize);
   const sleepy = mood === 'Calm' || mood === 'Tired';
   const worried = mood === 'Emotional' || mood === 'Anxious';
   const ink = theme.colors.text;
@@ -33,7 +33,7 @@ export function FlowerMood({ mood, selected = false, small = false }: { mood: st
       </View>
       <View style={{ width: size * 0.15, height: size * 0.09, marginTop: size * 0.06, borderBottomWidth: worried ? 0 : 1, borderTopWidth: worried ? 1 : 0, borderColor: ink, borderRadius: size }} />
     </View>
-    {mood === 'Tired' && <Text style={{ position: 'absolute', top: -4, right: 0, color: ink, fontSize: small ? 8 : 11 }}>zᶻ</Text>}
+    {mood === 'Tired' && <Text style={{ position: 'absolute', top: -4, right: 0, color: ink, fontSize: inlineSize ? Math.max(5, inlineSize * 0.26) : small ? 8 : 11 }}>zᶻ</Text>}
     {mood === 'Emotional' && <View style={{ position: 'absolute', right: size * 0.23, top: size * 0.53, width: size * 0.05, height: size * 0.1, borderRadius: size, backgroundColor: theme.colors.rose }} />}
   </View>;
 }

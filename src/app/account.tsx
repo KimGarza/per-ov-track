@@ -1,7 +1,8 @@
+import { SurfacePage, backToPreviousScreen } from "@/components/SurfacePage";
 import { LegalViewer } from "@/components/LegalPage";
 import { useCallback, useRef, useState } from "react";
-import { Redirect, router, Stack } from "expo-router";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Redirect, Stack } from "expo-router";
+import { ScrollView, Text } from "react-native";
 import { AccountContent } from "@/components/AccountContent";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { PanelNavigationGuard } from "@/components/PanelNavigationGuard";
@@ -28,23 +29,17 @@ export default function AccountScreen() {
   );
   return (
     <PanelNavigationGuard.Provider value={registerGuard}>
-      <ScrollView style={g.screen} contentContainerStyle={g.content}>
-        <Stack.Screen options={{
-          headerShown: true,
-          title: section === "account-options" ? "Account options" : section === "password" ? "Change password" :
-            section === "delete-account" ? "Delete account" : "My Account",
-          headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={12} onPress={() => {
-            if (guard.current) return guard.current();
-            if (section === "account") {
-              if (router.canGoBack()) router.back();
-              else router.replace("/");
-              return;
-            }
-            setSection(section === "password" || section === "delete-account" ? "account-options" : "account");
-          }}><Text style={[g.label, { fontSize: 24 }]}>←</Text></Pressable>,
-        }} />
+      <SurfacePage onBack={() => {
+        if (guard.current) return guard.current();
+        if (section === "account") return backToPreviousScreen();
+        setSection(section === "password" || section === "delete-account" ? "account-options" : "account");
+      }}>
+      <ScrollView contentContainerStyle={g.content} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={g.heading}>{section === "account-options" ? "Account options" :
+          section === "password" ? "Change password" : section === "delete-account" ? "Delete account" : "My Account"}</Text>
         <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={setSection} />
       </ScrollView>
+      </SurfacePage>
     </PanelNavigationGuard.Provider>
   );
 }

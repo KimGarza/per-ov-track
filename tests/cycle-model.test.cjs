@@ -118,7 +118,7 @@ test("pregnancy/postpartum/hormonal contraception suppress ordinary cycle estima
   );
   assert.equal(d.days["2026-10-01"], "menstrual");
 });
-test("suspected ovulation suggests a future period without inventing a historical start; stale anchors stop projecting", () => {
+test("suspected ovulation suggests a future period without inventing a historical start; stale anchors continue projecting with uncertainty", () => {
   const d = data();
   d.days["2026-10-01"] = "ovulation";
   const result = cycleTimeline(d, config, today, month);
@@ -128,8 +128,8 @@ test("suspected ovulation suggests a future period without inventing a historica
   const old = start(data(), "2026-01-01");
   const stale = cycleTimeline(old, config, today, month);
   assert.equal(stale.stale, true);
-  assert.equal(stale.nextPeriodStart, undefined);
-  assert.equal(Object.keys(stale.predicted).length, 0);
+  assert.ok(stale.nextPeriodStart > today);
+  assert.ok(Object.keys(stale.predicted).length > 0);
 });
 test("reported starts across missed months preserve the observed gap instead of dividing it into invented cycles; explicit end dates alone teach duration", () => {
   const d = start(start(data(), "2026-08-01"), "2026-10-01");

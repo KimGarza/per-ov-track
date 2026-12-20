@@ -7,7 +7,7 @@ import { acceptTermsVersion, currentTerms, termsStatus } from './terms.mjs';
 import { exportAccountPage } from './account-export.mjs';
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
-import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion } from './account-deletion.mjs';
+import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion, processBillingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, emailAccessKey, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
@@ -34,6 +34,7 @@ import { handleUnifiedSync } from './unified-sync.mjs';
 import { accountJournalKeyService } from './journal-account-key.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
 import { handleAccountSecurityRoutes } from './account-security-routes.mjs';
+import { cancelDeletedAccountRenewals } from './billing.mjs';
 import { consumeDeletionGrant } from './account-deletion-verification.mjs';
 import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
 
@@ -101,6 +102,12 @@ async function relay(operation, payload) {
   );
   if (result.FunctionError) throw new Error('External service unavailable');
   return JSON.parse(new TextDecoder().decode(result.Payload));
+}
+async function cancelDeletionBilling(billingId) {
+  if (process.env.APP_ENV !== 'prod') throw new Error('Live cancellation unavailable');
+  if (process.env.EXTERNAL_RELAY_NAME) return relay('billing-deletion', { billingId });
+  const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
+  return cancelDeletedAccountRenewals({ userId: billingId, apiKey: JSON.parse(secret.SecretString).apiKey });
 }
 async function recoveryServices(db, accountBound = false) {
   return {
@@ -200,14 +207,24 @@ export async function handler(event) {
   ) {
     const db = await rawPool();
     const subject = await claimPendingDeletion(db);
-    if (!subject) return json(200, { processed: 0 });
+    let processed = 0;
+    let failed = false;
     try {
-      await finishDeletion(db, subject, deleteIdentity);
-      return json(200, { processed: 1 });
+      if (subject) { await finishDeletion(db, subject, deleteIdentity); processed++; }
     } catch (error) {
+      failed = true;
       console.error('Scheduled deletion deferred', { name: error.name, code: error.code });
-      return json(503, { error: 'Deletion deferred' });
     }
+    if (process.env.APP_ENV === 'prod') {
+      try {
+        if (await processBillingDeletion(db, cancelDeletionBilling)) processed++;
+        await db.query("DELETE FROM billing_refund_history WHERE refunded_at<=NOW()-INTERVAL '365 days'");
+      } catch (error) {
+        failed = true;
+        console.error('Scheduled billing cleanup deferred', { name: error.name, code: error.code });
+      }
+    }
+    return json(failed ? 503 : 200, { processed });
   }
   if (
     event?.internalOperation === 'support-maintenance' &&
@@ -671,7 +688,7 @@ export async function handler(event) {
       const secret = recent ? undefined : await freeAccessKey();
       const requested = await requestDeletion(
         db, authSubject, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
-        { authorize: recent ? undefined : (client, accountSubject) => consumeDeletionGrant(client, {
+        { queueBilling: process.env.APP_ENV === 'prod', authorize: recent ? undefined : (client, accountSubject) => consumeDeletionGrant(client, {
           secret, session: [authSubject, tokenFamily], grant, accountSubject,
         }) },
       );
@@ -682,10 +699,10 @@ export async function handler(event) {
     }
     try {
       await finishDeletion(db, authSubject, deleteIdentity);
-      return json(200, { deleted: true, ...(appleDisconnectRequired && { appleDisconnectRequired }) });
+      return json(200, { deleted: true, ...(appleDisconnectRequired && { appleDisconnectRequired }), ...(process.env.APP_ENV === 'prod' && { billingCleanupQueued: true }) });
     } catch (error) {
       console.error('Account deletion pending', { name: error.name });
-      return json(202, { deleted: false, pending: true, ...(appleDisconnectRequired && { appleDisconnectRequired }) });
+      return json(202, { deleted: false, pending: true, ...(appleDisconnectRequired && { appleDisconnectRequired }), ...(process.env.APP_ENV === 'prod' && { billingCleanupQueued: true }) });
     }
   }
   if (method === 'PATCH' && path.endsWith('/users/me')) {

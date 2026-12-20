@@ -1,4 +1,5 @@
-import { Link, Stack } from 'expo-router';
+import { Link } from 'expo-router';
+import { SurfacePage } from '@/components/SurfacePage';
 import { StyleSheet } from 'react-native';
 
 import { useAppTheme } from '@/components/ThemeProvider';
@@ -7,16 +8,15 @@ import { Text, View } from '@/components/Themed';
 export default function NotFoundScreen() {
   const { theme } = useAppTheme();
   return (
-    <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
+    <SurfacePage>
+      <View style={[styles.container, { backgroundColor: theme.colors.surface }]}>
         <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
 
         <Link href="/" style={styles.link}>
           <Text style={[styles.linkText, { color: theme.colors.rose }]}>Go to home screen!</Text>
         </Link>
       </View>
-    </>
+    </SurfacePage>
   );
 }
 

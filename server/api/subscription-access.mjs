@@ -1,5 +1,6 @@
 import { flagRepeatedSignup } from './signup-flags.mjs';
 import { emailAccessKey, provisionAccount, accountForSubject, accountForEmail, freeAccessFor, verifiedEmail } from './accounts.mjs';
+import { refundPolicy } from './refund-policy.mjs';
 import { fetchBillingStatus } from './billing.mjs';
 
 export const isPaidRoute = (path) =>
@@ -67,6 +68,9 @@ export async function verifyAndSaveAccess({
       status = { ...status, active: false };
     }
     const subscriptionActive = status?.active === true;
+    const billingPolicy = environment === 'prod' ? await refundPolicy(client, {
+      emailKey: freeAccessKey && user.email && verifiedEmail(user.email_verified) ? emailAccessKey(user.email, freeAccessKey) : signupEmailKey, secret: freeAccessKey, status, now: serverNow,
+    }) : {};
     const accessKind = subscriptionActive
         ? 'subscription'
         : free?.active
@@ -123,6 +127,7 @@ export async function verifyAndSaveAccess({
       serverNow,
       planPromptSeen: user.plan_prompt_seen,
       billingId: user.billing_id,
+      ...billingPolicy,
     };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

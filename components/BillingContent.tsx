@@ -1,7 +1,7 @@
 import { HistoryModal } from "./HistoryModal";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
-import { canTrySubscriptionPreview } from "@/src/services/developmentAccess";
+import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
@@ -21,7 +21,8 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
-export function BillingContent({ paywall = false, trialOption }: { paywall?: boolean; trialOption?: ReactNode }) {
+import { StoreBillingActions } from "./StoreBillingActions";
+export function BillingContent({ paywall = false, trialOption, paywallPreview }: { paywall?: boolean; trialOption?: ReactNode; paywallPreview?: { armed: boolean; clear: () => void } }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -36,25 +37,10 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const [previewMode, setPreviewMode] = useState(false);
+  const panelPreview = useSubscriptionPreviewShortcut(session?.journalLogin, !paywall);
+  const shortcut = paywall ? paywallPreview : panelPreview;
+  const previewMode = shortcut?.armed === true;
   const [managePreview, setManagePreview] = useState(false);
-  useEffect(() => {
-    if (!session || !canTrySubscriptionPreview()) return;
-    let count = 0;
-    let previous = 0;
-    const shortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat ||
-        (event.code !== "Space" && event.key !== " ")) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable=true]")) return;
-      event.preventDefault();
-      const now = performance.now();
-      count = now - previous > 1500 ? 1 : count + 1;
-      previous = now;
-      if (count === 3) { setPreviewMode(true); count = 0; }
-    };
-    window.addEventListener("keydown", shortcut, true);
-    return () => window.removeEventListener("keydown", shortcut, true);
-  }, [session]);
   const previewing = previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
     if (!session || locked.current) return;
@@ -87,7 +73,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
       await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
       await refresh(true);
       if (action === "end") {
-        setPreviewMode(false);
+        shortcut?.clear();
         setManagePreview(false);
       }
     } catch (error) {
@@ -99,7 +85,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
   };
   const run = useCallback(
     async (
-      operation: "load" | "manage" | "purchase" | "recover",
+      operation: "load" | "purchase" | "recover" | "manage",
       item?: PurchasesPackage,
     ) => {
       if (locked.current || !userId) return;
@@ -112,11 +98,13 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
       setBusy(true);
       setMessage("");
       try {
-        if (operation === "purchase" && item && !unavailable)
+        if (operation === "purchase" && item && !unavailable) {
+          await refresh(true); // Capture verified refunds before a new purchase replaces the current transaction.
           await buyPackage(userId, item);
+        }
+        if (operation === "manage" && testMode && !unavailable) await manageBilling(userId);
         if (operation === "recover" && !unavailable)
           await reconcileBilling(userId, true);
-        if (operation === "manage" && !unavailable) await manageBilling(userId);
         // Only server verification can unlock tracking, including after a test purchase.
         const verified = await refresh(operation !== "load");
         if (!mounted.current) return;
@@ -165,7 +153,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
         if (mounted.current) setBusy(false);
       }
     },
-    [userId, unavailable, refresh],
+    [userId, unavailable, refresh, testMode],
   );
   useEffect(() => {
     mounted.current = true;
@@ -244,16 +232,13 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
         </ActionButton>}
         <ActionButton variant="quiet" disabled={busy} onPress={() => { void updatePreview("end"); }}>End preview</ActionButton>
       </>}
-      {!previewing && !paywall && paid && (
-        <ActionButton
-          disabled={busy || !!unavailable}
-          onPress={() => {
-            void run("manage");
-          }}
-        >
-          Manage subscription
-        </ActionButton>
+      {!previewing && !!testMode && paid && !unavailable && <ActionButton disabled={busy} onPress={() => void run("manage")}>Manage test subscription</ActionButton>}
+      {!previewing && !testMode && (paid || access?.billingStore || access?.refundPolicyLimited) && (
+        <StoreBillingActions access={access} disabled={busy} />
       )}
+      {!previewing && !testMode && !paid && !access?.billingStore && !access?.refundPolicyLimited && <Text style={g.caption}>
+        Refund requests for the latest payment are intended for the first 48 hours through your store. Three verified refunds in 12 months end the discretionary refund window. Store refund rights remain available.
+      </Text>}
       {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…

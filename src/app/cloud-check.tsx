@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
+import { SurfacePage } from "@/components/SurfacePage";
 import { ActionButton } from "@/components/ActionButton";
 import { Text } from "@/components/Themed";
 import { useAppTheme } from "@/components/ThemeProvider";
-import { Stack, Redirect } from "expo-router";
+import { Redirect } from "expo-router";
 import { checkApiHealth, getApiBaseUrl } from "@/src/services/api";
 
 export default function CloudCheckScreen() {
@@ -27,8 +28,7 @@ export default function CloudCheckScreen() {
   }
   if (!__DEV__) return <Redirect href="/" />;
   return (
-    <ScrollView style={g.screen} contentContainerStyle={[g.content, g.stack]}>
-      <Stack.Screen options={{ title: "Cloud connection test" }} />
+    <SurfacePage><ScrollView contentContainerStyle={[g.content, g.stack]}>
       <Text style={g.sectionHeading}>
         Crimson Rhythm cloud connection
       </Text>
@@ -57,6 +57,6 @@ export default function CloudCheckScreen() {
         This checks API Gateway → Lambda only. It does not access PostgreSQL or
         send personal data.
       </Text>
-    </ScrollView>
+    </ScrollView></SurfacePage>
   );
 }

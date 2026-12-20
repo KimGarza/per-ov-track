@@ -24,6 +24,7 @@ function render(status, access) {
     if (name.endsWith("/Themed")) return { Text: Container };
     if (name.endsWith("/ActionButton")) return { ActionButton: Button };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ signOut() {} }) };
+    if (name.endsWith("/useSubscriptionPreviewShortcut")) return { useSubscriptionPreviewShortcut: () => ({ armed: false, clear() {} }) };
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };

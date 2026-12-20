@@ -143,9 +143,14 @@ export async function unlockDevice(account: string, vault: DeviceVault, secret: 
   return attachLegacy(account, vault, current);
 }
 
+export const journalPasswordRequirement = "At least 4 non-space characters";
+export function validJournalPassword(password: string) {
+  return Array.from(password).filter(character => !/\s/u.test(character)).length >= 4;
+}
+
 export async function makeDeviceVault(account: string, password: string, recovery: string,
   current?: JournalKey, previous?: JournalKey) {
-  if (password.length < 12) throw Error("Use at least 12 characters.");
+  if (!validJournalPassword(password)) throw Error(journalPasswordRequirement + ".");
   const key: JournalKey = current ?? { id: randomUUID(), key: await AESEncryptionKey.import(await getRandomBytesAsync(32)), previous };
   const vault: DeviceVault = {
     version: 1, scheme: "device-v2", revision: randomUUID(), keyId: key.id,

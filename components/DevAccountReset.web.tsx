@@ -19,10 +19,10 @@ export function DevAccountReset() {
     let presses = 0;
     let lastPress = 0;
     const handleKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.shiftKey || event.code !== 'Space' || event.repeat) return;
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.code !== 'Space' || event.repeat) return;
       event.preventDefault();
       const now = Date.now();
-      presses = now - lastPress > 1200 ? 1 : presses + 1;
+      presses = now - lastPress > 1500 ? 1 : presses + 1;
       lastPress = now;
       if (presses === 3) {
         presses = 0;

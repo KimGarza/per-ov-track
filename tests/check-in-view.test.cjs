@@ -158,10 +158,9 @@ test("past day opens read-only with saved values and an Edit action", () => {
   for (const label of ["Menstrual", "Ovulation", "Symptoms", "Calm", "Anxious"])
     assert.ok(html.includes(label));
 });
-test("today opens directly in the shared check-in form with encouragement and Save check-in", () => {
+test("today opens directly in the shared check-in form without encouragement and with Save check-in", () => {
   const html = render(cycle.dateKey(new Date()));
   for (const text of [
-    "A little encouragement",
     "Menstrual",
     "Ovulation",
     "Neither",
@@ -178,6 +177,7 @@ test("today opens directly in the shared check-in form with encouragement and Sa
   ])
     assert.ok(html.includes(text), text);
   assert.match(html, /<textarea/);
+  assert.doesNotMatch(html, /A little encouragement/);
 });
 
 test("future days show a forecast state without editing controls", () => {

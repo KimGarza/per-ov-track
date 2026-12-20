@@ -1,7 +1,7 @@
 {
   "privacy": {
-    "version": "2026-12-17",
-    "effectiveDate": "December 17, 2026",
+    "version": "2026-12-20",
+    "effectiveDate": "December 20, 2026",
     "operator": "Kim Garza",
     "contact": "support@crimsonrhythm.app",
     "sections": [
@@ -19,7 +19,7 @@
       ],
       [
         "Billing, support, and security",
-        "Apple or Google processes in-app payments. We use product and purchase information, subscription state, and an app billing identifier to manage and restore access. We use a keyed identifier derived from your email and the original free-access dates to prevent repeat free trials. We keep limited records of completed signups and deletions, and may flag repeated account recreation for review. We receive your email and the details you send when you contact support. We use IP addresses for rate limiting public verification-code and password-recovery requests, and keep temporary account verification, recovery, and security records."
+        "Apple or Google processes in-app payments. We use product and purchase information, subscription state, and an app billing identifier to manage and restore access. We use a keyed identifier derived from your email and the original free-access dates to prevent repeat free trials. We keep limited records of completed signups and deletions, and may flag repeated account recreation for review. We receive your email and the details you send when you contact support. We use IP addresses for rate limiting public verification-code and password-recovery requests, and keep temporary account verification, recovery, and security records. We also keep keyed refund transaction identifiers and refund timestamps for up to 12 months to identify repeated refunds. If the discretionary refund limit is reached, we retain a keyed email identifier and the date the limit was reached for as long as needed to enforce that limit, subject to applicable law."
       ],
       [
         "Service providers and storage",
@@ -35,7 +35,7 @@
       ],
       [
         "Delete your account",
-        "Open My Account, then Account options, then Delete account. You can also email us from your registered email with the subject Account deletion. We may verify ownership. Deletion removes active app account records and synced cycle and journal entries. We keep limited deletion records to prevent old sessions from restoring the account, and a separate keyed email identifier and original free-access dates to prevent repeated trials. These records contain no cycle or journal entries. Apple and Google subscriptions must be canceled separately through the store."
+        "Open My Account, then Account options, then Delete account. You can also email us from your registered email with the subject Account deletion. We may verify ownership. Deletion removes active app account records and synced cycle and journal entries. We keep limited deletion records to prevent old sessions from restoring the account, and a separate keyed email identifier and original free-access dates to prevent repeated trials. These records contain no cycle or journal entries. We temporarily retain the billing identifier needed to request cancellation of Google Play renewals and remove it after processing. Cancel Apple renewals through Apple before deleting your account. Confirm cancellation with the purchasing store. The store controls refund decisions. Keyed refund-limit records may survive account deletion; they do not include health or journal data."
       ],
       [
         "Requests and policy changes",
