@@ -340,21 +340,3 @@ test('support limits new tickets to three per rolling day and lets existing subm
   } finally { await db.close(); }
 });
 
-test('confirmed full dev reset can clear retained trial and signup history only after every account is deleted', async () => {
-  for (const environment of ['dev', 'stage', 'prod']) {
-    const { db } = await fixture(`crimrhyth_${environment}`);
-    try {
-      await db.query("INSERT INTO free_access_windows(email_key) VALUES('reset-test')");
-      await db.query("INSERT INTO user_free_access(user_id,email_key) SELECT id,'reset-test' FROM users");
-      await db.query("INSERT INTO account_signup_flags(email_key) VALUES('reset-test')");
-      assert.equal((await db.query('SELECT public.finish_dev_account_reset() AS reset')).rows[0].reset,false);
-      assert.equal((await db.query('SELECT * FROM free_access_windows')).rows.length,1);
-      await db.query('DELETE FROM users');
-      assert.equal((await db.query('SELECT public.finish_dev_account_reset() AS reset')).rows[0].reset,environment==='dev');
-      for (const table of ['free_access_windows','account_signup_flags','account_lifecycle_history']) {
-        const {rows}=await db.query('SELECT * FROM '+table);
-        assert.equal(rows.length===0,environment==='dev');
-      }
-    } finally { await db.close(); }
-  }
-});

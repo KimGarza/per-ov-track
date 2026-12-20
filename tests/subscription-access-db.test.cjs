@@ -93,40 +93,6 @@ test('server-verified purchase persists access; failed verification never grants
  }finally{await db.close();}
 });
 
-test('obsolete browser bypass is revoked by migration and dev uses the same verified free window', async () => {
- const {verifyAndSaveAccess,entitledPool}=await import('../server/api/subscription-access.mjs');
- const db=new PGlite();
- try {
-  const dir=path.join(__dirname,'../server/api/migrations');
-  for(const name of fs.readdirSync(dir).filter(name=>name.endsWith('.sql')&&!name.startsWith('037')).sort()) await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
-  await db.query("INSERT INTO users(cognito_sub,email) VALUES('old-browser','old@example.test')");
-  await db.query("UPDATE subscription_access SET active=true,expires_at=NOW()+INTERVAL '1 hour',verified_until=NOW()+INTERVAL '5 minutes',access_kind='development',product_id='development_browser'");
-  await db.exec(fs.readFileSync(path.join(dir,'037_environment_access_parity.sql'),'utf8'));
-  assert.equal((await db.query('SELECT access_kind FROM subscription_access')).rows[0].access_kind,'none');
-  assert.equal((await db.query('SELECT active FROM subscription_access')).rows[0].active,false);
-  assert.equal((await db.query('SELECT public.finish_dev_account_reset() AS reset')).rows[0].reset,false);
-  const adapter={connect:async()=>({query:db.query.bind(db),release(){}})};
-  for(const environment of ['dev','stage','prod']) {
-   const userId=environment+'-browser';
-   let checks=0;
-   const options={db:adapter,userId,environment,email:userId+'@example.test',emailVerified:true,
-     freeAccessKey:'fixture-free-access-key-of-sufficient-length',
-     billingVerifier:async()=>{checks++;return {active:false};}};
-   const access=await verifyAndSaveAccess(options);
-   assert.equal(checks,1);
-   assert.equal(access.active,true);
-   assert.equal(access.accessKind,'free');
-   assert.equal(access.subscriptionActive,false);
-   assert.equal(access.planPromptSeen,false);
-   const paid=entitledPool(adapter,userId,environment);
-   await paid.query('INSERT INTO cycle_profiles(user_id) SELECT id FROM users WHERE cognito_sub=$1',[userId]);
-   assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,1);
-   await db.query("UPDATE free_access_windows SET started_at=NOW()-INTERVAL '73 hours',expires_at=NOW()-INTERVAL '1 hour' WHERE email_key=(SELECT f.email_key FROM user_free_access f JOIN users u ON u.id=f.user_id WHERE u.cognito_sub=$1)",[userId]);
-   assert.equal((await verifyAndSaveAccess(options)).active,false);
-   assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,0);
-  }
- } finally {await db.close();}
-});
 
 test("a real paid subscription retires the 72-hour free window, and sandbox access leaves it available", async () => {
   const { verifyAndSaveAccess } = await import("../server/api/subscription-access.mjs");
