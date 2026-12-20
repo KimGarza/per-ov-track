@@ -294,14 +294,14 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       origin_jti: 'delete-session', auth_time: Math.floor(Date.now() / 1000),
     });
     assert.equal(deferredDeletion.statusCode, 202);
-    assert.deepEqual(JSON.parse(deferredDeletion.body), { deleted: false, pending: true, appleDisconnectRequired: true });
+    assert.deepEqual(JSON.parse(deferredDeletion.body), { deleted: false, pending: true, appleDisconnectRequired: true, billingCleanupQueued: true });
     deferDeleteIdentity = false;
     const completedDeletion = await invoke('DELETE', '/users/me', {
       origin_jti: 'delete-session-retry', auth_time: Math.floor(Date.now() / 1000),
       'cognito:username': 'SignInWithApple_linked-apple',
     });
     assert.equal(completedDeletion.statusCode, 200);
-    assert.deepEqual(JSON.parse(completedDeletion.body), { deleted: true, appleDisconnectRequired: true });
+    assert.deepEqual(JSON.parse(completedDeletion.body), { deleted: true, appleDisconnectRequired: true, billingCleanupQueued: true });
     const otherSession = {origin_jti: 'previously-issued-session'};
     assert.equal((await invoke('POST', '/users/me/sync', otherSession)).statusCode, 403);
     assert.equal((await invoke('GET', '/billing/status', otherSession)).statusCode, 403);
