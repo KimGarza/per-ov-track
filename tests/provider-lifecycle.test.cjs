@@ -208,8 +208,6 @@ function subscriptionFixture() {
       return { billingUnavailableReason: () => true };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session }) };
     if (name.endsWith("/api")) return { ApiError, apiGet: () => reply() };
-    if (name.includes("developmentAccess"))
-      return { isDevelopmentBrowser: () => false };
     if (name.includes("subscriptionAccess"))
       return { resolveSubscriptionAccess: (_, f) => f() };
     throw Error(name);

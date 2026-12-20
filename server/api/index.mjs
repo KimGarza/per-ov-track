@@ -12,7 +12,6 @@ import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, emailAccessKey, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
-  allowsDevelopmentBrowser,
   entitledPool,
   isPaidRoute,
   verifyAndSaveAccess,
@@ -159,10 +158,18 @@ export async function handler(event) {
     if (!(action === 'scan' && ['database', 'pool'].includes(source) &&
           (cursor == null || (typeof cursor === 'string' && cursor.length <= 4096))) &&
         !(action === 'delete' && typeof sub === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(sub) &&
-          confirmation === 'DELETE ALL DEV USERS'))
+          confirmation === 'DELETE ALL DEV USERS') &&
+        !(action === 'finish' && confirmation === 'DELETE ALL DEV USERS'))
       return json(400, { error: 'Invalid dev reset request' });
     try {
       const db = await rawPool();
+      if (action === 'finish') {
+        const remaining = await relay('list-dev-reset-subjects', {});
+        if (remaining.subjects?.length || remaining.next)
+          return json(409, { error: 'Dev identities still exist' });
+        const { rows: [result] } = await db.query('SELECT public.finish_dev_account_reset() AS reset');
+        return result?.reset ? json(200, { reset: true }) : json(409, { error: 'Dev accounts still exist' });
+      }
       if (action === 'delete') {
         await requestDeletion(db, sub, null, { reopenCompleted: true });
         // Resolve by stable subject so missing or stale usernames cannot block cleanup.
@@ -349,13 +356,8 @@ export async function handler(event) {
   const verifyAccess = async () => {
     if (!verifiedEmail(claims.email_verified))
       throw new Error('Verified email required');
-    const developmentBrowser = allowsDevelopmentBrowser(
-      event,
-      process.env.APP_ENV,
-      process.env.DEV_BROWSER_BYPASS,
-    );
     let apiKey;
-    if (!developmentBrowser && process.env.REVENUECAT_SECRET_ARN) {
+    if (process.env.REVENUECAT_SECRET_ARN) {
       try {
         const secret = await secrets.send(
           new GetSecretValueCommand({
@@ -376,7 +378,6 @@ export async function handler(event) {
       identities: claims.identities,
       apiKey,
       environment: process.env.APP_ENV,
-      developmentBrowser,
       freeAccessKey: await freeAccessKey(),
       billingVerifier: process.env.EXTERNAL_RELAY_NAME
         ? (billingId) => relay('billing', { billingId })
@@ -588,7 +589,7 @@ export async function handler(event) {
       try {
         await client.query('BEGIN');
         const secret = await freeAccessKey();
-        const signupEmailKey = process.env.APP_ENV === 'prod' && secret ? emailAccessKey(claims.email, secret) : undefined;
+        const signupEmailKey = secret ? emailAccessKey(claims.email, secret) : undefined;
         const { user, created } = await provisionAccount(client, identityClaims, {
           hasNativePassword: profile?.hasNativePassword, signupEmailKey,
         });

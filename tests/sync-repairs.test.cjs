@@ -295,7 +295,7 @@ function engine() {
               ? require("../server/api/sync-rules.mjs")
               : n.includes("diagnostics")
                 ? { reportError() {} }
-                : { developmentBrowserHeaders: () => ({}) },
+                : {},
       fetch: (...args) => handler(...args),
       setTimeout,
       clearTimeout,

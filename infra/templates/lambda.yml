@@ -152,7 +152,6 @@ Resources:
           APP_ENV: !Ref env
           EXTERNAL_RELAY_NAME: !Ref ExternalRelay
           FREE_ACCESS_SECRET_ARN: !Ref FreeAccessIdentityKey
-          DEV_BROWSER_BYPASS: !If [IsDevelopment, 'true', 'false']
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
           REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId
           REVENUECAT_SECRET_ARN: !Ref RevenueCatSecretArn

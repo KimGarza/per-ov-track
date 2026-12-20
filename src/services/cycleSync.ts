@@ -1,5 +1,4 @@
 import { hasJournal } from "@/server/api/sync-rules.mjs";
-import { developmentBrowserHeaders } from "@/src/services/developmentAccess";
 import { clearDataRange } from "@/utils/clearCycleData";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { BleedingAmount, CycleData, DischargeObservation } from "@/utils/cycle";
@@ -218,7 +217,6 @@ export async function syncAccount(
     const response = await fetch(`${api}${url}`, {
       ...init,
       headers: {
-        ...developmentBrowserHeaders(),
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },

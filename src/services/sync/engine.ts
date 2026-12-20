@@ -8,7 +8,6 @@ import {
   networkLock,
   deleteStore,
 } from "./storage";
-import { developmentBrowserHeaders } from "../developmentAccess";
 const journalDay = (key: string) => /^(?:journal|journal-history):(\d{4}-\d{2}-\d{2}):/.exec(key)?.[1];
 export type JournalFault = "corrupt" | "conflict" | "concurrent" | "missing" | "mismatch" | "server" | "pause" | "offline" | "drop" | "delay" | "local" | "migration" | "reject" | "refresh" | "timeout";
 const faults = new Map<string, Set<JournalFault>>();
@@ -325,7 +324,6 @@ export async function request(
       method: body === undefined ? "GET" : "POST",
       signal: abort.signal,
       headers: {
-        ...developmentBrowserHeaders(),
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },

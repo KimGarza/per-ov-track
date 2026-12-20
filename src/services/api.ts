@@ -1,5 +1,4 @@
 import { reportError } from "./diagnostics";
-import { developmentBrowserHeaders } from "@/src/services/developmentAccess";
 /**
  * Base URL is the HTTPS API Gateway stage URL, e.g. https://<api-id>.execute-api.us-east-1.amazonaws.com/dev
  * Expo inlines EXPO_PUBLIC_* at bundle time. This is public configuration, never a secret.
@@ -62,7 +61,6 @@ async function apiRequest<T>(
         ...(options.body === undefined
           ? {}
           : { "Content-Type": "application/json" }),
-        ...developmentBrowserHeaders(),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       signal: controller.signal,

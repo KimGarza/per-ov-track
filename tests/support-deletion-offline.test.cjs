@@ -214,17 +214,17 @@ test('deletion email codes verify once and confirmation is bound to the original
 });
 
 
-test('the latest Terms wording exercise publishes in dev and preserves earlier acceptance', async () => {
-  for (const environment of ['dev', 'stage']) {
+test('all environments publish the canonical Terms and preserve archived acceptance', async () => {
+  for (const environment of ['dev', 'stage', 'prod']) {
     const { db, adapter } = await fixture(`crimrhyth_${environment}`);
     try {
       const { acceptTermsVersion, currentTerms, termsStatus } = await import('../server/api/terms.mjs');
-      const target = environment === 'dev' ? '2026-12-18-dev-2' : '2026-12-17';
+      const target = '2026-12-17';
       assert.equal((await currentTerms(adapter)).version, target);
       if (environment === 'dev') {
         await db.query("UPDATE terms_publication SET version='2026-12-18-dev-1' WHERE singleton");
         assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), true);
-        await db.query("UPDATE terms_publication SET version='2026-12-18-dev-2' WHERE singleton");
+        await db.query("UPDATE terms_publication SET version='2026-12-17' WHERE singleton");
         assert.deepEqual(await termsStatus(adapter, 'one'), { termsAccepted: false, termsUpdateRequired: true });
         assert.equal(await acceptTermsVersion(adapter, 'one', '2026-12-18-dev-1'), false);
       }
@@ -339,3 +339,4 @@ test('support limits new tickets to three per rolling day and lets existing subm
     assert.equal((await receiveSupport(adapter, 'one', extra)).status, 202);
   } finally { await db.close(); }
 });
+

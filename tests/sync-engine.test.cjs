@@ -36,7 +36,7 @@ function fixture() {
               ? { randomUUID }
               : n === "./storage"
                 ? storage
-                : { developmentBrowserHeaders: () => ({}) },
+                : {},
       fetch: (...args) => handler(...args),
       setTimeout,
       clearTimeout,
