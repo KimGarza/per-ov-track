@@ -128,6 +128,8 @@ test("Account options preserve the mounted password form on Back and prevent dup
       useAuth: () => ({ profile: { sub: "account", email: "user@example.test" },
         session: { idToken: "token" }, signOut: async () => {} }),
     };
+    if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ access: { active: true, accessKind: "free" } }) };
+    if (name === "./StoreBillingActions") return { StoreBillingActions: "store-billing-actions" };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
     if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
     if (name.endsWith("/ActionButton")) return { ActionButton: "action" };

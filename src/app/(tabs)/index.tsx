@@ -42,7 +42,7 @@ import { useToday } from "@/components/useToday";
 import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import { dateKey, parseDate, type JournalEntry } from "@/utils/cycle";
 import { dailyVerse } from "@/utils/faith";
-import { cycleTimeline, cycleViewRange } from "@/utils/cycleModel";
+import { cycleTimeline, cycleSchedule, cycleViewRange, calendarHistoryStart, monthHasCycleData } from "@/utils/cycleModel";
 import { calendarViewLabels, calendarViewReducer, calendarViews, initialCalendarView, type CalendarView } from "@/utils/calendarView";
 import { ChapelArtworkCard } from "@/components/ChapelArtworkCard";
 import { router, useLocalSearchParams } from "expo-router";
@@ -105,7 +105,7 @@ export default function HomeScreen() {
   const [expanded, setExpanded] = useState(false);
   useOverlayHistory(expanded ? 1 : 0, () => setExpanded(false), true);
   const [preferenceError, setPreferenceError] = useState(false);
-  const [focus, setFocus] = useState(() => parseDate(today));
+  const [cycleFocus, setCycleFocus] = useState<string>();
   useEffect(() => {
     if (!preferenceKey) return;
     let active = true;
@@ -131,17 +131,18 @@ export default function HomeScreen() {
   const [selected, setSelected] = useState<string>();
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
+  const schedule = useMemo(() => cycleSchedule(data, onboarding, today), [data, onboarding, today]);
+  const historyStart = useMemo(() => calendarHistoryStart(profile?.accountCreatedAt, data, today), [profile?.accountCreatedAt, data, today]);
+  const currentCycle = schedule.ranges.find(range => range.start <= today && range.through >= today);
+  const cycle = cycleFocus ? schedule.ranges.find(range => range.anchor === cycleFocus) ?? currentCycle : currentCycle;
   const timeline = useMemo(
-    () => cycleTimeline(data, onboarding, today, month),
-    [data, onboarding, today, month],
+    () => cycleTimeline(data, onboarding, today, month, schedule),
+    [data, onboarding, today, month, schedule],
   );
   const predictions = timeline.predicted;
   const [editor, setEditor] = useState<Editor>(null);
-  const editorSettings = view === "cycle"
-    ? cycleViewRange(data, onboarding, today, focus)?.forecastSettings ?? onboarding
-    : onboarding;
-  const editorTimeline = editor && (editorSettings !== onboarding || !editor.day.startsWith(dateKey(month).slice(0, 7)))
-    ? cycleTimeline(data, editorSettings, today, parseDate(editor.day))
+  const editorTimeline = editor && !editor.day.startsWith(dateKey(month).slice(0, 7))
+    ? cycleTimeline(data, onboarding, today, parseDate(editor.day), schedule)
     : timeline;
   const [jumpOpen, setJumpOpen] = useState(false);
   const rows = Math.ceil(
@@ -165,17 +166,32 @@ export default function HomeScreen() {
     setEditor({ type: "day", day, field });
   };
   const changeMonth = (value: Date) => {
-    setFocus(value);
-    setMonth(new Date(value.getFullYear(), value.getMonth(), 1));
+    const next = dateKey(new Date(value.getFullYear(), value.getMonth(), 1));
+    if (next < historyStart) return;
+    setMonth(parseDate(next));
     setSelected(undefined);
   };
   const todayDate = parseDate(today);
+  const moveCycle = (start: string) => {
+    const next = cycleViewRange(data, onboarding, today, parseDate(start), schedule);
+    if (next) { setCycleFocus(next.anchor); setSelected(undefined); }
+  };
+  const previousMonth = dateKey(new Date(month.getFullYear(), month.getMonth() - 1, 1)) >= historyStart;
+  const cycleIndex = cycle ? schedule.ranges.indexOf(cycle) : -1;
+  const currentCycleIndex = currentCycle ? schedule.ranges.indexOf(currentCycle) : -1;
+  const cycleTitle = !cycle || cycle.estimatedStart ? "Cycle" : cycleIndex === currentCycleIndex ? "Current Cycle"
+    : cycleIndex > currentCycleIndex ? "Estimated Cycle"
+    : cycleIndex === currentCycleIndex - 1 ? "Last Cycle" : "Previous Cycle";
+  const cycleSubtitle = cycle && !cycle.estimatedStart
+    ? [cycle.start, cycle.through].map(day => parseDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })).join(" – ")
+      + (cycle.expected ? " · estimated" : "")
+    : undefined;
   const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
   const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
   const compactHeader = cardWidth < 400;
   const calendarHeaderInset = theme.spacing.lg;
   const titleInset = compactHeader ? Math.ceil(calendarHeaderInset * 0.7) : calendarHeaderInset;
-  const monthLabelLength = month.toLocaleDateString("en-US", { month: "long", year: "numeric" }).length;
+  const monthLabelLength = (view === "cycle" ? cycleTitle : month.toLocaleDateString("en-US", { month: "long", year: "numeric" })).length;
   const arrowWidth = compactHeader ? theme.layout.touchTarget - 8 : theme.layout.touchTarget;
   const flourishWidth = compactHeader ? monthFlourishWidth.compact : monthFlourishWidth.regular;
   const availableMonthWidth = cardWidth - titleInset * 2 - arrowWidth * 2 - flourishWidth * 2 - 10;
@@ -185,7 +201,7 @@ export default function HomeScreen() {
   );
   const bibleWidth = Math.min(188, Math.round(cardWidth * 0.29));
   const returnToToday = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Return to current month" onPress={() => changeMonth(todayDate)} style={s.todayControl}>
+    <Pressable accessibilityRole="button" accessibilityLabel={view === "cycle" ? "Return to current cycle" : "Return to current month"} onPress={() => view === "cycle" ? setCycleFocus(undefined) : changeMonth(todayDate)} style={s.todayControl}>
       <View style={s.todayLine} />
       <Text style={g.caption}>↺ Today</Text>
       <View style={s.todayLine} />
@@ -196,7 +212,16 @@ export default function HomeScreen() {
       <MonthNavigation
         month={month}
         onChange={changeMonth}
-        onTitlePress={() => setJumpOpen(true)}
+        onTitlePress={view === "cycle" ? undefined : () => setJumpOpen(true)}
+        navigation={view === "cycle" ? {
+          unit: "cycle", title: cycleTitle, subtitle: cycleSubtitle,
+          previous: cycle?.previous ? () => moveCycle(cycle.previous!) : undefined,
+          next: cycle?.next ? () => moveCycle(cycle.next!) : undefined,
+        } : {
+          unit: "month", title: month.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+          previous: previousMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)) : undefined,
+          next: () => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)),
+        }}
         headerActions={{
           compact: compactHeader,
           titleSize: monthTitleSize,
@@ -216,8 +241,8 @@ export default function HomeScreen() {
         }}
       />
       {returnToToday}
-      {monthsAhead >= 3 && !!timeline.projectedStarts.length && (
-        <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate the farther ahead you look.</Text>
+      {schedule.enabled && !!schedule.first && (schedule.stale || monthsAhead >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
+        <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate without recent logs or farther ahead.</Text>
       )}
     </>
   );
@@ -293,7 +318,7 @@ export default function HomeScreen() {
                       <Image accessible={false} source={require("../../../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
                       <Pressable accessibilityRole="button" accessibilityLabel="Close view options"
                         hitSlop={6} onPress={() => setExpanded(false)} style={s.closeViewOptions}>
-                        <Text style={[g.label, s.optionsText]}>×</Text>
+                        <Text style={[g.label, s.optionsText, { fontSize: 26 }]}>×</Text>
                       </Pressable>
                     </View>
                     <View style={s.optionsPicker}>
@@ -309,7 +334,7 @@ export default function HomeScreen() {
                                 if (nativeEvent.actionName === "setDefault") void saveDefaultView(option);
                               }}
                               onPress={() => {
-                                if (option === "cycle" && selected) setFocus(parseDate(selected));
+                                if (option === "cycle" && view !== "cycle") { setCycleFocus(undefined); setSelected(undefined); }
                                 dispatchView({ type: "select", value: option });
                               }}
                               onLongPress={() => void saveDefaultView(option)}
@@ -327,6 +352,7 @@ export default function HomeScreen() {
                               <Pressable
                                 accessibilityRole="button"
                                 onPress={() => { void saveDefaultView(option); }}
+                                hitSlop={{ top: 4, bottom: 8 }}
                                 style={s.setDefaultAction}
                               >
                                 <Text style={s.setDefaultLabel}>Set as default</Text>
@@ -359,6 +385,7 @@ export default function HomeScreen() {
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
                     {calendarHeader}
+                    {!monthHasCycleData(data, schedule, month) && <Text style={[g.caption, s.predictionNotice, { fontStyle: "italic" }]}>No logged cycles</Text>}
                     <View style={s.gridContent}>
                       <CalendarGrid
                         month={month}
@@ -385,7 +412,7 @@ export default function HomeScreen() {
                   <CardContour />
                   {calendarMoonlight}
                   {calendarHeader}
-                  <CalendarAgenda mode={view} focus={focus} today={today} data={data} settings={onboarding} onSelect={openDay} onNavigate={changeMonth} />
+                  <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} onSelect={openDay} />
                 </View>
               )}
               <Pressable
@@ -417,6 +444,7 @@ export default function HomeScreen() {
         key={jumpOpen ? dateKey(month) : "closed"}
         visible={jumpOpen}
         initial={month}
+        minDate={historyStart}
         onClose={() => setJumpOpen(false)}
         onJump={changeMonth}
       />
@@ -471,7 +499,7 @@ const createStyles = (theme: Theme, width: number) => {
       flexShrink: 1,
     },
     optionsPanel: { padding: 4, marginBottom: theme.spacing.sm, backgroundColor: c.viewOptions.background ?? c.surface, borderColor: c.viewOptions.border },
-    optionsInner: { padding: theme.spacing.sm, gap: theme.spacing.md, borderWidth: 1, borderColor: c.viewOptions.border, borderRadius: theme.radius.card - 4 },
+    optionsInner: { padding: theme.spacing.sm, gap: theme.spacing.xs, borderWidth: 1, borderColor: c.viewOptions.border, borderRadius: theme.radius.card - 4 },
     closeViewOptions: { position: "absolute", right: 0, top: 0, minWidth: 30, minHeight: 32, alignItems: "center", justifyContent: "center" },
     optionsTitle: { minHeight: 32, paddingHorizontal: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
     optionsHeading: { ...g.heading, color: c.viewOptions.text, fontSize: 22, fontStyle: "italic", textAlign: "center" },
@@ -481,12 +509,12 @@ const createStyles = (theme: Theme, width: number) => {
     viewTab: { flex: 1, gap: 2, minHeight: 54, paddingHorizontal: 2, alignItems: "center", justifyContent: "center" },
     activeView: { backgroundColor: c.viewOptions.selected, borderRadius: theme.radius.sm },
     defaultView: { flexDirection: "row", alignItems: "center", gap: 4 },
-    viewTabSelect: { width: "100%", minHeight: theme.layout.touchTarget, alignItems: "center", justifyContent: "center", gap: 2 },
+    viewTabSelect: { width: "100%", minHeight: 30, alignItems: "center", justifyContent: "center", gap: 2 },
     optionsText: { color: c.viewOptions.text },
-    setDefaultAction: { maxWidth: "100%", minHeight: theme.layout.touchTarget, alignItems: "center", justifyContent: "center" },
+    setDefaultAction: { maxWidth: "100%", minHeight: 26, alignItems: "center", justifyContent: "center" },
     setDefaultLabel: { paddingHorizontal: 5, paddingVertical: 3, borderWidth: 1, borderColor: c.viewOptions.actionBorder, borderRadius: theme.radius.sm, color: c.viewOptions.action, fontSize: 11, textAlign: "center" },
     calendarIcon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: 32, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderRadius: theme.radius.sm, boxShadow: `0 2px 5px ${c.cycleDataButtonShadowColor}` },
+    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: 32, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderRadius: theme.radius.sm, backgroundColor: c.cycleDataButtonFill, boxShadow: `0 2px 5px ${c.cycleDataButtonShadowColor}` },
     cycleDataLabel: { flexShrink: 1, fontSize: width < 360 ? theme.typography.caption - 1 : theme.forms.tagFontSize },
     todayControl: { alignSelf: "center", width: "64%", maxWidth: 320, minHeight: 28, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs },
     todayLine: { flex: 1, height: 1, backgroundColor: c.border },

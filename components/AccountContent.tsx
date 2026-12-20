@@ -4,6 +4,8 @@ import { hasRecentAuthentication, setSignedOutNotice } from "@/src/services/auth
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { removeAccountStore } from "@/src/services/sync/engine";
 import { ActionButton } from "@/components/ActionButton";
+import { StoreBillingActions } from "./StoreBillingActions";
+import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import { useAppTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { AuthenticationError } from "@/src/services/cognito";
@@ -46,6 +48,7 @@ export function AccountContent({
 }) {
   const { profile, session, reauthenticate, signOut, savePreferredName } = useAuth();
   const { theme, styles: g } = useAppTheme();
+  const { access } = useSubscription();
   const [showReauthentication, setShowReauthentication] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
@@ -123,7 +126,7 @@ export function AccountContent({
     if (Platform.OS === "web") {
       if (
         globalThis.confirm(
-          "Permanently delete your account and saved cycle data? This cannot be undone.",
+          "Permanently delete your account and saved cycle data? This cannot be undone. Apple renewals must be canceled with Apple; check your store before deleting.",
         )
       )
         confirm();
@@ -132,7 +135,7 @@ export function AccountContent({
     }
     Alert.alert(
       "Delete your account permanently?",
-      "This permanently deletes your Crimson Rhythm account and its saved cycle data. This cannot be undone. Internet is required.",
+      "This permanently deletes your account and saved data. Apple renewals must be canceled with Apple. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel", onPress: cancel },
         {
@@ -230,7 +233,7 @@ export function AccountContent({
     setDeleting(true);
     setMessage("");
     try {
-      const result = await apiDelete<{ deleted: boolean; pending?: boolean; appleDisconnectRequired?: boolean }>("/users/me", { token, body: grant ? { grant } : undefined });
+      const result = await apiDelete<{ deleted: boolean; pending?: boolean; appleDisconnectRequired?: boolean; billingCleanupQueued?: boolean }>("/users/me", { token, body: grant ? { grant } : undefined });
       if (!result.deleted && !result.pending) throw new Error("Account deletion was not confirmed.");
       // A durable pending deletion already disables account access.
       if (profile?.sub) {
@@ -245,6 +248,7 @@ export function AccountContent({
           `crimson-rhythm:cycle-onboarding:v1:${sub}:pending`,
           `crimson-rhythm:sync:v1:${sub}`,
           `crimson-rhythm:theme:v1:${sub}`,
+          `crimson:calendar-view:${sub}`,
         ]).catch(() => {});
         if (Platform.OS !== "web")
           await SecureStore.deleteItemAsync(`crimson.pin.${sub}`).catch(
@@ -252,11 +256,11 @@ export function AccountContent({
           );
       }
       if (active.current) {
-        if (result.pending) setSignedOutNotice("Your account is disabled and deletion is still processing.");
-        else if (result.appleDisconnectRequired) setSignedOutNotice("Your Crimson Rhythm account was deleted.");
-        if (result.appleDisconnectRequired) {
-          setSignedOutNotice("To disconnect Crimson Rhythm from Apple, go to Settings → your name → Sign in with Apple on iPhone, or account.apple.com → Sign-In & Security → Sign in with Apple on the web. Choose Crimson Rhythm and stop using Sign in with Apple.");
-        }
+        const notice = [result.pending ? "Your account is disabled and deletion is still processing." : "Your Crimson Rhythm account was deleted."];
+        if (result.billingCleanupQueued && (access?.billingStore === "play_store" || access?.offlineMode || !access)) notice.push("Google Play renewal cancellation was queued; check Google Play to confirm.");
+        if (access?.billingStore === "app_store" || access?.offlineMode || !access) notice.push("If you subscribed through Apple, cancel renewal in your Apple Account settings.");
+        if (result.appleDisconnectRequired) notice.push("To disconnect Crimson Rhythm from Apple, go to Settings → your name → Sign in with Apple on iPhone, or account.apple.com → Sign-In & Security → Sign in with Apple on the web. Choose Crimson Rhythm and stop using Sign in with Apple.");
+        setSignedOutNotice(notice.join(" "));
         await signOut().catch(() => {});
         router.replace("/welcome");
       }
@@ -402,9 +406,10 @@ export function AccountContent({
         <View style={{ gap: 16 }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be
-            undone. You may be asked to verify your sign-in. Deleting your account does not cancel a store subscription;
-            cancel it in Subscription / Billing first.
+            undone. You may be asked to verify your sign-in. Minimal keyed anti-abuse records may be retained separately from your account and health data.
           </Text>
+          {!access?.previewPlan && (access?.subscriptionActive || access?.billingStore || access?.offlineMode || !access) &&
+            <StoreBillingActions access={access} deletion disabled={busy || deleting} />}
           {(!showReauthentication || deleting) && <ActionButton
             variant="danger"
             disabled={busy || deleting}

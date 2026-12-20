@@ -34,8 +34,9 @@ export default function DeleteAccount() {
         Deletion removes your account, cycle and journal records, and database
         support messages. A keyed identifier and original free-access deadline
         remain for repeat-trial prevention. Delivered support email and backups
-        require separate processing. Deleting your account does not cancel an
-        Apple or Google subscription; cancel through the store.
+        require separate processing. A minimal keyed refund-abuse restriction may also be retained.
+        Google Play renewal cancellation is requested automatically during in-app deletion;
+        Apple subscriptions must be canceled through Apple. Store refund requests remain separate.
       </Text>
       <Text style={g.body}>
         If you used Sign in with Apple, you can also disconnect Crimson Rhythm

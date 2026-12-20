@@ -26,7 +26,7 @@ async function transaction(db, work) {
   }
 }
 
-export async function requestDeletion(db, sub, username = null, { reopenCompleted = false, authorize } = {}) {
+export async function requestDeletion(db, sub, username = null, { reopenCompleted = false, authorize, queueBilling = false } = {}) {
   return transaction(db, async (client) => {
     const { rows: [identity] } = await client.query(
       `SELECT u.cognito_sub FROM user_identities i JOIN users u ON u.id=i.user_id
@@ -52,6 +52,9 @@ export async function requestDeletion(db, sub, username = null, { reopenComplete
     const subjects = [...new Set([accountSub, sub, ...rows.map(row => row.provider_subject)])];
     const usernames = new Map(rows.map(row => [row.provider_subject, row.cognito_username]));
     if (username) usernames.set(sub, username);
+    if (queueBilling) await client.query(
+      `INSERT INTO billing_deletion_jobs(billing_id)
+       SELECT billing_id FROM users WHERE cognito_sub=$1 ON CONFLICT DO NOTHING`, [accountSub]);
     await client.query(
       "UPDATE users SET account_status='disabled' WHERE cognito_sub=$1",
       [accountSub],
@@ -111,4 +114,21 @@ export async function finishDeletion(db, sub, deleteIdentity) {
       [subjects],
     );
   });
+}
+
+// The billing job is created in the same transaction as account disablement,
+// but runs independently so a store outage never blocks data erasure.
+export async function processBillingDeletion(db, cancel, billingId) {
+  const { rows } = await db.query(`
+    UPDATE billing_deletion_jobs SET retry_at=NOW()+INTERVAL '5 minutes'
+    WHERE billing_id=(SELECT billing_id FROM billing_deletion_jobs
+      WHERE retry_at<=NOW() AND ($1::text IS NULL OR billing_id=$1)
+      ORDER BY retry_at,requested_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING billing_id`, [billingId ?? null]);
+  const job = rows[0];
+  if (!job) return false;
+  const result = await cancel(job.billing_id);
+  if (result?.completed !== true) throw new Error('Billing deletion pending');
+  await db.query('DELETE FROM billing_deletion_jobs WHERE billing_id=$1', [job.billing_id]);
+  return true;
 }

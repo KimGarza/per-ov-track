@@ -35,7 +35,7 @@ import { EntryTone, useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { EditSheet } from "./EditSheet";
 import { ActionButton } from "./ActionButton";
-import { Encouragement, FlowerMood, FormSectionHeading } from "./EntryControls";
+import { FlowerMood, FormSectionHeading } from "./EntryControls";
 
 function DayEditorForm({
   day,
@@ -317,7 +317,6 @@ function DayEditorForm({
           </Text>
           <Text style={g.body}>{record.entry.notes || "No saved notes"}</Text>
         </DraftReview>
-        <Encouragement day={day} />
         {past && (
           <Text style={g.caption}>
             {editing

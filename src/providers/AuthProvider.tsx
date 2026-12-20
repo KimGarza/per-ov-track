@@ -48,12 +48,13 @@ function accountStatus(error: unknown) {
 WebBrowser.maybeCompleteAuthSession();
 function sessionProfile(session: Session): Profile {
   const profile = decodeProfile(session.idToken);
-  return { ...profile, sub: session.accountSubject ?? profile.sub, preferredName: session.preferredName };
+  return { ...profile, sub: session.accountSubject ?? profile.sub, preferredName: session.preferredName, accountCreatedAt: session.accountCreatedAt };
 }
 
 function accountSession(session: Session, user: AccountResult["user"]): Session {
   return {
     ...session, accountSubject: user.account_subject ?? session.accountSubject,
+    accountCreatedAt: user.created_at ?? session.accountCreatedAt,
     preferredName: user.preferred_name, namePromptPending: user.name_prompt_pending === true,
   };
 }

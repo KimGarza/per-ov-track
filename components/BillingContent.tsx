@@ -21,6 +21,7 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
+import { StoreBillingActions } from "./StoreBillingActions";
 export function BillingContent({ paywall = false, trialOption, paywallPreview }: { paywall?: boolean; trialOption?: ReactNode; paywallPreview?: { armed: boolean; clear: () => void } }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
@@ -84,7 +85,7 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
   };
   const run = useCallback(
     async (
-      operation: "load" | "manage" | "purchase" | "recover",
+      operation: "load" | "purchase" | "recover" | "manage",
       item?: PurchasesPackage,
     ) => {
       if (locked.current || !userId) return;
@@ -97,11 +98,13 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
       setBusy(true);
       setMessage("");
       try {
-        if (operation === "purchase" && item && !unavailable)
+        if (operation === "purchase" && item && !unavailable) {
+          await refresh(true); // Capture verified refunds before a new purchase replaces the current transaction.
           await buyPackage(userId, item);
+        }
+        if (operation === "manage" && testMode && !unavailable) await manageBilling(userId);
         if (operation === "recover" && !unavailable)
           await reconcileBilling(userId, true);
-        if (operation === "manage" && !unavailable) await manageBilling(userId);
         // Only server verification can unlock tracking, including after a test purchase.
         const verified = await refresh(operation !== "load");
         if (!mounted.current) return;
@@ -150,7 +153,7 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
         if (mounted.current) setBusy(false);
       }
     },
-    [userId, unavailable, refresh],
+    [userId, unavailable, refresh, testMode],
   );
   useEffect(() => {
     mounted.current = true;
@@ -229,16 +232,13 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
         </ActionButton>}
         <ActionButton variant="quiet" disabled={busy} onPress={() => { void updatePreview("end"); }}>End preview</ActionButton>
       </>}
-      {!previewing && !paywall && paid && (
-        <ActionButton
-          disabled={busy || !!unavailable}
-          onPress={() => {
-            void run("manage");
-          }}
-        >
-          Manage subscription
-        </ActionButton>
+      {!previewing && !!testMode && paid && !unavailable && <ActionButton disabled={busy} onPress={() => void run("manage")}>Manage test subscription</ActionButton>}
+      {!previewing && !testMode && (paid || access?.billingStore || access?.refundPolicyLimited) && (
+        <StoreBillingActions access={access} disabled={busy} />
       )}
+      {!previewing && !testMode && !paid && !access?.billingStore && !access?.refundPolicyLimited && <Text style={g.caption}>
+        Refund requests for the latest payment are intended for the first 48 hours through your store. Three verified refunds in 12 months end the discretionary refund window. Store refund rights remain available.
+      </Text>}
       {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…

@@ -1,93 +1,96 @@
 import { Pressable, View } from "react-native";
+import type { ReactNode } from "react";
+import { SymbolView } from "expo-symbols";
 import { addDays, dateKey, daysBetween, otherSymptoms, parseDate, type CycleData } from "@/utils/cycle";
-import { cycleTimeline, cycleViewRange } from "@/utils/cycleModel";
+import { cycleTimeline, cycleSchedule, cycleViewRange, monthHasCycleData } from "@/utils/cycleModel";
 import type { CycleOnboarding } from "@/utils/onboarding";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
+import { bleedingColor, botanicalPeriodColor, DropMarker, FlowerMarker } from "./CycleMarkers";
+import { FlowerMood } from "./EntryControls";
 
-export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, onNavigate }: {
+export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, schedule = cycleSchedule(data, settings, today) }: {
   mode: "cycle" | "agenda";
   focus: Date;
   today: string;
   data: CycleData;
   settings: CycleOnboarding;
   onSelect: (day: string) => void;
-  onNavigate: (day: Date) => void;
+  schedule?: ReturnType<typeof cycleSchedule>;
 }) {
-  const { theme, styles: g } = useAppTheme();
+  const { theme, name, styles: g } = useAppTheme();
+  const c = theme.colors;
   const monthStart = dateKey(new Date(focus.getFullYear(), focus.getMonth(), 1));
   const monthEnd = dateKey(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
-  const cycle = mode === "cycle" ? cycleViewRange(data, settings, today, focus) : null;
-  const { previous, next, expected, estimatedStart } = cycle ?? {};
+  const cycle = mode === "cycle" ? cycleViewRange(data, settings, today, focus, schedule) : null;
   const from = mode === "cycle" ? cycle?.start : monthStart;
   const through = mode === "cycle" ? cycle?.through : monthEnd;
-  const forecastSettings = cycle?.forecastSettings ?? settings;
-  const cycleNavigation = mode === "cycle" && (
-    <View style={g.tagRow}>
-      {previous && <Pressable accessibilityRole="button" style={g.tag} onPress={() => onNavigate(parseDate(previous))}><Text style={g.tagText}>‹ Previous cycle</Text></Pressable>}
-      {next && <Pressable accessibilityRole="button" style={g.tag} onPress={() => onNavigate(parseDate(next))}><Text style={g.tagText}>Next cycle ›</Text></Pressable>}
-    </View>
-  );
   if (!from || !through || through < from)
-    return <View style={g.stack}>
-      {cycleNavigation}
-      <Text style={g.caption}>No cycle or check-in is available for this date yet.</Text>
-    </View>;
+    return <Text style={[g.caption, { fontStyle: "italic", textAlign: "center" }]}>No logged cycles</Text>;
 
   const timelines = new Map<string, ReturnType<typeof cycleTimeline>>();
-  const days = Array.from({ length: daysBetween(from, through) + 1 }, (_, i) => addDays(from, i));
+  // In exceptional multi-year gaps with predictions disabled, show recorded
+  // dates and range endpoints rather than mounting thousands of blank rows.
+  const days = daysBetween(from, through) <= 366
+    ? Array.from({ length: daysBetween(from, through) + 1 }, (_, i) => addDays(from, i))
+    : [...new Set([from, through, ...Object.keys({ ...data.days, ...data.observations, ...data.journal, ...data.diary })])]
+        .filter(day => day >= from && day <= through).sort();
   return <View>
-    {cycleNavigation}
-    {mode === "cycle" && <Text style={g.caption}>{from} – {through}{expected ? " · estimated end" : ""}</Text>}
-    {estimatedStart && <Text style={g.caption}>Starts at your first log. Your period start is still unknown.</Text>}
+    {(mode === "agenda" && !monthHasCycleData(data, schedule, focus) || !!cycle?.estimatedStart) &&
+      <Text style={[g.caption, { fontStyle: "italic", textAlign: "center" }]}>No logged cycles</Text>}
     {days.map((day) => {
       const monthKey = day.slice(0, 7);
       let timeline = timelines.get(monthKey);
       if (!timeline) {
-        timeline = cycleTimeline(data, forecastSettings, today, parseDate(day));
+        timeline = cycleTimeline(data, settings, today, parseDate(day), schedule);
         timelines.set(monthKey, timeline);
       }
-      const entry = data.journal[day];
-      const observation = data.observations?.[day];
+      const entry = data.journal[day], observation = data.observations?.[day];
       const { bleeding, discharge } = otherSymptoms(observation);
-      const marking = data.days[day];
-      const predicted = timeline.predicted[day];
-      const lines = [
-        marking && `${data.pendingDays?.[day] ? "Planned" : "Logged"} · ${marking === "menstrual" ? "bleeding" : "ovulation"}`,
-        predicted && `Estimated · ${predicted === "menstrual" ? "period" : "ovulation"}`,
-        bleeding && "Observed · bleeding",
-        discharge && `Observed · ${discharge}`,
-        observation?.kind === "other" && observation.detail === "unsure" && "Observed · unsure",
-        observation?.kind === "menstrual" && observation.flow && `Flow · ${observation.flow}`,
-        observation?.kind === "ovulation" && observation.mucus && `Cervical mucus · ${observation.mucus}`,
-        entry?.mood && `Mood · ${entry.mood}`,
-        entry?.symptoms && `Symptoms · ${entry.symptoms}`,
-        entry?.notes && `Notes · ${entry.notes}`,
-        data.diary?.[day] && `Journal · ${data.diary[day]}`,
-      ].filter(Boolean);
-      const date = parseDate(day);
-      const isToday = day === today;
-      return <Pressable
-        key={day}
-        accessibilityRole="button"
-        accessibilityLabel={date.toDateString() + (isToday ? " · Today" : "") + " · " + (lines.join(", ") || "No entries")}
+      const marking = data.days[day], predicted = timeline.predicted[day];
+      const lines: { text: string; icon?: ReactNode }[] = [];
+      const size = 15;
+      const label = data.pendingDays?.[day] || day > today ? "Planned" : "Logged";
+      const confirmedStart = schedule.context.starts.includes(day);
+      const flow = observation?.kind === "menstrual" ? observation.flow : undefined;
+      const amount = ({ spotting: 1, light: 2, normal: 3, heavy: 4 } as const)[flow ?? "normal"];
+      const dropColor = amount === 1 && c.calendarSpotting ? c.calendarSpotting
+        : name === "grace" || name === "sanctuary" ? botanicalPeriodColor(c.calendarPeriod, amount)
+        : bleedingColor(amount, c.calendarPeriod);
+      if (confirmedStart) lines.push({ text: "Menstrual start" });
+      if (marking === "menstrual") lines.push({ text: label + " · " + (flow === "spotting" ? "Spotting" : flow ? flow[0].toUpperCase() + flow.slice(1) + " bleeding" : "Bleeding"), icon: <DropMarker size={size} color={dropColor}/> });
+      if (marking === "ovulation") lines.push({ text: label + " · Ovulation", icon: <FlowerMarker size={size} color={c.calendarFertile}/> });
+      if (predicted) lines.push({ text: "Estimated · " + (predicted === "menstrual" ? "Period" : "Ovulation"),
+        icon: predicted === "menstrual" ? <DropMarker size={size} color={c.predictedPeriod} outline={c.predictedPeriodOutline}/> : <FlowerMarker size={size} color={c.calendarFertile} outlined/> });
+      if (bleeding) lines.push({ text: "Observed · " + (bleeding === 1 ? "Spotting" : "Bleeding"), icon: <DropMarker size={size} color={bleedingColor(bleeding, c.calendarPeriod)}/> });
+      if (discharge) lines.push({ text: "Observed · " + discharge });
+      if (observation?.kind === "other" && observation.detail === "unsure") lines.push({ text: "Observed · Unsure" });
+      if (observation?.kind === "ovulation" && observation.mucus) lines.push({ text: "Cervical mucus · " + observation.mucus });
+      if (entry?.mood) lines.push({ text: "Mood · " + entry.mood, icon: <FlowerMood mood={entry.mood} selected inlineSize={17}/> });
+      if (entry?.symptoms) lines.push({ text: "Symptoms · " + entry.symptoms });
+      if (entry?.notes) lines.push({ text: "Notes · " + entry.notes, icon: <SymbolView name={{ ios: "note.text", android: "event_note", web: "event_note" }} size={size} tintColor={c.text}/> });
+      if (data.diary?.[day]) lines.push({ text: "Journal · " + data.diary[day] });
+      const date = parseDate(day), isToday = day === today;
+      return <Pressable key={day} accessibilityRole="button"
+        accessibilityLabel={[date.toDateString(), isToday && "Today", ...lines.map(line => line.text)].filter(Boolean).join(", ")}
         onPress={() => onSelect(day)}
         style={({ pressed }) => ({
-          flexDirection: "row",
-          alignItems: "center",
-          paddingVertical: theme.spacing.md,
-          borderBottomWidth: 1,
-          borderBottomColor: theme.colors.border,
-          backgroundColor: isToday || pressed ? theme.colors.roseWash : "transparent",
-        })}
-      >
-        <View style={{ width: 66, alignItems: "center", borderRightWidth: 1, borderRightColor: theme.colors.border }}>
+          flexDirection: "row", alignItems: "center", paddingVertical: theme.spacing.md,
+          borderBottomWidth: 1, borderBottomColor: c.agendaDayDivider,
+          backgroundColor: isToday || pressed ? c.roseWash : "transparent",
+        })}>
+        <View style={{ width: 66, alignItems: "center", borderRightWidth: 1, borderRightColor: c.agendaDayDivider }}>
           <Text style={g.eyebrow}>{date.toLocaleDateString(undefined, { weekday: "short" })}</Text>
           <Text style={[g.heading, { fontSize: 32, lineHeight: 36 }]}>{date.getDate()}</Text>
         </View>
-        <View style={{ flex: 1, minWidth: 0, paddingHorizontal: theme.spacing.md }}>
+        <View style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, paddingHorizontal: theme.spacing.md }}>
           {isToday && <Text style={g.label}>Today</Text>}
-          {lines.length ? lines.map((line, i) => <Text key={i} style={g.body}>{line}</Text>) : <Text style={g.caption}>No entries</Text>}
+          {lines.map((line, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center",
+            gap: theme.spacing.xs, borderBottomWidth: i < lines.length - 1 ? 1 : 0,
+            borderBottomColor: c.agendaEntryDivider }}>
+            {line.icon}
+            <Text style={[g.body, { flexShrink: 1 }]}>{line.text}</Text>
+          </View>)}
         </View>
       </Pressable>;
     })}
