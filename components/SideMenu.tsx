@@ -1,3 +1,4 @@
+import { BackButton } from "./SurfacePage";
 import { HistoryModal } from "./HistoryModal";
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
@@ -117,7 +118,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
           {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => navigate(() => dispatch({ type: 'back' }))}>
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigate(() => dispatch({ type: 'back' }))} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}><Text style={g.body}>‹ Back</Text></Pressable>
+                <BackButton onPress={() => navigate(() => dispatch({ type: 'back' }))} />
                 <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => navigate(() => dispatch({ type: 'close' }))} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 24 }}>×</Text></Pressable>
               </View>
               <NativeText ref={heading} accessibilityRole="header"

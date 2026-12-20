@@ -46,12 +46,12 @@ function renderShortcut(dev, hostname) {
   return { listeners, render };
 }
 
-test('only localhost dev builds reveal the reset after three distinct Ctrl+Space presses', () => {
+test('only localhost dev builds reveal the reset after three distinct Ctrl+Shift+Space presses', () => {
   assert.equal(renderShortcut(false, 'localhost').listeners.size, 0);
   assert.equal(renderShortcut(true, 'example.test').listeners.size, 0);
   const app = renderShortcut(true, 'localhost');
   const keydown = app.listeners.get('keydown');
-  const press = { ctrlKey: true, code: 'Space', repeat: false, preventDefault() {} };
+  const press = { ctrlKey: true, shiftKey: true, code: 'Space', repeat: false, preventDefault() {} };
   keydown(press);
   keydown({ ...press, repeat: true });
   keydown(press);

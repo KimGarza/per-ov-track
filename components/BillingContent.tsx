@@ -1,7 +1,7 @@
 import { HistoryModal } from "./HistoryModal";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
-import { canTrySubscriptionPreview } from "@/src/services/developmentAccess";
+import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
@@ -21,7 +21,7 @@ import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
-export function BillingContent({ paywall = false, trialOption }: { paywall?: boolean; trialOption?: ReactNode }) {
+export function BillingContent({ paywall = false, trialOption, paywallPreview }: { paywall?: boolean; trialOption?: ReactNode; paywallPreview?: { armed: boolean; clear: () => void } }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -36,25 +36,10 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const [previewMode, setPreviewMode] = useState(false);
+  const panelPreview = useSubscriptionPreviewShortcut(session?.journalLogin, !paywall);
+  const shortcut = paywall ? paywallPreview : panelPreview;
+  const previewMode = shortcut?.armed === true;
   const [managePreview, setManagePreview] = useState(false);
-  useEffect(() => {
-    if (!session || !canTrySubscriptionPreview()) return;
-    let count = 0;
-    let previous = 0;
-    const shortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat ||
-        (event.code !== "Space" && event.key !== " ")) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable=true]")) return;
-      event.preventDefault();
-      const now = performance.now();
-      count = now - previous > 1500 ? 1 : count + 1;
-      previous = now;
-      if (count === 3) { setPreviewMode(true); count = 0; }
-    };
-    window.addEventListener("keydown", shortcut, true);
-    return () => window.removeEventListener("keydown", shortcut, true);
-  }, [session]);
   const previewing = previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
     if (!session || locked.current) return;
@@ -87,7 +72,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
       await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
       await refresh(true);
       if (action === "end") {
-        setPreviewMode(false);
+        shortcut?.clear();
         setManagePreview(false);
       }
     } catch (error) {

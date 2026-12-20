@@ -1,4 +1,5 @@
 import { ScrollView, Text, Linking } from 'react-native';
+import { SurfacePage } from '@/components/SurfacePage';
 import { router } from 'expo-router';
 import { ActionButton } from '@/components/ActionButton';
 import { useAppTheme } from '@/components/ThemeProvider';
@@ -7,7 +8,7 @@ export default function DeleteAccount() {
   const { styles: g } = useAppTheme();
   const { session } = useAuth();
   return (
-    <ScrollView style={g.screen} contentContainerStyle={g.content}>
+    <SurfacePage><ScrollView contentContainerStyle={g.content}>
       <Text style={g.heading}>Delete your Crimson Rhythm account</Text>
       <Text style={g.body}>
         You can request deletion without reinstalling or purchasing. Email
@@ -45,6 +46,6 @@ export default function DeleteAccount() {
       }}>
         Apple instructions for disconnecting
       </ActionButton>
-    </ScrollView>
+    </ScrollView></SurfacePage>
   );
 }

@@ -251,8 +251,10 @@ export default function HomeScreen() {
                   Crimson Rhythm
                 </Text>
                 <DailyVerseReference day={today} onRead={() => setVerseOpen(true)} />
+                {cardWidth < 510 && <FreeAccessNotice compact />}
               </View>
             </View>
+            {cardWidth >= 510 && <FreeAccessNotice />}
             <JournalIconButton onPress={() => router.push({ pathname: "/(tabs)/journal", params: { day: today } })} />
             <VerseIconButton onPress={() => setVerseOpen(true)} />
           </View>
@@ -277,7 +279,6 @@ export default function HomeScreen() {
             </View>
           ) : (
             <>
-              <FreeAccessNotice />
               <CalendarSyncNotice keys={blockedChanges} dates={blockedReviews} onReview={(date, editor) => {
                 if (editor === "journal") router.push({ pathname: "/(tabs)/journal", params: { day: date, review: "1" } });
                 else if (editor === "reflection") setReflectionDay(date);

@@ -10,10 +10,12 @@ import { ActionButton } from '@/components/ActionButton';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
+import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
-  const { signOut } = useAuth();
+  const { signOut, session } = useAuth();
+  const paywallPreview = useSubscriptionPreviewShortcut(session?.journalLogin);
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const today = useToday();
@@ -56,7 +58,7 @@ export default function SubscribeScreen() {
                   {new Date(access.freeAccessEndsAt).toLocaleString()}.
                 </Text>
               )}
-              <BillingContent paywall trialOption={free ? (
+              <BillingContent paywall paywallPreview={paywallPreview} trialOption={free ? (
                 <View style={g.planOption}>
                   <Text style={g.sectionHeading}>Free 3-Day Trial</Text>
                   <ActionButton variant="primary" disabled={busy} onPress={() => {

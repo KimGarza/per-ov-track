@@ -6,7 +6,7 @@ import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { refreshSession } from "@/src/services/auth";
 import { rejectSession, apiPost, getApiBaseUrl } from "@/src/services/api";
-import { takeFault, discardDraft, load, saveDraft, synchronize, upgradeJournalStorage, type DraftCommit, type Store, type Value } from "@/src/services/sync/engine";
+import { takeFault, discardDraft, load, synchronize, upgradeJournalStorage, type DraftCommit, type Store, type Value } from "@/src/services/sync/engine";
 import { attachLegacy, forgetJournalKey, makeDeviceVault, unlockDevice, type DeviceVault, importAccountJournalKey, knownJournalKey, openJournal, recoverJournalKey, rememberJournalKey, sealJournal,
   type JournalKey, type JournalVault, type SealedJournal } from "@/src/services/journalCrypto";
 import { migrateJournal, resealJournal } from "@/src/services/journalMigration";
@@ -125,7 +125,6 @@ export function useEncryptedJournal(account: string) {
     unreadable: boolean;
   }>();
   const cache = useRef(new Map<string, { sealed: string; value: Promise<DiaryPage> }>());
-  const draftLane = useRef<Promise<unknown>>(Promise.resolve());
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -285,7 +284,6 @@ export function useEncryptedJournal(account: string) {
     setSnapshot(undefined);
     cache.current.clear();
     setPanel("loading");
-    await draftLane.current;
     await forgetJournalKey(account).catch(() => {});
     if (change) setPanel("change");
     else await openWithAccount(true);
@@ -344,25 +342,13 @@ export function useEncryptedJournal(account: string) {
 
   const storage = useMemo(() => ({
     mergeRemote: false,
-    save(name: string, value: JournalRecord, base: JournalRecord, generation: number | undefined) {
-      if (!key) return Promise.reject(new Error("Journal is locked."));
-      const saving = draftLane.current.then(async () => {
-        const [encrypted, encryptedBase] = await Promise.all([
-          sealJournal(account, key, name, value),
-          sealJournal(account, key, name + ":base", base),
-        ]);
-        // A close never turns a previously queued draft into readable local data.
-        if (takeFault(account, "local")) throw Error("Simulated storage failure");
-        await saveDraft(account, name, encrypted, encryptedBase, generation);
-      });
-      draftLane.current = saving.catch(() => {});
-      return saving;
-    },
+    // Unsaved journal edits exist only in the current editor. Force-closing the
+    // app drops them; only an explicit checkmark creates a durable encrypted write.
+    async save() {},
     async discard(name: string) {
-      await draftLane.current;
       await discardDraft(account, name);
     },
-  }) satisfies Omit<DraftStorage<JournalRecord>, "cached">, [account, key]);
+  }) satisfies Omit<DraftStorage<JournalRecord>, "cached">, [account]);
 
   const savedPage = (state: Store, unlocked: JournalKey, name: string) => {
     const current = visible(state, name);
@@ -371,7 +357,7 @@ export function useEncryptedJournal(account: string) {
 
   const save = async (day: string, value: JournalRecord, base: JournalRecord, guard: DraftCommit) => {
     if (!key || snapshot?.unreadable) throw new Error("Journal is locked.");
-    await draftLane.current;
+    if (takeFault(account, "local")) throw Error("Simulated storage failure");
     const next = pagesIn(value);
     const before = pagesIn(base);
     const transaction: DraftCommit = { generation: guard.generation };
@@ -388,8 +374,14 @@ export function useEncryptedJournal(account: string) {
       }
       const draftName = "diary:" + day;
       const stored = state.drafts?.[draftName]?.value;
-      if (isSealed(stored) && same(await openJournal(account, key, draftName, stored), value))
-        transaction.draft = { key: draftName, value: stored };
+      // Previously persisted drafts remain recoverable. Clear only the exact
+      // historical draft loaded by this editor, atomically with the explicit save.
+      if (isSealed(stored)) {
+        const loadedDraft = snapshot?.drafts[draftName]?.value;
+        const decoded = await openJournal(account, key, draftName, stored);
+        if (same(decoded, value) || (loadedDraft && same(decoded, loadedDraft)))
+          transaction.draft = { key: draftName, value: stored };
+      }
       return changes;
     }, transaction);
     // The save is already durably encrypted on this device. Populate the

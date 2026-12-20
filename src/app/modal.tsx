@@ -1,3 +1,4 @@
+import { SurfacePage } from '@/components/SurfacePage';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 
@@ -8,14 +9,14 @@ import { Text, View } from '@/components/Themed';
 export default function ModalScreen() {
   const { theme } = useAppTheme();
   return (
-    <View style={styles.container}>
+    <SurfacePage><View style={[styles.container, { backgroundColor: theme.colors.surface }]}>
       <Text style={styles.title}>Modal</Text>
       <View style={styles.separator} lightColor={theme.colors.border} />
       <EditScreenInfo path="app/modal.tsx" />
 
       {/* Use the active palette for system chrome */}
       <StatusBar style={theme.statusBar} />
-    </View>
+    </View></SurfacePage>
   );
 }
 

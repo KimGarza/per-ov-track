@@ -53,14 +53,14 @@ export default function TermsConsent() {
             onPress={() => setReading(true)}
             style={g.textAction}
           >
-            <Text style={g.linkText}>Read Terms and Conditions</Text>
+            <Text style={g.linkText}>Terms and Conditions</Text>
           </Pressable>
           <Pressable
             accessibilityRole="link"
             onPress={() => router.push("/privacy")}
             style={g.textAction}
           >
-            <Text style={g.linkText}>Read Privacy Policy</Text>
+            <Text style={g.linkText}>Privacy Policy</Text>
           </Pressable>
           {documentError && <ActionButton onPress={retry}>Reload Terms of Service</ActionButton>}
           {!document && !documentError && <Text style={g.caption}>Loading Terms of Service…</Text>}

@@ -145,7 +145,7 @@ test("entry retains the signed-in access check; legal pages stay accessible sign
 test("legal routes offer Back with history and an entry-route exit on direct links", () => {
   for (const hasHistory of [false, true]) {
     const calls = [];
-    const { LegalPage } = load("components/LegalPage.tsx", {
+    const dependencies = {
       "expo-router": {
         Stack: { Screen: "screen" },
         router: {
@@ -161,7 +161,9 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       "./LegalContent": { LegalContent: "legal" },
       "./PrivacyNotices": { PrivacyNotice: "privacy-notice" },
       "./ThemeProvider": { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) },
-    });
+    };
+    const surface = load("components/SurfacePage.tsx", dependencies);
+    const { LegalPage } = load("components/LegalPage.tsx", { ...dependencies, "./SurfacePage": surface });
     for (const [file, terms, health] of [
       ["privacy", false, false],
       ["terms", true, false],
@@ -175,7 +177,9 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       const [screen, viewer] = React.Children.toArray(content.props.children);
       assert.equal(screen.props.options.headerShown, false);
       const [controls, scroll] = React.Children.toArray(viewer.type(viewer.props).props.children);
-      const [back, close] = React.Children.toArray(controls.props.children);
+      const header = controls.type(controls.props);
+      const [backElement, close] = React.Children.toArray(header.props.children);
+      const back = backElement.type(backElement.props);
       const policy = scroll.props.children;
       assert.equal(policy.type, terms ? "legal" : "privacy-notice");
       if (!terms) assert.equal(policy.props.health, health);

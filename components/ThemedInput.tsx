@@ -9,11 +9,13 @@ type Props = TextInputProps & {
   texture?: ImageSourcePropType;
   error?: boolean;
   maskWithAsterisks?: boolean;
+  maskHeight?: number;
+  maskFontSize?: number;
 };
 
 // All bordered text fields use one theme border. The optional frame owns it
 // when an accessory or background is present; the native input never adds one.
-export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameStyle, texture, error, maskWithAsterisks, ...props }: Props) {
+export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameStyle, texture, error, maskWithAsterisks, maskHeight = 44, maskFontSize = 15, ...props }: Props) {
   const { theme, styles: g } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const border = [focused && g.fieldFocused, error && g.fieldError];
@@ -28,15 +30,15 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
   const input = <TextInput {...props} onFocus={focus} onBlur={blur} underlineColorAndroid="transparent" cursorColor={maskWithAsterisks ? "#4C3329" : props.cursorColor}
     placeholderTextColor={props.placeholderTextColor ?? theme.colors.placeholder}
     style={framed
-      ? [g.fieldInput, style, { borderWidth: 0, backgroundColor: "transparent", outlineWidth: 0, boxShadow: "none" }, maskWithAsterisks && { flex: undefined, width: "100%", minHeight: 44 }, masked && { color: "transparent" }]
+      ? [g.fieldInput, style, { borderWidth: 0, backgroundColor: "transparent", outlineWidth: 0, boxShadow: "none" }, maskWithAsterisks && { flex: undefined, width: "100%", minHeight: maskHeight }, masked && { color: "transparent" }]
       : [g.input, style, { borderWidth: 1, borderRadius: theme.radius.sm, borderColor: theme.colors.border, outlineWidth: 0, boxShadow: "none" }, ...border]} />;
   return framed ? <View style={[g.fieldFrame, frameStyle, { borderWidth: 1, borderRadius: theme.radius.sm, borderColor: theme.colors.border, overflow: "hidden" }, ...border]}>
     {texture && <Image source={texture} resizeMode="cover" accessible={false} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%", opacity: 0.48 }]} />}
     {leading}
-    {maskWithAsterisks ? <View style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center" }}>
+    {maskWithAsterisks ? <View style={{ flex: 1, minWidth: 0, minHeight: maskHeight, justifyContent: "center" }}>
       {input}
       {masked && <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { justifyContent: "center", paddingHorizontal: 7, overflow: "hidden" }]}>
-        <Text numberOfLines={1} ellipsizeMode="head" style={{ color: "#4C3329", fontSize: 15, fontFamily: theme.fonts.body }}>
+        <Text numberOfLines={1} ellipsizeMode="head" style={{ color: "#4C3329", fontSize: maskFontSize, fontFamily: theme.fonts.body }}>
           {"*".repeat(Array.from(props.value ?? "").length)}
         </Text>
       </View>}

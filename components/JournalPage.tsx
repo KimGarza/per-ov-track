@@ -35,7 +35,7 @@ export function JournalInputStyles() {
   `) : null;
 }
 
-export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, date, onActivate,
+export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
   onChange, onDate, onSelection, onSave, onDiscard, onDelete, exitWarning, confirmation, onConfirm, onCancel }: {
   number: number;
   right: boolean;
@@ -46,6 +46,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   focusField?: JournalTextField;
   resumeEditing?: { field: JournalTextField; revision: number };
   canEdit: boolean;
+  canAttemptEdit: boolean;
   date: string;
   onActivate: (field: JournalTextField) => void;
   onChange: (field: JournalTextField, value: string) => void;
@@ -64,16 +65,16 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
     {confirmation ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
-      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm}>
-        <Text style={styles.confirmAction}>{confirmation === "delete" ? "Delete entry" : "Discard changes"}</Text>
+      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm} style={[styles.decisionButton, styles.discardButton]}>
+        <Text style={styles.confirmAction}>{confirmation === "delete" ? "Delete entry" : "× Discard"}</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={onCancel}><Text style={styles.confirmAction}>Cancel</Text></Pressable>
-    </View> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
+      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.decisionButton}><Text style={styles.confirmAction}>Cancel</Text></Pressable>
+    </View> : editing && exitWarning ? <View style={{ minHeight: 23 }} /> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
-        <Text style={[styles.pageAction, exitWarning && styles.warningAction]}>✓</Text>
+        <Text style={styles.pageAction}>✓</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit} onPress={onDiscard} hitSlop={6}>
-        <Text style={[styles.pageAction, exitWarning && styles.warningAction]}>×</Text>
+        <Text style={styles.pageAction}>×</Text>
       </Pressable>
     </View> : canEdit && !!(page.title || page.entry) && <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${location.toLowerCase()} journal entry`} onPress={onDelete} hitSlop={6}>
@@ -85,14 +86,14 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
         maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
         onSelection={(start, end) => selection("title", start, end)}
         onChange={value => onChange("title", value)} style={styles.title} />
-        : <Pressable style={styles.titlePreview} disabled={!canEdit} onPress={() => onActivate("title")}
+        : <Pressable style={styles.titlePreview} disabled={!canAttemptEdit} onPress={() => onActivate("title")}
           accessibilityRole="button" accessibilityLabel={`Edit ${location.toLowerCase()} page title`}>
           <Text numberOfLines={1} style={[styles.title, ink, !page.title && styles.placeholder]}>
             {page.title ? <JournalLettering value={page.title} formatting={formatting} runs={page.titleFonts} /> : "Title (optional)"}
           </Text>
         </Pressable>}
       {page.dated ? <Text numberOfLines={1} style={styles.date}>{date}</Text>
-        : canEdit && <Pressable accessibilityRole="button" accessibilityLabel={`Add date to ${location.toLowerCase()} page`}
+        : (canEdit || canAttemptEdit) && <Pressable accessibilityRole="button" accessibilityLabel={`Add date to ${location.toLowerCase()} page`}
           onPress={onDate} style={styles.dateButton} hitSlop={4}>
           <Text style={styles.date}>Add date</Text>
         </Pressable>}
@@ -110,7 +111,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
       : <ScrollView testID="journal-paper-scroll" nestedScrollEnabled indicatorStyle="black"
         style={styles.body} contentContainerStyle={styles.readContent}>
         <Pressable style={styles.readContent} accessibilityRole="button"
-          accessibilityLabel={`Edit ${location.toLowerCase()} diary entry`} disabled={!canEdit} onPress={() => onActivate("entry")}>
+          accessibilityLabel={`Edit ${location.toLowerCase()} diary entry`} disabled={!canAttemptEdit} onPress={() => onActivate("entry")}>
           <Text style={[styles.writing, ink, !page.entry && styles.placeholder]}>
             {page.entry ? <JournalLettering value={page.entry} formatting={formatting} runs={page.entryFonts} /> : "What is on your heart today?"}
           </Text>
@@ -123,10 +124,11 @@ const styles = StyleSheet.create({
   page: { position: "absolute", top: "13%", bottom: "14%", width: "36%", overflow: "hidden" },
   left: { left: "11%" },
   right: { right: "11%" },
-  pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 12 },
+  pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 5, flexWrap: "wrap" },
+  decisionButton: { borderWidth: 1, borderColor: "#AD8A79", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, minHeight: 24, justifyContent: "center" },
+  discardButton: { borderColor: "#B65A60", backgroundColor: "#B65A6018" },
   confirmAction: { color: "#713D43", fontSize: 13, paddingVertical: 3 },
   pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
-  warningAction: { color: "#B22222", fontWeight: "700" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },
   title: { flex: 1, minWidth: 0, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },
