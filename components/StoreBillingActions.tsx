@@ -33,7 +33,7 @@ export function StoreBillingActions({ access, deletion = false, disabled = false
     <Text style={g.caption}>
       {access?.refundPolicyLimited
         ? "Three verified refunds in 12 months: your discretionary Crimson Rhythm refund window is no longer available. You can still use the store's refund process."
-        : access?.refundWindowOpen && Date.parse(access.refundWindowEndsAt ?? "") >= Date.now()
+        : access?.refundWindowOpen
           ? "Your latest payment is within the 48-hour refund window. Cancel renewal and request a refund through your store."
           : "Refund requests for the latest monthly or annual payment are intended for the first 48 hours. After that, cancellation stops renewal, without a promised refund."}
       {" "}The store determines refund eligibility.

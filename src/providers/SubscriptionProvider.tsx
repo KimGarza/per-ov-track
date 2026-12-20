@@ -167,7 +167,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setAccess(null);
       return null;
     }
-  }, [session, requireTerms, termsAccepted, sessionFamily]);
+  }, [session, requireTerms, sessionFamily]);
   const refresh = useCallback(
     function refreshAccess(fresh = false): Promise<AccessStatus | null> {
       if (inFlight.current)
