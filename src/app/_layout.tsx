@@ -131,7 +131,7 @@ function RootLayoutNav() {
       <StatusBar style={theme.statusBar} />
       <View style={{ flex: 1 }}>
         {textured && <FaithBackdrop />}
-        <Stack initialRouteName="index" screenOptions={{ headerShown: false, ...(textured ? { contentStyle: { backgroundColor: "transparent" } } : {}) }}>
+        <Stack screenOptions={{ headerShown: false, ...(textured ? { contentStyle: { backgroundColor: "transparent" } } : {}) }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
           <Stack.Screen name="consumer-health-privacy" options={{ title: "Consumer Health Data Privacy Policy" }} />

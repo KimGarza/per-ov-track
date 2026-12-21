@@ -3,11 +3,11 @@ import {
   type CycleData, type CycleKind, type EstimatedPhase,
 } from "./cycle";
 import type { CycleOnboarding } from "./onboarding";
-import { deriveAnchors, predictionSegment, trackingPauses, type CycleAnchor } from "./cycleAnchors";
+import { deriveAnchors, effectiveTrackingSettings, predictionSegment, trackingPauses, type CycleAnchor } from "./cycleAnchors";
 
 export const periodStarts = reportedPeriodStarts;
 export function cycleContext(data: CycleData, config: CycleOnboarding, today: string) {
-  const derived = deriveAnchors(data, config, today);
+  const derived = deriveAnchors(data, effectiveTrackingSettings(data, config, today), today);
   const starts = derived.periods.map(a => a.day), ovulations = derived.ovulations.map(a => a.day);
   return { ...derived, ovulationAnchors: derived.ovulations, starts, ovulations, start: starts.at(-1), ovulation: ovulations.at(-1) };
 }
@@ -40,10 +40,11 @@ type CycleRange = {
 };
 
 export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: string) {
+  config = effectiveTrackingSettings(data, config, today);
   const context = cycleContext(data, config, today);
   const pauses = trackingPauses(config);
   const activePause = pauses.find(p => p.from <= today && !p.through);
-  const horizon = activePause?.status === "pending" ? (activePause.frozenThrough ?? forecastEnd(activePause.from)) : forecastEnd(today);
+  const horizon = forecastEnd(today);
   const cycleLength = config.cycleLength, periodLength = config.periodLength;
   const legacyMode = !pauses.length && (config.pregnant || config.pregnancyIntent === "pregnant") ? "pregnancy"
     : !pauses.length && (config.postpartum || config.breastfeeding) ? "postpartum"
@@ -61,16 +62,14 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
   const stale = !!latest && daysBetween(latest.day, today) > cycleLength * 2;
   const events: Anchor[] = [];
   const limitFor = (day: string) => {
-    const nextPause = pauses.find(p => p.from > day);
-    if (nextPause === activePause && nextPause?.status === "pending") return horizon;
+    const nextPause = pauses.find(p => p.from > day && p.status !== "resolved");
     return nextPause ? addDays(nextPause.from, -1) : horizon;
   };
   for (let i = 0; i < recorded.length; i++) {
     const anchor = recorded[i], next = recorded[i + 1];
     events.push(anchor);
     if (!settingsValid || legacyMode !== "cycle") continue;
-    const pendingSnapshot = activePause?.status === "pending" && anchor.day < activePause.from ? activePause.frozenSettings : undefined;
-    const timing = pendingSnapshot && limitFor(anchor.day) === horizon ? pendingSnapshot : config;
+    const timing = config;
     const c = timing.cycleLength, m = timing.periodLength;
     const defaultOvulation = Math.min(c, Math.max(m + 1, c - 13));
     const offset = Math.max(m, Math.min(c - 1, (Number.isInteger(timing.ovulationDay) ? timing.ovulationDay! : defaultOvulation) - 1));
@@ -97,22 +96,31 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
       boundaries.push(event);
   }
   boundaries.sort((a,b) => a.day.localeCompare(b.day));
-  const allRanges: CycleRange[] = boundaries.map((event, i) => {
+  const allRanges: CycleRange[] = boundaries.flatMap((event, i) => {
     const next = boundaries[i + 1];
     const cap = limitFor(event.day);
     const naturalEnd = addDays(event.day, cycleLength - 1);
     let through = next && next.day <= cap ? addDays(next.day, -1) : settingsValid && legacyMode === "cycle" ? (naturalEnd < cap ? naturalEnd : cap) : (today < cap ? today : cap);
     if (through < event.day) through = event.day;
-    return { anchor: event.day, start: event.day, through, recorded: event.recorded && !event.inferred,
-      expected: !event.recorded || !!event.inferred || !!next && !next.recorded,
-      previous: boundaries[i - 1]?.day, next: next?.day, forecastSettings: config };
+    // A manually resolved pause can reuse the earlier timing, but the gap
+    // itself must never be presented as a continuing cycle.
+    const segments: CycleRange[] = [];
+    let start = event.day;
+    for (const pause of pauses.filter(p => p.from <= through && (!p.through || p.through >= start))) {
+      if (pause.from > start) segments.push({ anchor: start, start, through: addDays(pause.from, -1), recorded: event.recorded && !event.inferred, expected: true, forecastSettings: config });
+      if (!pause.through) return segments;
+      start = addDays(pause.through, 1);
+    }
+    if (start <= through) segments.push({ anchor: start, start, through, recorded: start === event.day && event.recorded && !event.inferred,
+      expected: start !== event.day || !event.recorded || !!event.inferred || !!next && !next.recorded, forecastSettings: config });
+    return segments;
   });
-  const ranges = allRanges.filter((range, i) => boundaries[i].recorded || !(config.predictionExclusions ?? []).some(x => !x.kind && x.from <= range.start && x.through >= range.through));
+  const ranges = allRanges.filter(range => range.recorded || !(config.predictionExclusions ?? []).some(x => !x.kind && x.from <= range.start && x.through >= range.through));
   for (let i = 0; i < ranges.length; i++) {
     ranges[i].previous = ranges[i - 1]?.start;
     ranges[i].next = ranges[i + 1]?.start;
   }
-  if (!ranges.length) {
+  if (!ranges.length && !activePause) {
     const firstLog = Object.keys({ ...data.days, ...data.observations, ...data.journal }).sort()
       .find(day => day <= today && !data.pendingDays?.[day]);
     if (firstLog) ranges.push({ anchor: firstLog, start: firstLog, through: today, recorded: false,
@@ -123,14 +131,15 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
 
 export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: string, month: Date,
   schedule = cycleSchedule(data, config, today)) {
+  config = schedule.config;
   const predicted: Record<string, CycleKind> = {}, phases: Record<string, EstimatedPhase> = {},
     windows: Record<string, { from: string; through: string }> = {}, lutealProgress: Record<string, number> = {};
   const { context, first: reference, events, enabled, mode, uncertaintyDays, stale, periodLength, horizon, limitFor, excluded, recoveryEstimate, settingsValid } = schedule;
   const anchor = context.start;
   const first = dateKey(new Date(month.getFullYear(), month.getMonth(), 1));
   const last = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-  const projectedStarts = events.filter(e => !e.recorded && e.kind === "menstrual" && !excluded(e.day, e.kind) && e.day >= first && e.day <= last).map(e => e.day);
-  const nextPeriodStart = enabled ? events.find(e => !e.recorded && e.kind === "menstrual" && e.day >= today && !excluded(e.day, e.kind) && !data.days[e.day] && !data.observations?.[e.day])?.day : undefined;
+  const projectedStarts = events.filter(e => !e.recorded && e.kind === "menstrual" && predictionSegment(e.day, config) >= 0 && !excluded(e.day, e.kind) && e.day >= first && e.day <= last).map(e => e.day);
+  const nextPeriodStart = enabled ? events.find(e => !e.recorded && e.kind === "menstrual" && e.day >= today && predictionSegment(e.day, config) >= 0 && !excluded(e.day, e.kind) && !data.days[e.day] && !data.observations?.[e.day])?.day : undefined;
   const result = { predicted, phases, windows, lutealProgress, anchor, mode, uncertaintyDays,
     cycleDay: anchor ? daysBetween(anchor, today) + 1 : null, stale, projectedStarts, nextPeriodStart,
     reference: reference?.day };
@@ -157,9 +166,9 @@ export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: s
     const from = event.day > first ? event.day : first;
     const through = addDays(end, -1) < last ? addDays(end, -1) : last;
     for (let day = from; day <= through; day = addDays(day, 1)) {
-      if (data.days[day] || data.observations?.[day] || day > horizon) continue;
+      if (data.days[day] || data.observations?.[day] || day > horizon || predictionSegment(day, config) < 0) continue;
       const elapsed = daysBetween(event.day, day);
-      const frozenLength = mode === "pending" ? trackingPauses(config).at(-1)?.frozenSettings?.periodLength ?? periodLength : periodLength;
+      const frozenLength = periodLength;
       const kind = event.kind === "menstrual" && (reportedEnd ? day <= reportedEnd : elapsed < frozenLength || !!event.episodeEnd && day <= event.episodeEnd && !!context.bridges[day]) ? "menstrual"
         : event.kind === "ovulation" && elapsed === 0 ? "ovulation" : undefined;
       if (kind) {
@@ -173,7 +182,7 @@ export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: s
     }
   }
   for (const day of Object.keys(context.bridges)) {
-    if (day >= first && day <= last && !data.days[day] && !data.observations?.[day] && !excluded(day, "menstrual")) {
+    if (day >= first && day <= last && predictionSegment(day, config) >= 0 && !data.days[day] && !data.observations?.[day] && !excluded(day, "menstrual")) {
       predicted[day] = "menstrual";
       delete phases[day];
       delete lutealProgress[day];
@@ -190,7 +199,7 @@ export function cycleViewRange(data: CycleData, settings: CycleOnboarding, today
 
 export function monthHasCycleData(data: CycleData, schedule: ReturnType<typeof cycleSchedule>, month: Date) {
   const prefix = dateKey(month).slice(0, 7);
-  return schedule.context.starts.some(day => day.startsWith(prefix)) || schedule.context.ovulations.some(day => day.startsWith(prefix))
+  return Object.keys(schedule.config.pregnancyReports ?? {}).some(day => day.startsWith(prefix)) || schedule.context.starts.some(day => day.startsWith(prefix)) || schedule.context.ovulations.some(day => day.startsWith(prefix))
     || Object.keys(data.days).some(day => day.startsWith(prefix) && !data.pendingDays?.[day])
     || Object.entries(data.observations ?? {}).some(([day, observation]) => day.startsWith(prefix) && !!(observation.kind === "menstrual" || otherSymptoms(observation).bleeding))
     || (() => { const timeline = cycleTimeline(data, schedule.config, schedule.today, month, schedule); return Object.keys(timeline.predicted).length > 0 || Object.keys(timeline.phases).length > 0; })();

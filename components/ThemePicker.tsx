@@ -1,5 +1,5 @@
 import { HistoryModal } from "./HistoryModal";
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
 import { SymbolView } from 'expo-symbols';
@@ -8,7 +8,7 @@ import { useAppTheme } from './ThemeProvider';
 
 export function ThemePicker() {
   const { theme, name, setName, styles: g } = useAppTheme();
-  const anchor = useRef<View>(null);
+  const anchor = useRef<ComponentRef<typeof View>>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const { width, height } = useWindowDimensions();
   const menuWidth = Math.min(248, width - theme.spacing.lg * 2);

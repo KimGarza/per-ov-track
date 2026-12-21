@@ -4,7 +4,7 @@ import type { CycleOnboarding, TrackingPause } from "./onboarding";
 export type CycleAnchor = { day: string; kind: CycleKind; recorded: boolean; inferred?: boolean; support?: string[]; episodeEnd?: string };
 
 export function trackingPauses(config: CycleOnboarding): TrackingPause[] {
-  return [...(config.trackingPauses ?? [])].filter(p => p.status !== "resolved").sort((a, b) => a.from.localeCompare(b.from));
+  return [...(config.trackingPauses ?? [])].sort((a, b) => a.from.localeCompare(b.from));
 }
 
 export function predictionSegment(day: string, config: CycleOnboarding): number {
@@ -18,7 +18,7 @@ const otherContradiction = (data: CycleData, day: string) => data.observations?.
 export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: string) {
   const valid = (day: string) => day <= today && !data.pendingDays?.[day] && predictionSegment(day, config) >= 0;
   const explicit = new Set(reportedPeriodStarts(data, today));
-  if (config.lastPeriodStart && valid(config.lastPeriodStart)) explicit.add(config.lastPeriodStart);
+  if (config.lastPeriodStart && valid(config.lastPeriodStart) && !otherContradiction(data, config.lastPeriodStart) && data.days[config.lastPeriodStart] !== "ovulation") explicit.add(config.lastPeriodStart);
   const linked = new Map<string, string>();
   for (const [day, o] of Object.entries(data.observations ?? {})) {
     if (valid(day) && o.kind === "menstrual" && !o.unexpected && (o.periodPosition === "end" || o.periodEnd) && o.periodStart && valid(o.periodStart) && o.periodStart <= day && predictionSegment(o.periodStart, config) === predictionSegment(day, config) &&
@@ -49,7 +49,8 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
     const day = menstrual[i], previous = periods.at(-1), next = menstrual[i + 1], o = data.observations?.[day];
     const sameSegment = previous && predictionSegment(previous.day, config) === predictionSegment(day, config);
     const elapsed = sameSegment ? daysBetween(previous.day, day) : Infinity;
-    const paired = !!next && predictionSegment(next, config) === predictionSegment(day, config) &&
+    const nextObservation = next ? data.observations?.[next] : undefined;
+    const paired = !!next && !(nextObservation?.kind === "menstrual" && nextObservation.anchorDecision === "related") && predictionSegment(next, config) === predictionSegment(day, config) &&
       daysBetween(day, next) <= 2 && (daysBetween(day, next) === 1 || (!data.days[addDays(day, 1)] && !data.observations?.[addDays(day, 1)]));
     const marked = explicit.has(day);
     const linkedEnd = linked.get(day);
@@ -61,7 +62,7 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
       previous.episodeEnd = day;
       continue;
     }
-    if (!marked && sameSegment && (elapsed <= 9 || previous.support?.includes(day))) {
+    if (!marked && sameSegment && (elapsed <= Math.max(9, Math.min(config.periodLength - 1, 19)) || previous.support?.includes(day) || (o?.kind === "menstrual" && (o.periodPosition === "end" || o.periodEnd) && elapsed <= 20 && (!o.periodStart || o.periodStart === previous.day)))) {
       const last = previous.support!.filter(d => d < day).at(-1) ?? previous.day;
       addsBridge(last, day);
       if (!previous.support!.includes(day)) previous.support!.push(day);
@@ -69,14 +70,14 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
       continue;
     }
     if (!marked && !linkedEnd && o?.kind === "menstrual" && o.anchorDecision === "related") continue;
-    if (!marked && !linkedEnd && elapsed <= 20 && !strong(day) && !paired) continue;
+    if (!marked && !linkedEnd && elapsed <= Math.min(20, Math.max(9, config.cycleLength - 4)) && !strong(day) && !paired) continue;
     if (!marked && !linkedEnd && o?.kind === "menstrual" && o.anchorDecision === "uncertain" && !paired) continue;
     if (!marked && o?.kind === "menstrual" && o.periodPosition === "ongoing" && o.periodStart && o.periodStart < day) continue;
     const anchor: CycleAnchor = { day, kind: "menstrual", recorded: true, inferred: !marked, support: linkedEnd && linkedEnd !== day ? [day, linkedEnd] : [day], episodeEnd: linkedEnd ?? day };
     periods.push(anchor);
   }
   const ovulationDates = [...new Set([...Object.keys(data.days).filter(day => data.days[day] === "ovulation"),
-    ...(config.lastOvulation ? [config.lastOvulation] : [])])].filter(valid).sort();
+    ...(config.lastOvulation && !otherContradiction(data, config.lastOvulation) && data.days[config.lastOvulation] !== "menstrual" ? [config.lastOvulation] : [])])].filter(valid).sort();
   const groups: string[][] = [];
   for (const day of ovulationDates) {
     const current = groups.at(-1);
@@ -102,13 +103,33 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
   return { periods, ovulations, bridges };
 }
 
+// A possible-pregnancy pause can end through evidence, without storing a
+// second independent anchor. Recompute after edits/deletions on every device.
+export function effectiveTrackingSettings(data: CycleData, config: CycleOnboarding, today: string): CycleOnboarding {
+  const pending = trackingPauses(config).find(p => p.status === "pending" && !p.through && p.from <= today);
+  if (!pending) return config;
+  const close = (through: string): CycleOnboarding => ({
+    ...config,
+    trackingPauses: config.trackingPauses!.map(p => p === pending
+      ? { ...p, status: "ended", through, returnEstimate: false, waitForAnchor: true, frozenThrough: undefined, frozenSettings: undefined }
+      : p),
+  });
+  const probe = deriveAnchors(data, close(pending.from), today);
+  const first = [...probe.periods, ...probe.ovulations].filter(a => a.day > pending.from && (a.support ?? [a.day]).some(d => d > pending.from && !!data.days[d] && !data.pendingDays?.[d]))
+    .sort((a,b) => a.day.localeCompare(b.day))[0];
+  return first ? close(addDays(first.day, -1)) : config;
+}
+
 export function isAtypicalEntry(data: CycleData, config: CycleOnboarding, day: string, kind: CycleKind) {
-  const { periods, ovulations } = deriveAnchors(data, config, addDays(day, -1));
-  const last = [...periods, ...ovulations].sort((a, b) => a.day.localeCompare(b.day)).at(-1);
-  if (!last) return undefined;
-  const elapsed = daysBetween(last.day, day);
-  const atypical = kind === "menstrual" && last.kind === "menstrual" ? elapsed >= 10 && elapsed <= 20
-    : kind === "ovulation" && last.kind === "ovulation" ? elapsed <= 7
-    : elapsed <= 7;
-  return atypical ? last : undefined;
+  const effective = effectiveTrackingSettings(data, config, addDays(day, -1));
+  const { periods, ovulations } = deriveAnchors(data, effective, addDays(day, -1));
+  if (predictionSegment(day, effective) < 0) return undefined;
+  const last = [...periods, ...ovulations].filter(a => predictionSegment(a.day, effective) === predictionSegment(day, effective))
+    .sort((a, b) => a.day.localeCompare(b.day)).at(-1);
+  const same = (kind === "menstrual" ? periods : ovulations).filter(a => predictionSegment(a.day, effective) === predictionSegment(day, effective)).at(-1);
+  if (same) {
+    const elapsed = daysBetween(same.day, day);
+    if (kind === "menstrual" ? elapsed >= 10 && elapsed <= Math.min(20, Math.max(9, config.cycleLength - 4)) : elapsed <= 7) return same;
+  }
+  return last && last.kind !== kind && daysBetween(last.day, day) <= 7 ? last : undefined;
 }

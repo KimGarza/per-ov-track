@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/Themed";
 import { designTokens } from "@/constants/Theme";
@@ -33,6 +33,7 @@ export function JournalTools({ value, onChange, disabled, compact = false }: {
   compact?: boolean;
 }) {
   const { theme, styles: g } = useAppTheme();
+  const anchors = useRef<Partial<Record<keyof DiaryFormatting, ComponentRef<typeof Pressable> | null>>>({});
   const [menu, setMenu] = useState<{ slot: keyof DiaryFormatting; anchor: AnchorRect } | null>(null);
   return <View style={{ flexShrink: 1, minWidth: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10,
@@ -40,10 +41,10 @@ export function JournalTools({ value, onChange, disabled, compact = false }: {
       {tools.map(({ slot, label }, index) => (
         <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
           {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
-          <Pressable accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
+          <Pressable ref={node => { anchors.current[slot] = node; }} accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
             accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
-            onPress={event => {
-              event.currentTarget.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
+            onPress={() => {
+              anchors.current[slot]?.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
             }}
             style={{ flexDirection: "row", alignItems: "center", gap: compact ? 1 : 4,
               minHeight: 44, paddingHorizontal: compact ? 3 : 6 }}>

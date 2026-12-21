@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   View, useWindowDimensions,
@@ -118,6 +118,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   });
   const [activePage, setActivePage] = useState(1);
   const [editing, setEditing] = useState<{ page: number; field: JournalTextField }>();
+  const settingsButton = useRef<ComponentRef<typeof Pressable>>(null);
   const selection = useRef<JournalSelection | undefined>(undefined);
   const [confirmation, setConfirmation] = useState<{ page: number; type: "delete" | "discard" }>();
   const [resumeEditing, setResumeEditing] = useState<{ page: number; field: JournalTextField; revision: number }>();
@@ -455,10 +456,10 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                           stroke={theme.colors.onBackground} strokeWidth={1.8} strokeLinecap="round" />
                       </Svg>
                     </Pressable>}
-                    <Pressable accessibilityRole="button" accessibilityLabel="Journal settings"
+                    <Pressable ref={settingsButton} accessibilityRole="button" accessibilityLabel="Journal settings"
                       accessibilityState={{ expanded: !!settingsAnchor, disabled: busy }}
                       disabled={busy} style={spread.glossaryButton}
-                      onPress={event => event.currentTarget.measureInWindow((x, y, width, height) =>
+                      onPress={() => settingsButton.current?.measureInWindow((x, y, width, height) =>
                         setSettingsAnchor({ x, y, width, height }))}>
                       <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={25} tintColor={theme.colors.onBackground} />
                     </Pressable>

@@ -1,5 +1,6 @@
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
+import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
 import { isAtypicalEntry } from "@/utils/cycleAnchors";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
@@ -266,7 +267,9 @@ function DayEditorForm({
       setBusy(false);
     }
   };
-  const hasRecord = !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
+  const pregnancyReport = pregnancyReportForDay(onboarding, day);
+  const pregnancyLabels = pregnancyReportLabels(pregnancyReport);
+  const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
   if (future)
     return (
       <EditSheet
@@ -461,11 +464,12 @@ function DayEditorForm({
                 <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1 }, !!discharge && g.filledSelection]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
                   <Text style={g.tagText}>{discharge ? "✓  " : ""}Discharge</Text>
                 </Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!pregnancyReport }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1, flexDirection: "column", gap: 0 }, !!pregnancyReport && g.filledSelection]} onPress={() => setPregnancyOpen(true)}>
+                  <Text style={[g.tagText, { textAlign: "center" }]}>{pregnancyReport ? "✓  " : ""}Missed period</Text>
+                  <Text style={[g.caption, { textAlign: "center" }]}>Possible pregnancy</Text>
+                </Pressable>
               </View>
-              <Pressable accessibilityRole="button" disabled={disabled} style={[g.tag, { alignSelf: "flex-start" }]} onPress={() => setPregnancyOpen(true)}>
-                <Text style={g.tagText}>Missed period ·</Text>
-                <Text style={g.caption}>Possible pregnancy</Text>
-              </Pressable>
+              {pregnancyLabels.length > 0 && <View style={g.tagRow}>{pregnancyLabels.map((label, i) => <Text key={i} style={g.tagText}>{label}</Text>)}</View>}
               {bleeding && (
                 <View style={g.stack}>
                   <Text style={g.label}>Bleeding amount</Text>
@@ -543,7 +547,7 @@ function DayEditorForm({
             </Pressable>
           )}
         </View>
-        {pregnancyOpen && <PregnancyMenu day={day} onClose={() => setPregnancyOpen(false)} />}
+        {pregnancyOpen && <PregnancyMenu day={day} reportMode onClose={() => setPregnancyOpen(false)} />}
         <View style={g.formSection}>
           <FormSectionHeading title="Symptoms" />
           <View style={g.tagRow}>

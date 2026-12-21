@@ -2,11 +2,13 @@ import { Pressable, View } from "react-native";
 import type { ReactNode } from "react";
 import { SymbolView } from "expo-symbols";
 import { addDays, dateKey, daysBetween, otherSymptoms, parseDate, type CycleData } from "@/utils/cycle";
+import { effectiveTrackingSettings } from "@/utils/cycleAnchors";
 import { cycleTimeline, cycleSchedule, cycleViewRange, monthHasCycleData } from "@/utils/cycleModel";
 import type { CycleOnboarding } from "@/utils/onboarding";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { bleedingColor, botanicalPeriodColor, DropMarker, FlowerMarker } from "./CycleMarkers";
+import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
 import { FlowerMood } from "./EntryControls";
 
 export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, onLongSelect, schedule = cycleSchedule(data, settings, today) }: {
@@ -24,17 +26,23 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   const monthStart = dateKey(new Date(focus.getFullYear(), focus.getMonth(), 1));
   const monthEnd = dateKey(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
   const cycle = mode === "cycle" ? cycleViewRange(data, settings, today, focus, schedule) : null;
-  const from = mode === "cycle" ? cycle?.start : monthStart;
-  const through = mode === "cycle" ? cycle?.through : monthEnd;
+  const paused = mode === "cycle" && !cycle
+    ? effectiveTrackingSettings(data, settings, today).trackingPauses?.find(p => !p.through && p.from <= today)
+    : undefined;
+  const from = mode === "cycle" ? cycle?.start ?? paused?.from : monthStart;
+  const through = mode === "cycle" ? cycle?.through ?? (paused ? today : undefined) : monthEnd;
   if (!from || !through || through < from)
     return <Text style={[g.caption, { fontStyle: "italic", textAlign: "center" }]}>No logged cycles</Text>;
 
   const timelines = new Map<string, ReturnType<typeof cycleTimeline>>();
   // In exceptional multi-year gaps with predictions disabled, show recorded
   // dates and range endpoints rather than mounting thousands of blank rows.
-  const days = daysBetween(from, through) <= 366
+  const recordedDays = Object.keys({ ...data.days, ...data.observations, ...data.journal, ...settings.pregnancyReports });
+  const days = paused
+    ? [...new Set([...recordedDays, today])].filter(day => day >= from && day <= through).sort()
+    : daysBetween(from, through) <= 366
     ? Array.from({ length: daysBetween(from, through) + 1 }, (_, i) => addDays(from, i))
-    : [...new Set([from, through, ...Object.keys({ ...data.days, ...data.observations, ...data.journal, ...data.diary })])]
+    : [...new Set([from, through, ...recordedDays])]
         .filter(day => day >= from && day <= through).sort();
   return <View>
     {(mode === "agenda" && !monthHasCycleData(data, schedule, focus) || !!cycle?.estimatedStart) &&
@@ -70,7 +78,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       if (entry?.mood) lines.push({ text: "Mood · " + entry.mood, icon: <FlowerMood mood={entry.mood} selected inlineSize={17}/> });
       if (entry?.symptoms) lines.push({ text: "Symptoms · " + entry.symptoms });
       if (entry?.notes) lines.push({ text: "Notes · " + entry.notes, icon: <SymbolView name={{ ios: "note.text", android: "event_note", web: "event_note" }} size={size} tintColor={c.text}/> });
-      if (data.diary?.[day]) lines.push({ text: "Journal · " + data.diary[day] });
+      for (const label of pregnancyReportLabels(pregnancyReportForDay(settings, day))) lines.push({ text: label });
       const date = parseDate(day), isToday = day === today;
       return <Pressable key={day} accessibilityRole="button"
         accessibilityLabel={[date.toDateString(), isToday && "Today", ...lines.map(line => line.text)].filter(Boolean).join(", ")}

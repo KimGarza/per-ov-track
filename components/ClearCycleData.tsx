@@ -21,7 +21,7 @@ export function ClearCycleData() {
   const { data, onboarding, resetCycleData, syncNow, ready } = useCycleData();
   const { styles: g, theme } = useAppTheme();
   const today = useToday();
-  const dates = recordedDates(data);
+  const dates = recordedDates(data, onboarding);
   const current = cycleContext(data, onboarding, today).start ??
     dates.find((day) => day <= today && day >= addDays(today, -onboarding.cycleLength * 2));
   const hasCurrent = !!current && dates.some((day) => day >= current && day <= today);
@@ -29,7 +29,7 @@ export function ClearCycleData() {
   const monthKeys = [...new Set(dates.map((day) => day.slice(0, 7)))];
   const [months, setMonths] = useState<string[]>([]);
   const selectedMonths = months.filter((month) => monthKeys.includes(month));
-  const [pending, setPending] = useState<{ scope: Scope; fingerprint: typeof data; range: Parameters<typeof resetCycleData>[0] }>();
+  const [pending, setPending] = useState<{ scope: Scope; fingerprint: string; range: Parameters<typeof resetCycleData>[0] }>();
   const [busy, setBusy] = useState(false);
   const clearing = useRef(false);
   const [message, setMessage] = useState("");
@@ -61,7 +61,7 @@ export function ClearCycleData() {
     if (!canChoose()) return;
     setMessage("");
     if (scope !== "month") setMonths([]);
-    setPending({ scope, fingerprint: data, range });
+    setPending({ scope, fingerprint: JSON.stringify([data, onboarding]), range });
   };
   const chooseMonth = (month: string) => {
     if (!canChoose()) return;
@@ -77,7 +77,7 @@ export function ClearCycleData() {
     if (!pending || clearing.current) return;
     const rangeChanged = pending.range.scope === "from" &&
       (pending.range.from !== current || pending.range.through !== today);
-    if (rangeChanged || JSON.stringify(pending.fingerprint) !== JSON.stringify(data)) {
+    if (rangeChanged || pending.fingerprint !== JSON.stringify([data, onboarding])) {
       dismiss();
       setMessage("Your saved records changed. Check your selection and tap Clear again.");
       return;

@@ -1,5 +1,5 @@
 import { ThemedInput } from "./ThemedInput";
-import { useRef, useState, useEffect } from 'react';
+import { type ComponentRef, useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Themed';
 import { guidanceTopics, parseGuidanceResponse, topicCards, type GuidanceCard } from '@/utils/faith';
@@ -48,7 +48,7 @@ export function BibleGuidance() {
 }
 function GuidanceReader({ reading, onClose }: { reading: { title: string; cards: GuidanceCard[]; ai: boolean }; onClose: () => void }) {
   const { theme, styles: g } = useAppTheme();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState(0);
   return <EditSheet title={reading.title} onClose={onClose} footer={<View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>

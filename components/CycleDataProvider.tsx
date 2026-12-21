@@ -217,7 +217,9 @@ function useCycleState() {
             observation?.kind === "menstrual" && replacesStart && observation.periodPosition === "start"
               ? { ...observation, anchorDecision: "confirmed" } : observation,
           );
-          if (p.days[key] === "menstrual" && kind !== "menstrual") {
+          if (p.days[key] === "menstrual" && (kind !== "menstrual" ||
+              (p.observations?.[key]?.kind === "menstrual" && (p.observations[key] as Extract<CycleObservation, { kind: "menstrual" }>).periodPosition === "start" &&
+                !(observation?.kind === "menstrual" && observation.periodPosition === "start")))) {
             const observations = { ...next.observations };
             for (const [date, old] of Object.entries(observations))
               if (old.kind === "menstrual" && old.periodStart === key) observations[date] = { ...old, periodStart: undefined };
