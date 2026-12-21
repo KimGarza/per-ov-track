@@ -138,7 +138,7 @@ export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => vo
         {button("Yes, I'm pregnant", () => startPause("pregnant", true), true)}
         {button("No, not yet", () => startPause("pending", true))}
         {button("I'm not sure", () => startPause("pending", true))}
-        <Text style={g.caption}>If you're unsure, we'll pause predictions and keep existing estimates. Return when you know more and record the date you learned the result.</Text>
+        <Text style={g.caption}>If you&apos;re unsure, we&apos;ll pause predictions and keep existing estimates. Return when you know more and record the date you learned the result.</Text>
       </>}
       {stage === "negative" && <>
         <Text style={g.body}>{result === "negative" ? "A negative test can be too early. If your period is still late, consider another test in a few days or ask a healthcare provider." : "An unclear result does not confirm or rule out pregnancy."}</Text>
@@ -147,7 +147,7 @@ export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => vo
       </>}
       {stage === "celebrate" && <>
         <Text style={[g.heading, { textAlign: "center" }]}>♡</Text>
-        <Text style={g.body}>Wishing you peace and joy on this journey. We'll pause ordinary cycle predictions for now.</Text>
+        <Text style={g.body}>Wishing you peace and joy on this journey. We&apos;ll pause ordinary cycle predictions for now.</Text>
         <View style={g.card}><Text style={g.body}>{verse.text}</Text><Text style={g.scriptureReference}>{verse.reference} · KJV</Text></View>
         {button("Continue", () => setStage("details"), true)}
       </>}

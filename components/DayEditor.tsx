@@ -526,7 +526,7 @@ function DayEditorForm({
               : "Your last qualifying cycle reference was " + suspicious.day}.</Text>
             <ActionButton disabled={disabled} onPress={() => confirmKind("confirmed")}>Yes, keep this marking</ActionButton>
             <ActionButton disabled={disabled} onPress={irregular}>Irregular symptom</ActionButton>
-            <ActionButton disabled={disabled} onPress={() => confirmKind("uncertain")}>I'm not sure</ActionButton>
+            <ActionButton disabled={disabled} onPress={() => confirmKind("uncertain")}>I&apos;m not sure</ActionButton>
           </View>}
           {data.pendingDays?.[day] && !future && (
             <Pressable
