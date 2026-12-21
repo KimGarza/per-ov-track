@@ -13,7 +13,11 @@ test('obsolete prediction baselines cannot fabricate a reported start or rewrite
  assert.equal(Object.keys(data.days).length,3);
  assert.equal(data.journal['2026-01-01'].notes,'Keep me');
  const predicted=predictedCalendar(data,config,'2026-12-02',new Date(2026,11,1));
- assert.equal(Object.keys(predicted).length,0);
+ // Actual historical menstrual observations now provide inferred anchors.
+ // The obsolete baseline must still have no effect on forecasts or stored reports.
+ const {predictionStart, ...withoutBaseline}=config;
+ assert.deepEqual(predicted,predictedCalendar(data,withoutBaseline,'2026-12-02',new Date(2026,11,1)));
+ assert.deepEqual({...predicted},{'2026-12-08':'ovulation','2026-12-23':'menstrual','2026-12-24':'menstrual','2026-12-25':'menstrual','2026-12-26':'menstrual'});
  assert.equal(data.days['2026-12-01'],undefined);
 });
 test('ovulation day and period length are editable; estimates can be paused and resumed',()=>{

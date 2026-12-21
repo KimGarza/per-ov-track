@@ -127,15 +127,17 @@ test("server repairs: atomic corrections, rollback, retained-base recovery, dele
           operation("day:2026-09-01", {
             kind: "menstrual",
             flow: "normal",
-            bleedingType: "period",
-            periodPosition: "start",
+            bleedingType: "other",
+            periodPosition: "unknown",
           }),
         );
         const result = await f.call(
           "POST",
           operation(
             "day:2026-09-01",
-            { kind: "menstrual", flow: "spotting" },
+            // A spotting first day is now valid; an explicit start combined
+            // with an inherited non-period bleeding type remains invalid.
+            { kind: "menstrual", flow: "spotting", periodPosition: "start" },
             first.value,
             first.revision,
           ),
@@ -147,7 +149,8 @@ test("server repairs: atomic corrections, rollback, retained-base recovery, dele
           )
         ).rows[0].value;
         assert.equal(saved.flow, "normal");
-        assert.equal(saved.periodPosition, "start");
+        assert.equal(saved.bleedingType, "other");
+        assert.equal(saved.periodPosition, "unknown");
       },
     );
     await t.test("a stale edit cannot recreate a deleted record", async () => {
