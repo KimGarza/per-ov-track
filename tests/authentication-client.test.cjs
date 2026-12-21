@@ -162,6 +162,7 @@ function sessionFixture({ refreshAsync, revokeAsync, raw = null, now = Date.now(
   atob,
   process: { env: { EXPO_PUBLIC_COGNITO_DOMAIN: 'pool.auth.us-east-1.amazoncognito.com', EXPO_PUBLIC_COGNITO_CLIENT_ID: 'test' } },
   require(name) {
+   if (name === 'expo') return { isRunningInExpoGo: () => false };
    if (name === 'expo-auth-session') return { refreshAsync, revokeAsync };
    if (name === 'expo-secure-store') return {
     getItemAsync: async () => raw,
