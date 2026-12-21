@@ -1,5 +1,7 @@
 import { useOverlayHistory } from "@/hooks/useOverlayHistory";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PregnancyIcon, PregnancyMenu } from "@/components/PregnancyMenu";
+import { CalendarDayActions, type CalendarActionTarget } from "@/components/CalendarDayActions";
 import { CalendarAgenda } from "@/components/CalendarAgenda";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { SymbolView } from "expo-symbols";
@@ -129,11 +131,16 @@ export default function HomeScreen() {
     }
   };
   const [selected, setSelected] = useState<string>();
+  const [dayActions, setDayActions] = useState<CalendarActionTarget>();
+  const [pregnancyOpen, setPregnancyOpen] = useState(false);
+  const longSelect = (day: string, x: number, y: number) => setDayActions({ day, x, y });
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const schedule = useMemo(() => cycleSchedule(data, onboarding, today), [data, onboarding, today]);
   const historyStart = useMemo(() => calendarHistoryStart(profile?.accountCreatedAt, data, today), [profile?.accountCreatedAt, data, today]);
   const currentCycle = schedule.ranges.find(range => range.start <= today && range.through >= today);
+  const previousAvailableCycle = schedule.ranges.filter(range => range.through < today).at(-1);
+  const nextAvailableCycle = schedule.ranges.find(range => range.start > today);
   const cycle = cycleFocus ? schedule.ranges.find(range => range.anchor === cycleFocus) ?? currentCycle : currentCycle;
   const timeline = useMemo(
     () => cycleTimeline(data, onboarding, today, month, schedule),
@@ -180,8 +187,8 @@ export default function HomeScreen() {
   const cycleIndex = cycle ? schedule.ranges.indexOf(cycle) : -1;
   const currentCycleIndex = currentCycle ? schedule.ranges.indexOf(currentCycle) : -1;
   const cycleTitle = !cycle || cycle.estimatedStart ? "Cycle" : cycleIndex === currentCycleIndex ? "Current Cycle"
-    : cycleIndex > currentCycleIndex ? "Estimated Cycle"
-    : cycleIndex === currentCycleIndex - 1 ? "Last Cycle" : "Previous Cycle";
+    : cycle.start > today ? "Estimated Cycle"
+    : (cycleIndex === currentCycleIndex - 1 || !currentCycle && cycle === previousAvailableCycle) ? "Last Cycle" : "Previous Cycle";
   const cycleSubtitle = cycle && !cycle.estimatedStart
     ? [cycle.start, cycle.through].map(day => parseDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })).join(" – ")
       + (cycle.expected ? " · estimated" : "")
@@ -215,8 +222,8 @@ export default function HomeScreen() {
         onTitlePress={view === "cycle" ? undefined : () => setJumpOpen(true)}
         navigation={view === "cycle" ? {
           unit: "cycle", title: cycleTitle, subtitle: cycleSubtitle,
-          previous: cycle?.previous ? () => moveCycle(cycle.previous!) : undefined,
-          next: cycle?.next ? () => moveCycle(cycle.next!) : undefined,
+          previous: cycle?.previous ? () => moveCycle(cycle.previous!) : !cycle && previousAvailableCycle ? () => moveCycle(previousAvailableCycle.start) : undefined,
+          next: cycle?.next ? () => moveCycle(cycle.next!) : !cycle && nextAvailableCycle ? () => moveCycle(nextAvailableCycle.start) : undefined,
         } : {
           unit: "month", title: month.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
           previous: previousMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)) : undefined,
@@ -233,14 +240,21 @@ export default function HomeScreen() {
             </Pressable>
           ),
           trailing: (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => setPregnancyOpen(true)} hitSlop={6}>
+                <PregnancyIcon color={theme.colors.rose} size={22} />
+              </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
               <Text numberOfLines={1} style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
               <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
             </Pressable>
+            </View>
           ),
         }}
       />
       {returnToToday}
+      {schedule.mode === "pending" && <Text style={[g.caption, s.predictionNotice]}>Predictions paused · possible pregnancy</Text>}
+      {schedule.mode === "pregnancy" && <Text style={[g.caption, s.predictionNotice]}>Pregnancy tracking · cycle predictions paused</Text>}
       {schedule.enabled && !!schedule.first && (schedule.stale || monthsAhead >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate without recent logs or farther ahead.</Text>
       )}
@@ -401,6 +415,7 @@ export default function HomeScreen() {
                         historicalBefore={timeline.anchor}
                         onBlankPress={() => setJumpOpen(true)}
                         onSelect={(day) => openDay(day)}
+                        onLongSelect={longSelect}
                       />
                     </View>
                     <OrnamentalDivider />
@@ -412,7 +427,7 @@ export default function HomeScreen() {
                   <CardContour />
                   {calendarMoonlight}
                   {calendarHeader}
-                  <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} onSelect={openDay} />
+                  <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} onSelect={openDay} onLongSelect={longSelect} />
                 </View>
               )}
               <Pressable
@@ -457,6 +472,8 @@ export default function HomeScreen() {
           <DailyReflection day={reflectionDay} />
         </EditSheet>
       )}
+      {pregnancyOpen && <PregnancyMenu day={today} onClose={() => setPregnancyOpen(false)} />}
+      {dayActions && <CalendarDayActions target={dayActions} onClose={() => setDayActions(undefined)} onEdit={() => { openDay(dayActions.day); setDayActions(undefined); }} />}
       {editor?.type === "day" && (
         <DayEditor
           key={editor.day}

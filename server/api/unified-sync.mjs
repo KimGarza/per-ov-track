@@ -389,8 +389,32 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
           for (const key of ["lastPeriodStart", "lastOvulation", "predictionStart"])
             if (all || includesDate(next[key])) delete next[key];
           if (!next.lastPeriodStart) delete next.lastPeriodApproximate;
+          if (all) {
+            delete next.predictionExclusions; delete next.predictionRefresh; delete next.trackingPauses; delete next.pregnancyTests;
+            delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
+            if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
+          } else {
+            if (next.predictionExclusions) {
+              const shift = (key, amount) => { const d = new Date(key + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + amount); return d.toISOString().slice(0, 10); };
+              for (const r of ranges) next.predictionExclusions = next.predictionExclusions.flatMap(x => {
+                if (x.from > r.through || x.through < r.from) return [x];
+                return [...(x.from < r.from ? [{ ...x, through: shift(r.from, -1) }] : []),
+                  ...(x.through > r.through ? [{ ...x, from: shift(r.through, 1) }] : [])];
+              });
+            }
+            if (next.trackingPauses) next.trackingPauses = next.trackingPauses.filter(p => !includesDate(p.from) && !(p.through && includesDate(p.through))).map(p => ({
+              ...p, tests: p.tests?.filter(t => !includesDate(t.day)),
+              ...Object.fromEntries(["conception", "dueDate", "lastPeriod", "birthDate"].filter(k => p[k] && includesDate(p[k])).map(k => [k, undefined])),
+            }));
+            if (saved.trackingPauses?.some(p => !p.through) && !next.trackingPauses?.some(p => !p.through)) {
+              delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
+              if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
+            }
+            if (next.pregnancyTests) next.pregnancyTests = next.pregnancyTests.filter(t => !includesDate(t.day));
+            delete next.predictionRefresh;
+          }
           if (!equal(saved, next)) {
-            if (keepJournal) {
+            {
               await c.query("UPDATE sync_changes SET value=NULL WHERE user_id=$1 AND key='settings'", [uid]);
               await scrubSyncReceipts(c, uid, ["settings"]);
               await c.query("DELETE FROM sync_recovery WHERE user_id=$1 AND key='settings'", [uid]);
@@ -540,22 +564,15 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
         );
         await scrubSyncReceipts(c, uid, [key]);
       }
-      if (
-        key.startsWith("day:") &&
-        (merged.value === null ||
-          merged.value.kind !== "menstrual" ||
-          merged.value.periodPosition !== "start")
-      ) {
-        const setting = (
-          await c.query(
-            "SELECT value FROM sync_documents WHERE user_id=$1 AND key='settings'",
-            [uid],
-          )
-        ).rows[0]?.value;
-        if (setting?.lastPeriodStart === key.slice(4)) {
-          const next = { ...setting };
-          delete next.lastPeriodStart;
-          await append(c, uid, "settings", next, generation);
+      if (key.startsWith("day:")) {
+        const setting = (await c.query("SELECT value FROM sync_documents WHERE user_id=$1 AND key='settings'", [uid])).rows[0]?.value;
+        if (setting) {
+          const next = { ...setting }, day = key.slice(4);
+          if (setting.lastPeriodStart === day && remote.value?.kind === "menstrual" && (merged.value?.kind !== "menstrual" || merged.value.periodPosition !== "start")) {
+            delete next.lastPeriodStart; delete next.lastPeriodApproximate;
+          }
+          if (setting.lastOvulation === day && remote.value?.kind === "ovulation" && merged.value?.kind !== "ovulation") delete next.lastOvulation;
+          if (!equal(setting, next)) await append(c, uid, "settings", next, generation);
         }
       }
       result = await append(c, uid, key, merged.value, generation);

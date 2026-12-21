@@ -1,23 +1,173 @@
-# How Crimson Rhythm tracks and predicts cycles
+# Crimson Rhythm — cycle and pregnancy tracking
 
-## What the user records
+This is the shared implementation specification for menstrual, ovulation, prediction and pregnancy tracking. It replaces the previous explicitly-marked-start-only forecast. Journal editing, billing, login and unrelated UI are outside this change.
 
-Setup collects explicit Cycle Data settings, including cycle length, period length, and an optional expected ovulation day. A user can enter a last period start or an ovulation date in settings and record observed starts, bleeding positions, and ovulation on the calendar. Spotting, discharge, symptoms, mood, and written notes are separate observations. A predicted day becomes a logged day only through an explicit user action.
+## 1. Data contract
 
-The app reads calendar days in local date-only form. Period start and ovulation lookups use confirmed observations through today and exclude pending days. A marked date takes precedence over an estimate on that date. A first check-in can orient Cycle view, but supplies no period-start prediction anchor.
+- One owner-scoped, date-only record per day. Its primary cycle marking is menstrual, suspected ovulation, or neither. Neither can contain independently selected bleeding and discharge. Mood, symptoms, notes, private journal and reflections are independent of the marking.
+- Menstrual observations store the actual reported intensity (spotting, light, normal or heavy), optional first/end markers, optional explicitly supplied start association, and optional anchor-confidence choice. Both first and last can be recorded on the same day. Ovulation observations store the optional mucus type and anchor-confidence choice. A suspected ovulation report or stretchy mucus is not proof of ovulation.
+- Estimates, inferred episode boundaries and phases are derived from current records, never stored as actual bleeding or ovulation. Inferred dates remain estimated even after the date passes. Confirming a particular prediction explicitly records it; no date becomes confirmed simply because time passed.
+- Existing settings are authoritative for cycle length C, menstrual duration M and expected ovulation day O. Never automatically learn or overwrite C/M/O from observations. Statistics are informational. Default C=28, M=5, O=15. Validation retains C=15–90, M=1–20 and M<C, O>M and O<=C.
+- New account-scoped settings fields: predictionExclusions (date/range and optional kind), predictionRefresh (fingerprint of relevant saved input), trackingPauses (dated pregnancy/uncertainty/postpartum intervals), pregnancyTests (dated reports). New day fields: anchorDecision and periodEnd. All optional for compatibility; old records remain readable. These use the existing unified JSONB documents, revisions, queue and owner isolation, not new parallel tables or an independent prediction database.
+- Forecast math uses local calendar dates. Future dates are view-only for logging; hiding a future estimate is a preference, not a future observation. Older existing records remain accessible. Navigation starts at one year before account creation month, not a rolling limit.
 
-## How the forecast works
+## 2. Anchor and episode decision tree
 
-- The calendar uses the **configured cycle length and period length**. It never replaces either setting with a historical average or recent trend. Insights computes separate statistics from confirmed history.
-- The latest confirmed or settings-entered period start anchors the forecast. With only a period anchor, the next projected period starts one configured cycle length later. With a logged or settings-entered ovulation at or after the latest start, the first projected period starts 14 days after that ovulation. Later projected cycles repeat at the configured interval.
-- In each cycle, an observed ovulation takes priority. Otherwise the forecast uses the configured ovulation day, or derives a default from the configured cycle length and period length. The predicted bleeding span uses the configured period length. Neither forecast alters the underlying observation.
-- The calendar shows uncertainty windows of 3 days each side for regular settings, 5 days when regularity or cycle length is unknown, and 7 days for variable timing or an approximate last period. Predictions stop when the most recent start or ovulation reference is more than two configured cycle lengths old. Date marks for predicted bleeding and ovulation are displayed only on future days.
-- Disabling predictions, invalid lengths, pregnancy, postpartum or breastfeeding, and the applicable hormonal, stopped, or unknown contraception modes suppress the period and ovulation forecast.
+```text
+NO QUALIFYING CYCLE HISTORY
+├─ Nothing or only mood/notes/symptoms/Neither → no forecasts
+├─ User-entered last period/ovulation in settings → usable reference
+├─ First menstrual observation (even menstrual spotting)
+│  ├─ Explicit First day → reported start
+│  ├─ Known earlier start supplied with last-day report → use linked evidence
+│  └─ Otherwise → infer onset from the earliest qualifying menstrual day
+└─ First suspected ovulation → forecast forward; no invented earlier period
 
-## Editing and deletion
+NEW/EDITED MENSTRUAL OBSERVATION
+├─ During active pregnancy/pending/postpartum interval → observation only
+├─ Marked First day
+│  ├─ Near another explicit start → Keep, Move, or Log separate
+│  ├─ Earliest adjacent inferred onset (within 2 days) → keep inferred onset
+│  │  unless user deliberately identifies a separate period
+│  └─ Otherwise → explicit anchor overrides ordinary timing heuristics
+├─ Days 1–10 of last menstrual onset (0–9 elapsed)
+│  ├─ Part of same episode by default → no new anchor
+│  ├─ Missing dates between supporting observations → estimated bridge
+│  └─ Contradictory recorded day → preserve it, never overwrite
+├─ Days 11–21 (10–20 elapsed): unusually early
+│  ├─ Normal/heavy flow, not marked uncertain → inferred new onset
+│  ├─ Two menstrual reports adjacent or with one unlogged day → inferred onset
+│  │  └─ Intervening no-observation date → dependent estimated marker
+│  └─ Single light/spotting or uncertain unsupported report → keep as observation
+│     and retain previous forecasting anchor
+└─ Day 22+ → infer new start from menstrual observation, unless uncertain and unsupported
+   (these are application heuristics, not clinical definitions or diagnoses)
 
-Moving a confirmed start reassigns its anchor through the explicit start-date action. Editing or deleting a marker recomputes the forecast from the remaining confirmed dates and the current settings. Removing the latest anchor falls back to an earlier valid anchor if one remains. If an explicit setting pointed to a deleted marker, sync removes that stale reference. Without a valid anchor the app cannot forecast period dates.
+NEW/EDITED OVULATION OBSERVATION
+├─ During paused tracking → observation only
+├─ Observations within 7 elapsed days of the first in an episode
+│  ├─ Prefer newest report with stretchy mucus when present
+│  ├─ Otherwise choose newest eligible report
+│  └─ Uncertain report needs support; do not treat mucus as proof
+├─ Suspected ovulation inside an episode with later menstrual evidence
+│  ├─ Stretchy report can be a provisional forecasting reference
+│  └─ Weaker contradictory report does not displace menstrual episode
+└─ Later qualifying report → realign subsequent estimates
 
-Calendar views read the same tracking records and settings. Offline changes enter the sync queue and replay with revisions and reset generations. Clearing cycle-only data preserves journal and reflection content. Forecast markers are estimates and should not be used to confirm ovulation or for contraception.
+ANY EDIT, REMOVAL OR SETTINGS CHANGE
+├─ Re-derive anchors, bridges, cycle ranges and phase dates from surviving inputs
+├─ Remove a first-day label from atypical isolated spotting
+│  ├─ Other qualifying evidence? → keep inferred onset
+│  └─ No → return to prior qualifying reference
+├─ Delete an observation → remove its dependent bridges and stale linked references
+├─ Delete a whole episode → use preceding qualifying anchor, if any
+└─ No remaining anchor → no ordinary forecast
+```
 
-Implementation entry points are [cycleModel.ts](utils/cycleModel.ts) for the forecast, [cycleInsights.ts](utils/cycleInsights.ts) for historical statistics, and [CycleDataProvider.tsx](components/CycleDataProvider.tsx) for logging.
+Examples:
+
+- December 9 menstrual bleeding, December 10 marked first: infer December 9 as effective onset while preserving the explicit report unless the user identifies a separate episode.
+- December 1 first, December 16 solitary spotting marked First day: a deliberate first date can move forecasts. Removing that flag leaves solitary early spotting and falls back to December 1.
+- December 1 first, December 16 and 18 both menstrual, 17 unlogged: December 16 qualifies and 17 is estimated, not logged. Changing the 18th to Neither removes support for the inference if the 16th no longer qualifies independently.
+- December 1 first, December 9 menstrual bleeding: same episode. Missing dates between the logs can appear estimated; correcting December 9 to other bleeding removes the extra bridge, leaving only regular configured estimates.
+- December 1 onset, December 16 ovulation, then separate qualifying December 22 menstrual onset: reset from December 22, using the configured cycle length. Never assume every weekly report is a new cycle.
+- Clearly atypical check-ins prompt to distinguish regular menstruation/ovulation, irregular symptom or uncertainty. A known previous end is described as logged only when actually recorded. Otherwise the UI refers to the last qualifying reference.
+- Earlier Neither bleeding without discharge can be explicitly identified as this period's start at check-in. No silent reclassification of spotting. When multiple observations conflict, retain the actual primary label; the existing database does not have two independent primary cycle labels on a single day.
+
+## 3. Forecast
+
+```text
+Qualifying menstrual onset P
+├─ Estimated ovulation = P + O − 1
+└─ Estimated next menstrual onset = P + C
+Qualifying suspected ovulation V
+└─ Estimated next menstrual onset = V + C − (O − 1)
+New qualifying actual anchor → subsequent forecasts realign from it.
+```
+
+- With default settings a menstrual onset Dec 20 projects ovulation Jan 3 and next period Jan 17. An independently logged ovulation can realign the next estimated period. The interval is configurable, not a hard-coded 14 days.
+- Project only forward from usable reference dates. Earlier historical entries create estimates forward until a later anchor supersedes them. Never extrapolate backwards from the newest entry to an otherwise unknown month.
+- Unlogged past estimates stay estimated, not confirmed. An actual daily marking takes precedence. Explicit end restricts the predicted bleeding span for that episode, never the typical settings.
+- Default forecast horizon: end of the sixth future calendar month. Warn for stale anchors (>2 configured cycles) and farther-out projections rather than pretending certainty. Existing regular/unknown/variable uncertainty windows are ±3/5/7 days. Actual dates remain untouched by estimates.
+- Menstrual-to-menstrual cycle ranges end the day before the next onset. Ovulation-only history starts with a partial cycle until the first estimated or recorded menstrual boundary. No overlapping ranges and no imaginary preceding period. A no-anchor first check-in can orient the list, but isn't a cycle start.
+- Month, Day-by-day, Cycle and Insights use the same schedule. Earlier available months without actual or forward-projectable data show No logged cycles; individual empty days have no filler. Month navigation uses the account-relative floor. Available predicted future cycles can be navigated; arrows disable when there is no available preceding/following cycle.
+- Logged stretched/egg-white mucus adds a small inner flower outline, with theme color fertileMucusOutline; the calendar legend and agenda distinguish this reported sign from an estimate. The outline is not a guarantee of fertility.
+
+## 4. Prediction controls and persistent exclusions
+
+```text
+LONG PRESS MARKED OR ESTIMATED DATE
+├─ Predicted, today or earlier
+│  ├─ Confirm predicted day → explicitly record this day
+│  ├─ Confirm estimated period to date → record eligible past/today bleeding dates
+│  ├─ Remove predicted day → store date/type exclusion
+│  └─ Remove predicted cycle → store range exclusion for estimates and phases
+├─ Predicted, future → removal options and view only; no logging
+└─ Logged, today or earlier
+   ├─ Remove logged day → confirmation → keep mood/symptoms/notes/journal
+   └─ Remove logged cycle marking → confirmation → remove associated episode
+      observations only, preserve other content
+```
+
+- Day editor exposes explicit confirm/remove actions as well. Confirming a menstrual estimate does not automatically confirm ovulation. Existing actual or contradictory observations are not overwritten by a bulk prediction confirmation.
+- Exclusions persist through ordinary edits/settings changes. They suppress matching date/type or date range even when another forecast would generate it. Adjacent compatible exclusions merge. Removing a logged marking also excludes that date so it does not immediately reappear as an estimate.
+- Settings > Update predicted cycles explicitly resets exclusions and re-derives estimates from the current record set. It says Updated and disables while the input fingerprint remains unchanged. Relevant cycle observation/settings edits or new exclusions enable it again. It never deletes actual logs or resets user C/M/O.
+- No local estimate cache is a second source of truth. The mathematical schedule still knows hidden boundaries so hiding an estimated cycle cannot extend the prior cycle. Entirely hidden estimated ranges are omitted from cycle navigation.
+
+## 5. Pregnancy, missed period and return to tracking
+
+```text
+NEITHER → Missed period · / Possible pregnancy
+├─ I'm late
+│  ├─ Show expected date / relative lateness where supported
+│  ├─ No reference → say no estimate available
+│  ├─ Pregnancy test taken → result flow
+│  ├─ Pause predictions → pending tracking status
+│  └─ Keep tracking → no pregnancy assumption
+└─ Pregnancy test taken (select actual test date)
+   ├─ Positive
+   │  ├─ Ask whether multiple tests or clinician confirmation
+   │  ├─ Yes, I'm pregnant → confirmed pregnancy tracking
+   │  │  ├─ Save status → one celebration for this explicit action
+   │  │  ├─ Select 1 of 100 separate KJV encouragement readings
+   │  │  └─ Continue or dismiss → optional pregnancy details
+   │  ├─ No, not yet → pending; freeze estimates
+   │  └─ I'm not sure → pending; freeze estimates
+   ├─ Negative → explain uncertainty if early; explicit keep tracking or pause
+   └─ Unclear/invalid → not a negative; explicit keep tracking or pause
+
+PREGNANCY ICON (left of Cycle Data button; all calendar layouts)
+├─ Pending → review result, explicitly resume if not pregnant, or confirm pregnancy
+├─ Pregnant → optional conception, last period, provider-estimated due date
+│  ├─ Baby was born → postpartum pause; record known birth date
+│  ├─ Pregnancy ended → compassionate wording, no forced explanation
+│  │  ├─ Known date or unknown
+│  │  ├─ Wait for next logged cycle (default)
+│  │  └─ Optional tentative return estimate (known date only)
+│  └─ Close → no unsaved date edits applied
+└─ Postpartum → explicit resume; wait for fresh cycle anchor
+```
+
+- A late period, test report or fertility sign alone does not diagnose anything. One positive home test can be meaningful; multiple tests or a clinician visit are not required to opt into pregnancy tracking.
+- Pending mode preserves the pre-pause forecast horizon and cycle timing settings; it does not advance the horizon each day. Estimates remain distinctly estimated; active Insights countdowns stop. New manual observations in a dated pause do not establish ordinary cycle anchors. If explicitly resolved as not pregnant, ordinary settings-based predictions resume using available reports.
+- Confirmed pregnancy/postpartum pause blocks new routine cycle estimates while preserving pre-pause history. Dated pause boundaries prevent pre-pregnancy anchors from generating new cycles after the outcome. Legacy undated pregnancy/postpartum flags remain recognized until a user explicitly enters or ends dated tracking. Contraceptive suppression and the existing prediction toggle remain respected.
+- Pregnancy dates are optional; no inferred conception or provider due date is saved as fact. Dates must be valid and in sensible order; a future provider EDD is permitted. No reason for pregnancy ending is required. No congratulatory repeat on reopen or after ending.
+- After loss, return varies; an optional estimate uses approximately four weeks after the known end, with a window extending to eight weeks. This is a tentative menstrual return indication only, not a fertile-window estimate or promise. No routine cycle forecast is resumed until a fresh qualifying logged anchor after the pause. Unknown end date offers wait-for-anchor rather than inventing a date.
+- Birth/postpartum and breastfeeding legacy settings retain suppression until user explicitly chooses to resume. Actual pregnancy/postpartum observations stay recorded. Historical statistics must not span a pregnancy interruption as a normal cycle.
+- For uncertainty or concerning symptoms, users should seek appropriate clinician advice. Predictions cannot be used as contraception or proof of ovulation/pregnancy.
+
+## 6. Implementation map and retention
+
+- utils/cycleAnchors.ts: single deterministic extraction of menstrual and ovulation episode evidence, inferred onsets, bridge support and dated pause segmentation.
+- utils/cycleModel.ts: existing schedule and timeline refactored to consume those anchors; forecast horizon, cycle ranges, estimated phases, exclusions and pause handling.
+- utils/predictionActions.ts: persistent exclusion merging, predicted episode bounds, input revision fingerprint.
+- utils/cycle.ts, utils/onboarding.ts, src/services/cycleSync.ts, components/CycleDataProvider.tsx: record types, backward-compatible serialization, sync writes, explicit confirmation and removal actions.
+- server/api/sync-validation.mjs, sync-rules.mjs, unified-sync.mjs: allow and validate new optional fields, keep marking groups atomic during conflict reconciliation, remove stale settings references with day changes, scope reset to cycle data and scrub superseded sensitive settings history. Existing account export reads owner-scoped sync documents. Account deletion continues to remove the owner-scoped data through the current deletion lifecycle.
+- components/DayEditor.tsx, PeriodTiming.tsx, CycleEditor.tsx: menstrual flow/timing and atypical entry decisions, pregnancy entry point. CalendarGrid, CalendarAgenda, CalendarDayActions, CycleSettings, InsightsContent and home share the same calculations. PregnancyMenu manages the dated status; data/pregnancy-verses.json is the separate encouragement catalog.
+- No database-wide data reset, additional environment-only behavior or new test files. Existing assertions that explicitly required the removed behavior (e.g. rejecting a reported spotting start) are aligned with this specification; unaffected tests remain.
+
+## 7. Review scenarios
+
+Empty and Neither-only accounts; setup date; first spotting explicitly menstrual; inferred day before an explicit date; first/last same date; last-day linked start; atypical single vs paired reports and removing dependencies; competing mucus reports; conflicting actual markings; separate periods in one month; cross-month/year/leap day dates; historical gaps; changing settings and deleting newest anchor; persistent exclusions and explicit refresh; future view-only; past estimate confirmation and note preservation; no current cycle after pregnancy; paused/confirmed/negative/unknown pregnancy statuses; optional pregnancy dates and corrections; pregnancy end and postpartum return; offline queue, account isolation, reset and export. Assess on device and via existing PR CI before release.
+
+Medical context: NHS, Miscarriage (https://www.nhs.uk/conditions/miscarriage/) and UHB, After a first-trimester miscarriage (https://www.uhb.nhs.uk/media/mqjzwhl/after-a-first-trimester-miscarriage-gynaecology-pi.pdf) describe variable period return; timings in this application are heuristic estimates, not clinical guidance.

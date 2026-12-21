@@ -37,6 +37,9 @@ function render(day, { data, starts = [] } = {}) {
   };
   const dependency = (name) => {
         if (name === "./ThemedInput") return { ThemedInput: ({ value, accessibilityLabel, editable }) => React.createElement("textarea", { "aria-label": accessibilityLabel, defaultValue: value, disabled: editable === false }) };
+        if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };
+        if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };
+        if (name === "@/utils/predictionActions") return { addPredictionExclusion: () => [] };
         if (name === "./PeriodTiming") return loadComponent("PeriodTiming.tsx");
         if (name === "./DateSelection") return { DateSelection: () => null };
         if (name === "react" || name === "react/jsx-runtime")

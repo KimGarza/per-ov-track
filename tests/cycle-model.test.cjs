@@ -41,7 +41,7 @@ function start(d, day) {
   };
   return d;
 }
-test("empty/spotting/ongoing/end-only logs never fabricate a cycle anchor", () => {
+test("empty/nonmenstrual reports never fabricate a cycle anchor; menstrual reports may infer a start", () => {
   for (const detail of [
     null,
     { flow: "spotting", periodPosition: "start" },
@@ -56,9 +56,14 @@ test("empty/spotting/ongoing/end-only logs never fabricate a cycle anchor", () =
       d.observations["2026-10-01"] = { kind: "menstrual", ...detail };
     }
     const result = cycleTimeline(d, config, today, month);
-    assert.equal(result.anchor, undefined);
-    assert.equal(Object.keys(result.predicted).length, 0);
-    assert.equal(Object.keys(result.phases).length, 0);
+    if (!detail || detail.bleedingType === "other") {
+      assert.equal(result.anchor, undefined);
+      assert.equal(Object.keys(result.predicted).length, 0);
+      assert.equal(Object.keys(result.phases).length, 0);
+    } else {
+      assert.equal(result.anchor, "2026-10-01");
+      assert.equal(result.predicted["2026-10-29"], "menstrual");
+    }
   }
 });
 test("missing daily logs cannot split a period, shorten its duration, or change the preferred cycle length", () => {

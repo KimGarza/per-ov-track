@@ -136,9 +136,11 @@ export function CalendarGrid({
   rowHeight: requestedRowHeight,
   historicalBefore,
   onBlankPress,
+  onLongSelect,
 }: {
   historicalBefore?: string;
   onBlankPress?: () => void;
+  onLongSelect?: (day: string, x: number, y: number) => void;
   observations?: Record<string, CycleObservation>;
   lutealProgress?: Record<string, number>;
   maxSelectableDate?: string;
@@ -277,6 +279,7 @@ export function CalendarGrid({
                   disabled: !!maxSelectableDate && key > maxSelectableDate,
                 }}
                 onPress={() => onSelect(key)}
+                onLongPress={onLongSelect && (kind || observation) ? e => onLongSelect(key, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
                 style={[
                   s.day,
                   !!maxSelectableDate &&
@@ -291,6 +294,7 @@ export function CalendarGrid({
               >
                 <DayVisual
                   kind={kind ?? undefined}
+                  fertileOutline={!estimated && observation?.kind === "ovulation" && observation.mucus === "stretchy" ? c.fertileMucusOutline : undefined}
                   phase={phase}
                   selected={!isToday && (key === selected || inRange)}
                   estimated={!!estimated}
@@ -374,6 +378,7 @@ export function DayVisual({
   surface,
   border,
   progress = 0.5,
+  fertileOutline,
 }: {
   kind?: CycleKind;
   phase?: EstimatedPhase;
@@ -386,6 +391,7 @@ export function DayVisual({
   surface: string;
   border: string;
   progress?: number;
+  fertileOutline?: string;
 }) {
   const periodOutline = estimated && kind === "menstrual" ? predictedPeriodOutline : undefined;
   const shape = (color: string, outline?: string) =>
@@ -429,6 +435,7 @@ export function DayVisual({
         </>
       )}
       {(kind || phase) && layer(estimated ? 73 : 82, fill, "fill")}
+      {kind === "ovulation" && fertileOutline && <View style={{ position: "absolute", inset: "23%" }}><FlowerMarker color={fertileOutline} outlined /></View>}
       {phase === "luteal" && !kind && (
         <MoonDisc progress={progress} fill={fill} border={border} />
       )}
@@ -506,6 +513,10 @@ export function CalendarLegend() {
           </View>
         );
       })}
+      <View style={s.legendItem}>
+        <FlowerMarker size={13} color={c.calendarFertile} innerOutline={c.fertileMucusOutline} />
+        <Text style={s.legendText}>Stretchy mucus</Text>
+      </View>
       <View style={s.legendItem}>
         <View style={{ width: todayDotSize, height: todayDotSize, borderRadius: todayDotSize / 2, backgroundColor: c.calendarInk }} />
         <Text style={s.legendText}>Today</Text>

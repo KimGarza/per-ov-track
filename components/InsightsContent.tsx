@@ -3,9 +3,10 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
+import { MoonDisc } from "./CalendarGrid";
 import { DropMarker, FlowerMarker } from "./CycleMarkers";
 import { analyzeCycles } from "@/utils/cycleInsights";
-import { cycleTimeline } from "@/utils/cycleModel";
+import { cycleSchedule, cycleTimeline } from "@/utils/cycleModel";
 import { daysBetween, parseDate } from "@/utils/cycle";
 
 export function InsightsContent() {
@@ -14,12 +15,17 @@ export function InsightsContent() {
   const today = useToday();
   const stats = analyzeCycles(data, today, onboarding);
   const month = parseDate(today);
-  const next = cycleTimeline(data, onboarding, today, month).nextPeriodStart;
-  const ovulation = Array.from({ length: Math.ceil(onboarding.cycleLength / 28) + 2 }, (_, offset) =>
-    cycleTimeline(data, onboarding, today, new Date(month.getFullYear(), month.getMonth() + offset, 1)).predicted)
-    .flatMap(predicted => Object.keys(predicted).filter(day => predicted[day] === "ovulation" && day > today)).sort()[0];
+  const schedule = cycleSchedule(data, onboarding, today);
+  const next = cycleTimeline(data, onboarding, today, month, schedule).nextPeriodStart;
+  const ovulation = !schedule.enabled ? undefined : Array.from({ length: Math.ceil(onboarding.cycleLength / 28) + 2 }, (_, offset) =>
+    cycleTimeline(data, onboarding, today, new Date(month.getFullYear(), month.getMonth() + offset, 1), schedule).predicted)
+    .flatMap(predicted => Object.keys(predicted).filter(day => predicted[day] === "ovulation" && day >= today)).sort()[0];
   if (!ready) return <Text style={g.body}>Loading cycle insights…</Text>;
   return <View style={g.stack}>
+    {schedule.mode === "pending" && <Text style={g.caption}>Predictions paused while pregnancy status is uncertain.</Text>}
+    {schedule.mode === "pregnancy" && <Text style={g.caption}>Pregnancy tracking · cycle predictions paused.</Text>}
+    {schedule.mode === "postpartum" && <Text style={g.caption}>Postpartum tracking · cycle predictions paused.</Text>}
+    {schedule.recoveryEstimate && <Text style={g.caption}>Tentative period return from {parseDate(schedule.recoveryEstimate).toLocaleDateString()} · timing may vary.</Text>}
     {([{ date: next, name: "period" }, { date: ovulation, name: "ovulation" }] as const).map(({ date, name }) => {
       if (!date) return null;
       const days = daysBetween(today, date);
@@ -45,11 +51,14 @@ export function InsightsContent() {
     </View>
     <View style={[g.card, g.stack]}>
       <Text style={g.sectionHeading}>Cycle phases</Text>
-      <Text style={g.body}>Menstruation · Bleeding at the start of a cycle.</Text>
-      <Text style={g.body}>Follicular · The part of the cycle leading up to ovulation.</Text>
-      <Text style={g.body}>Ovulation · An ovary releases an egg.</Text>
-      <Text style={g.body}>Luteal · The part of the cycle after ovulation.</Text>
-      <Text style={g.caption}>Tip: Record period starts and ends as they happen to build a clearer picture of your own pattern.</Text>
+      {([
+        ["Menstruation", "Bleeding at the start of a cycle.", <DropMarker color={theme.colors.calendarPeriod} size={22}/>],
+        ["Follicular", "Begins with menstruation and continues until ovulation.", <View style={{ width: 19, height: 19, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.calendarInk }}/>],
+        ["Ovulation", "An ovary releases an egg.", <FlowerMarker color={theme.colors.calendarFertile} size={22}/>],
+        ["Luteal", "The part of the cycle after ovulation.", <View style={{ width: 22, height: 22 }}><MoonDisc progress={0.4} fill={theme.colors.calendarLuteal} border={theme.colors.calendarInk}/></View>],
+      ] as const).map(([name, description, icon]) => <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+        {icon}<Text style={[g.body, { flex: 1 }]}>{name} · <Text style={{ fontStyle: "italic" }}>{description}</Text></Text>
+      </View>)}
     </View>
   </View>;
 }

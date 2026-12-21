@@ -20,7 +20,9 @@ export type SyncEntry = {
   bleedingType?: string;
   periodPosition?: string;
   periodStart?: string;
+  periodEnd?: boolean;
   unexpected?: boolean;
+  anchorDecision?: import("@/utils/cycle").AnchorDecision;
   mood?: string;
   symptoms?: string;
   notes?: string;
@@ -106,10 +108,12 @@ export function entryForDay(data: CycleData, date: string): SyncEntry {
           bleedingType: observation.bleedingType,
           periodPosition: observation.periodPosition,
           periodStart: observation.periodStart,
+          periodEnd: observation.periodEnd,
           unexpected: observation.unexpected,
         }
       : {}),
     mucus: observation?.kind === "ovulation" ? observation.mucus : undefined,
+    anchorDecision: observation?.kind === "menstrual" || observation?.kind === "ovulation" ? observation.anchorDecision : undefined,
     mood: journal?.mood,
     symptoms: journal?.symptoms,
     notes: journal?.notes,
@@ -173,12 +177,15 @@ export function applyRemote(
         bleedingType: entry.bleedingType as "period",
         periodPosition: entry.periodPosition as "start",
         periodStart: entry.periodStart,
+        periodEnd: entry.periodEnd,
         unexpected: entry.unexpected,
+        anchorDecision: entry.anchorDecision,
       };
-    if (entry.kind === "ovulation" && entry.mucus)
+    if (entry.kind === "ovulation" && (entry.mucus || entry.anchorDecision))
       next.observations[date] = {
         kind: "ovulation",
         mucus: entry.mucus as "dry",
+        anchorDecision: entry.anchorDecision,
       };
     if (!entry.kind && (entry.otherObservation || entry.otherBleeding || entry.otherDischarge))
       next.observations[date] = {

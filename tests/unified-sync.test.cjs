@@ -317,7 +317,8 @@ test("cycle profiles and explicit bleeding positions round-trip; old clients can
         periodPosition: "start",
       }),
     );
-    assert.equal(spotting.status, 400);
+    assert.equal(spotting.status, 200);
+    assert.equal(spotting.value.periodPosition, "start");
   } finally {
     await f.db.close();
   }
