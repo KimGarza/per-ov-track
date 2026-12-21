@@ -49,7 +49,7 @@ function render(day, { data, starts = [] } = {}) {
         if (name.endsWith("/diagnostics")) return { userError: () => "" };
         if (name.endsWith("/cycleModel"))
           return {
-            periodStarts: () => starts,
+            cycleContext: () => ({ starts }),
             recentCycleDay: (_d, _c, day, today) =>
               cycle.daysBetween(day, today) <= 6,
           };

@@ -123,7 +123,7 @@ export function validateDocument(key, v) {
         "watery",
         "stretchy",
       ].includes(v.mucus) &&
-      (v.anchorDecision == null || (["menstrual", "ovulation"].includes(v.kind) && ["confirmed", "uncertain"].includes(v.anchorDecision))) &&
+      (v.anchorDecision == null || (["menstrual", "ovulation"].includes(v.kind) && ["confirmed", "uncertain", "related"].includes(v.anchorDecision))) &&
       (v.confirmed == null || typeof v.confirmed === "boolean") &&
       (v.diaryStyle == null || validDiaryStyle(v.diaryStyle, v.diary)) &&
       (v.reflection == null ||

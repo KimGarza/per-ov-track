@@ -68,6 +68,7 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
       if (!previous.episodeEnd || day > previous.episodeEnd) previous.episodeEnd = day;
       continue;
     }
+    if (!marked && !linkedEnd && o?.kind === "menstrual" && o.anchorDecision === "related") continue;
     if (!marked && !linkedEnd && elapsed <= 20 && !strong(day) && !paired) continue;
     if (!marked && !linkedEnd && o?.kind === "menstrual" && o.anchorDecision === "uncertain" && !paired) continue;
     if (!marked && o?.kind === "menstrual" && o.periodPosition === "ongoing" && o.periodStart && o.periodStart < day) continue;
@@ -86,7 +87,7 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
   const ovulations: CycleAnchor[] = groups.flatMap(group => {
     const supported = group.filter(day => {
       const o = data.observations?.[day];
-      return o?.kind !== "ovulation" || o.anchorDecision !== "uncertain" || group.length > 1;
+      return o?.kind !== "ovulation" || o.anchorDecision !== "related" && (o.anchorDecision !== "uncertain" || group.length > 1);
     });
     const stretchy = supported.filter(day => {
       const o = data.observations?.[day];

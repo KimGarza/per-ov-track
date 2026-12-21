@@ -36,7 +36,7 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
           </Pressable>)}
       </View>
       {needsStartChoice && nearbyStart && <View style={g.formSection}>
-        <Text style={g.body}>You marked {displayDay(nearbyStart)} as the first day. Move the start to {displayDay(day)}?</Text>
+        <Text style={g.body}>The nearby cycle starts on {displayDay(nearbyStart)}. Move the start to {displayDay(day)}?</Text>
         <ActionButton disabled={disabled} onPress={() => onChooseStart("keep")}>Keep {displayDay(nearbyStart)}</ActionButton>
         <ActionButton disabled={disabled} onPress={() => onChooseStart("move")}>Move start to {displayDay(day)}</ActionButton>
         <ActionButton variant="quiet" disabled={disabled} onPress={() => onChooseStart("separate")}>Log a separate start</ActionButton>

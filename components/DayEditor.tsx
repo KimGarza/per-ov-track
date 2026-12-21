@@ -4,7 +4,7 @@ import { isAtypicalEntry } from "@/utils/cycleAnchors";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
-import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
+import { recentCycleDay, cycleContext } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -81,7 +81,7 @@ function DayEditorForm({
     observation: data.observations?.[day],
   };
   const nearbyStart = [
-    ...periodStarts(data, today),
+    ...cycleContext(data, onboarding, today).starts,
     ...(onboarding.lastPeriodStart ? [onboarding.lastPeriodStart] : []),
   ]
     .filter((d) => d !== day && Math.abs(daysBetween(d, day)) <= 20)
@@ -222,7 +222,7 @@ function DayEditorForm({
         ...previous,
         replacesStart: choice === "move" ? nearbyStart : undefined,
         keepSeparateStart: choice === "separate",
-        observation: choice === "separate" ? { ...previous.observation, anchorDecision: "confirmed" } : choice === "keep"
+        observation: choice === "separate" || choice === "move" ? { ...previous.observation, anchorDecision: "confirmed" } : choice === "keep"
           ? { ...previous.observation, periodPosition: "ongoing", periodStart: nearbyStart <= day ? nearbyStart : undefined }
           : previous.observation,
       };
@@ -380,7 +380,7 @@ function DayEditorForm({
           </Text>
         )}
         {predictedKind && !data.days[day] && !data.observations?.[day] && editing && <View style={g.tagRow}>
-          <ActionButton disabled={disabled} onPress={() => { setKind(predictedKind); setConfirmed(true); }}>Confirm predicted day</ActionButton>
+          <ActionButton disabled={disabled} onPress={() => { draft.setValue(p => ({ ...p, kind: predictedKind, confirmed: true, observation: predictedKind === "menstrual" ? { kind: "menstrual", bleedingType: "period" } : { kind: "ovulation" } })); }}>Confirm predicted day</ActionButton>
           <ActionButton disabled={disabled} onPress={() => void removeEstimate()}>Remove prediction</ActionButton>
         </View>}
         <View style={g.formSection}>

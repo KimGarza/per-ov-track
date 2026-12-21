@@ -9,7 +9,7 @@ export type BleedingAmount = (typeof bleedingAmounts)[number];
 export type DischargeObservation = "discharge" | (typeof dischargeObservations)[number];
 export const otherObservationKinds = ["spotting", "unknown bleeding", "discharge", "unsure", ...dischargeObservations] as const;
 export type OtherObservation = (typeof otherObservationKinds)[number];
-export type AnchorDecision = "confirmed" | "uncertain";
+export type AnchorDecision = "confirmed" | "uncertain" | "related";
 export type CycleObservation =
   | {
       kind: "menstrual";
@@ -197,7 +197,7 @@ export function readCycleData(value: string): CycleData {
       parseDate(day);
       if (!observation || (observation.kind === "other" ? !!data.days[day] : observation.kind !== data.days[day]))
         throw new Error("Invalid observation marking");
-      if (observation.kind !== "other" && observation.anchorDecision !== undefined && !["confirmed", "uncertain"].includes(observation.anchorDecision)) throw new Error("Invalid anchor decision");
+      if (observation.kind !== "other" && observation.anchorDecision !== undefined && !["confirmed", "uncertain", "related"].includes(observation.anchorDecision)) throw new Error("Invalid anchor decision");
       if (observation.kind === "menstrual") {
         if (
           observation.bleedingType &&

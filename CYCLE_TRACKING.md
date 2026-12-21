@@ -26,7 +26,7 @@ NO QUALIFYING CYCLE HISTORY
 NEW/EDITED MENSTRUAL OBSERVATION
 ├─ During active pregnancy/pending/postpartum interval → observation only
 ├─ Marked First day
-│  ├─ Near another explicit start → Keep, Move, or Log separate
+│  ├─ Near another qualifying start → Keep, Move, or Log separate
 │  ├─ Earliest adjacent inferred onset (within 2 days) → keep inferred onset
 │  │  unless user deliberately identifies a separate period
 │  └─ Otherwise → explicit anchor overrides ordinary timing heuristics
@@ -149,7 +149,7 @@ PREGNANCY ICON (left of Cycle Data button; all calendar layouts)
 ```
 
 - A late period, test report or fertility sign alone does not diagnose anything. One positive home test can be meaningful; multiple tests or a clinician visit are not required to opt into pregnancy tracking.
-- Pending mode preserves the pre-pause forecast horizon and cycle timing settings; it does not advance the horizon each day. Estimates remain distinctly estimated; active Insights countdowns stop. New manual observations in a dated pause do not establish ordinary cycle anchors. If explicitly resolved as not pregnant, ordinary settings-based predictions resume using available reports.
+- Pending mode preserves the pre-pause forecast horizon and cycle timing settings; it does not advance the horizon each day. Explicit changes to supporting historical records or exclusions still recompute affected estimates rather than retaining unsupported markers. Estimates remain distinctly estimated; active Insights countdowns stop. New manual observations in a dated pause do not establish ordinary cycle anchors. If explicitly resolved as not pregnant, ordinary settings-based predictions resume using available reports.
 - Confirmed pregnancy/postpartum pause blocks new routine cycle estimates while preserving pre-pause history. Dated pause boundaries prevent pre-pregnancy anchors from generating new cycles after the outcome. Legacy undated pregnancy/postpartum flags remain recognized until a user explicitly enters or ends dated tracking. Contraceptive suppression and the existing prediction toggle remain respected.
 - Pregnancy dates are optional; no inferred conception or provider due date is saved as fact. Dates must be valid and in sensible order; a future provider EDD is permitted. No reason for pregnancy ending is required. No congratulatory repeat on reopen or after ending.
 - After loss, return varies; an optional estimate uses approximately four weeks after the known end, with a window extending to eight weeks. This is a tentative menstrual return indication only, not a fertile-window estimate or promise. No routine cycle forecast is resumed until a fresh qualifying logged anchor after the pause. Unknown end date offers wait-for-anchor rather than inventing a date.

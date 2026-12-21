@@ -72,7 +72,7 @@ function useCycleState() {
   const commit = useCallback(
     async (
       update: (previous: CycleData) => CycleData,
-      settingsPatch?: Partial<CycleOnboarding> | ((settings: CycleOnboarding) => Partial<CycleOnboarding>),
+      settingsPatch?: Partial<CycleOnboarding> | ((settings: CycleOnboarding, before: CycleData) => Partial<CycleOnboarding>),
       draft?: DraftCommit,
     ) => {
       await sync.write((current) => {
@@ -86,7 +86,7 @@ function useCycleState() {
             : JSON.parse(JSON.stringify(entry));
         }
         const oldSettings = { ...defaultOnboarding(), ...visible(current, "settings") } as CycleOnboarding;
-        const patched = { ...oldSettings, ...(typeof settingsPatch === "function" ? settingsPatch(oldSettings) : settingsPatch) };
+        const patched = { ...oldSettings, ...(typeof settingsPatch === "function" ? settingsPatch(oldSettings, before) : settingsPatch) };
         for (const day of changedDates(before, next)) {
           const o = next.observations?.[day];
           if (patched.lastPeriodStart === day && before.days[day] === "menstrual" &&
@@ -195,12 +195,13 @@ function useCycleState() {
                   periodPosition:
                     date === replacesStart ? (old.periodEnd ? "end" : "unknown") : old.periodPosition,
                   periodStart: date >= key ? key : undefined,
+                  anchorDecision: date < key ? "related" : old.anchorDecision,
                 };
             source = { ...p, observations };
           }
           if (earlierBleeding && kind === "menstrual" && earlierBleeding < key) {
             const amount = otherSymptoms(source.observations?.[earlierBleeding]).bleeding;
-            if (!source.days[earlierBleeding] && amount) {
+            if (!source.days[earlierBleeding] && amount && !otherSymptoms(source.observations?.[earlierBleeding]).discharge) {
               source = applyLoggedRange(source, "menstrual", earlierBleeding, earlierBleeding, dateKey(new Date()), {
                 kind: "menstrual", flow: (["spotting", "light", "normal", "heavy"] as const)[amount - 1],
                 bleedingType: amount === 1 ? "spotting" : "period", periodPosition: "start", periodStart: earlierBleeding,
@@ -213,7 +214,8 @@ function useCycleState() {
             key,
             key,
             dateKey(new Date()),
-            observation,
+            observation?.kind === "menstrual" && replacesStart && observation.periodPosition === "start"
+              ? { ...observation, anchorDecision: "confirmed" } : observation,
           );
           if (p.days[key] === "menstrual" && kind !== "menstrual") {
             const observations = { ...next.observations };
@@ -225,7 +227,10 @@ function useCycleState() {
             next.pendingDays = { ...next.pendingDays, [key]: true };
           return { ...next, journal: { ...p.journal, [key]: entry } };
         },
-        undefined,
+        (settings, before) => ({
+          ...(replacesStart && settings.lastPeriodStart === replacesStart ? { lastPeriodStart: undefined, lastPeriodApproximate: undefined } : {}),
+          ...(!kind && before.days[key] ? { predictionExclusions: addPredictionExclusion(settings, { from: key, through: key, kind: before.days[key] }) } : {}),
+        }),
         draft,
       );
     },
