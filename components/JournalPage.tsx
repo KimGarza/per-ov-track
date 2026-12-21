@@ -1,5 +1,5 @@
-import { createElement } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { createElement, useEffect, useState } from "react";
+import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
@@ -7,6 +7,7 @@ import type { DiaryFormatting, DiaryPage } from "@/utils/cycle";
 import { JournalField, journalPlaceholderInk } from "./JournalField";
 import { JournalLettering } from "./JournalLettering";
 import { diaryFont, diaryInk } from "./JournalTools";
+import { useAppTheme } from "./ThemeProvider";
 
 export type JournalTextField = "title" | "entry";
 export type JournalSelection = { page: number; field: JournalTextField; start: number; end: number };
@@ -36,13 +37,15 @@ export function JournalInputStyles() {
 }
 
 export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
-  onChange, onDate, onSelection, onSave, onDiscard, onDelete, exitWarning, confirmation, onConfirm, onCancel }: {
+  onChange, onDate, onSelection, onSave, onDiscard, onDelete, exitWarning, warningRevision, onUndoRedo, confirmation, onConfirm, onCancel }: {
   number: number;
   right: boolean;
   page: DiaryPage;
   formatting: DiaryFormatting;
   editing: boolean;
   exitWarning?: boolean;
+  warningRevision: number;
+  onUndoRedo: (redo: boolean) => void;
   focusField?: JournalTextField;
   resumeEditing?: { field: JournalTextField; revision: number };
   canEdit: boolean;
@@ -59,22 +62,50 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   onCancel: () => void;
   onSelection: (value: JournalSelection) => void;
 }) {
+  const { theme } = useAppTheme();
+  const danger = theme.colors.danger;
+  const [pulse] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    pulse.setValue(0);
+    if (!exitWarning || confirmation) return;
+    let alive = true;
+    let animation: Animated.CompositeAnimation | undefined;
+    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
+      if (!alive || reduced) return;
+      const cycle = () => Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 230, useNativeDriver: true }),
+      ]);
+      animation = Animated.sequence([cycle(), cycle()]);
+      animation.start();
+    }).catch(() => {});
+    return () => { alive = false; animation?.stop(); pulse.setValue(0); };
+  }, [exitWarning, confirmation, warningRevision, pulse]);
+  const glow = () => exitWarning && <Animated.View pointerEvents="none" style={{
+    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+    borderRadius: 8, backgroundColor: danger + "40", opacity: pulse,
+    shadowColor: danger, shadowOpacity: 0.8, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
+  }} />;
   const location = right ? "Right" : "Left";
   const ink = { color: diaryInk[formatting.ink], fontFamily: diaryFont(formatting.font) };
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
     {confirmation ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
-      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm} style={[styles.decisionButton, styles.discardButton]}>
-        <Text style={styles.confirmAction}>{confirmation === "delete" ? "Delete entry" : "× Discard"}</Text>
+      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm} style={[styles.decisionButton, { borderColor: danger, backgroundColor: danger + "18" }]}>
+        <Svg width={13} height={13} viewBox="0 0 24 24" aria-hidden><Path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7" fill="none" stroke={danger} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"/></Svg>
+        <Text style={[styles.confirmAction, { color: danger }]}>{confirmation === "delete" ? "Delete entry" : "Confirm"}</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.decisionButton}><Text style={styles.confirmAction}>Cancel</Text></Pressable>
-    </View> : editing && exitWarning ? <View style={{ minHeight: 23 }} /> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
+      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.decisionButton}>
+        <Svg width={13} height={13} viewBox="0 0 24 24" aria-hidden><Path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM6 6l12 12" fill="none" stroke="#713D43" strokeWidth={1.7}/></Svg>
+        <Text style={styles.confirmAction}>Cancel</Text>
+      </Pressable>
+    </View> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
-        <Text style={styles.pageAction}>✓</Text>
+        {glow()}<Text style={[styles.pageAction, exitWarning && { color: danger }]}>✓</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit} onPress={onDiscard} hitSlop={6}>
-        <Text style={styles.pageAction}>×</Text>
+        {glow()}<Text style={[styles.pageAction, exitWarning && { color: danger }]}>×</Text>
       </Pressable>
     </View> : canEdit && !!(page.title || page.entry) && <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${location.toLowerCase()} journal entry`} onPress={onDelete} hitSlop={6}>
@@ -82,10 +113,10 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
       </Pressable>
     </View>}
     <View style={styles.titleRow}>
-      {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit}
+      {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit && !confirmation}
         maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
         onSelection={(start, end) => selection("title", start, end)}
-        onChange={value => onChange("title", value)} style={styles.title} />
+        onChange={value => onChange("title", value)} onUndoRedo={onUndoRedo} style={styles.title} />
         : <Pressable style={styles.titlePreview} disabled={!canAttemptEdit} onPress={() => onActivate("title")}
           accessibilityRole="button" accessibilityLabel={`Edit ${location.toLowerCase()} page title`}>
           <Text numberOfLines={1} style={[styles.title, ink, !page.title && styles.placeholder]}>
@@ -104,10 +135,10 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
           stroke={placeholder} strokeWidth={0.6} fill="none" />
       </Svg>
     </View>
-    {editing ? <JournalField autoFocus={focusField === "entry"} resumeEditing={resumeEditing?.field === "entry" ? resumeEditing.revision : undefined} label={location + " diary entry"} editable={canEdit} multiline value={page.entry}
+    {editing ? <JournalField autoFocus={focusField === "entry"} resumeEditing={resumeEditing?.field === "entry" ? resumeEditing.revision : undefined} label={location + " diary entry"} editable={canEdit && !confirmation} multiline value={page.entry}
       maxLength={number === 1 ? 20000 : journalLimits.pageLength} placeholder="What is on your heart today?"
       formatting={formatting} runs={page.entryFonts} onSelection={(start, end) => selection("entry", start, end)}
-      onChange={value => onChange("entry", value)} style={[styles.body, styles.input]} />
+      onChange={value => onChange("entry", value)} onUndoRedo={onUndoRedo} style={[styles.body, styles.input]} />
       : <ScrollView testID="journal-paper-scroll" nestedScrollEnabled indicatorStyle="black"
         style={styles.body} contentContainerStyle={styles.readContent}>
         <Pressable style={styles.readContent} accessibilityRole="button"
@@ -125,8 +156,7 @@ const styles = StyleSheet.create({
   left: { left: "11%" },
   right: { right: "11%" },
   pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 5, flexWrap: "wrap" },
-  decisionButton: { borderWidth: 1, borderColor: "#AD8A79", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, minHeight: 24, justifyContent: "center" },
-  discardButton: { borderColor: "#B65A60", backgroundColor: "#B65A6018" },
+  decisionButton: { borderWidth: 1, borderColor: "#AD8A79", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, minHeight: 24, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 3 },
   confirmAction: { color: "#713D43", fontSize: 13, paddingVertical: 3 },
   pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },

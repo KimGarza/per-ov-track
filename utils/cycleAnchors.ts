@@ -37,7 +37,14 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
     const o = data.observations?.[day];
     return o?.kind === "menstrual" && (o.flow === "normal" || o.flow === "heavy") && o.anchorDecision !== "uncertain";
   };
-  const addsBridge = (a: string, b: string) => {
+  const isReportedEnd = (day: string) => {
+    const observation = data.observations?.[day];
+    return observation?.kind === "menstrual" && !observation.unexpected
+      && (observation.periodPosition === "end" || observation.periodEnd);
+  };
+  const addsBridge = (a: string, b: string, support: string[]) => {
+    // A later bleeding observation does not undo a recorded last day.
+    if (support.some(d => d <= a && isReportedEnd(d))) return;
     const gap = daysBetween(a, b);
     if (gap < 2 || gap > 9) return;
     for (let i = 1; i < gap; i++) {
@@ -59,14 +66,15 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
     if (marked && previous?.inferred && sameSegment && elapsed <= 2 &&
         !(o?.kind === "menstrual" && o.anchorDecision === "confirmed")) {
       previous.support!.push(day);
-      previous.episodeEnd = day;
+      if (!previous.support!.some(d => d < day && isReportedEnd(d))) previous.episodeEnd = day;
       continue;
     }
     if (!marked && sameSegment && (elapsed <= Math.max(9, Math.min(config.periodLength - 1, 19)) || previous.support?.includes(day) || (o?.kind === "menstrual" && (o.periodPosition === "end" || o.periodEnd) && elapsed <= 20 && (!o.periodStart || o.periodStart === previous.day)))) {
       const last = previous.support!.filter(d => d < day).at(-1) ?? previous.day;
-      addsBridge(last, day);
+      addsBridge(last, day, previous.support ?? [previous.day]);
       if (!previous.support!.includes(day)) previous.support!.push(day);
-      if (!previous.episodeEnd || day > previous.episodeEnd) previous.episodeEnd = day;
+      if (!previous.support!.some(d => d < day && isReportedEnd(d)) &&
+          (!previous.episodeEnd || day > previous.episodeEnd)) previous.episodeEnd = day;
       continue;
     }
     if (!marked && !linkedEnd && o?.kind === "menstrual" && o.anchorDecision === "related") continue;

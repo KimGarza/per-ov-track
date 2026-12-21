@@ -40,7 +40,7 @@ function writeSelection(editor: HTMLElement, { start, end }: OffsetRange) {
 }
 
 export function JournalField({
-  label, value, formatting, runs, editable, autoFocus, resumeEditing, multiline, maxLength, placeholder, style, onChange, onSelection,
+  label, value, formatting, runs, editable, autoFocus, resumeEditing, multiline, maxLength, placeholder, style, onChange, onSelection, onUndoRedo,
 }: JournalFieldProps) {
   const node = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
@@ -105,6 +105,28 @@ export function JournalField({
     return () => document.removeEventListener("selectionchange", changed);
   }, []);
 
+  const handleBeforeInput = useEffectEvent((event: InputEvent) => {
+    if (event.inputType === "deleteByDrag" || event.inputType === "insertFromDrop") {
+      event.preventDefault();
+      return;
+    }
+    if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+      event.preventDefault();
+      onUndoRedo?.(event.inputType === "historyRedo");
+      return;
+    }
+    const editor = node.current;
+    const range = editor && readSelection(editor);
+    if (range) onSelection(range.start, range.end);
+  });
+  useEffect(() => {
+    const editor = node.current;
+    if (!editor) return;
+    const beforeInput = (event: InputEvent) => handleBeforeInput(event);
+    editor.addEventListener("beforeinput", beforeInput);
+    return () => editor.removeEventListener("beforeinput", beforeInput);
+  }, []);
+
   const replaceSelection = (text: string) => {
     const editor = node.current;
     if (!editor) return;
@@ -135,11 +157,9 @@ export function JournalField({
     aria-readonly={!editable} contentEditable={editable ? "plaintext-only" : false}
     data-placeholder={placeholder} data-testid="journal-paper-input"
 
-    onBeforeInput={() => {
-      const editor = node.current;
-      const range = editor && readSelection(editor);
-      if (range) onSelection(range.start, range.end);
-    }}
+    onDragStart={event => event.preventDefault()}
+    onDragOver={event => event.preventDefault()}
+    onDrop={event => event.preventDefault()}
     onInput={publishInput}
     onCompositionStart={() => { composing.current = true; }}
     onCompositionEnd={() => { composing.current = false; publishInput(); }}
@@ -148,7 +168,14 @@ export function JournalField({
       replaceSelection(event.clipboardData.getData("text/plain"));
     }}
     onKeyDown={event => {
-      if (event.key !== "Enter" || composing.current) return;
+      if (composing.current) return;
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
+        event.preventDefault();
+        onUndoRedo?.(key === "y" || event.shiftKey);
+        return;
+      }
+      if (event.key !== "Enter") return;
       event.preventDefault();
       if (multiline) replaceSelection("\n");
     }}

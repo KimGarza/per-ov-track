@@ -1,6 +1,6 @@
 import { type ComponentRef, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   View, useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Themed";
@@ -32,6 +32,7 @@ import { OptionPopover, type AnchorRect } from "./OptionPopover";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
+import { pagesIn } from "@/src/services/journalRecords";
 import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress, type ContentsEntry } from "@/utils/journalContents";
 
 type JournalDestination = "close" | "contents" | "lock" | "change" |
@@ -64,6 +65,39 @@ function changePage(record: JournalRecord, number: number, patch: Partial<DiaryP
   if (page.title || page.entry || page.dated || customStyle) pages[number] = page;
   else delete pages[number];
   return { ...record, format: { ...record.format, pages: Object.keys(pages).length ? pages : undefined } };
+}
+
+const hasWriting = (page?: DiaryPage) => !!(page?.title?.trim() || page?.entry?.trim());
+function comparable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(comparable);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value)
+    .filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, v]) => [key, comparable(v)]));
+  return value;
+}
+function comparablePage(page?: DiaryPage) {
+  if (!page) return undefined;
+  return comparable({ ...page, dated: page.dated || undefined,
+    titleFonts: page.titleFonts?.length ? page.titleFonts : undefined,
+    entryFonts: page.entryFonts?.length ? page.entryFonts : undefined,
+    style: { ...defaultDiaryStyle, ...page.style } });
+}
+// New empty pages have no persisted identity, even after adding a date or
+// selecting a font. Preserve existing pages untouched unless their content changes.
+function journalChanges(value: JournalRecord, base: JournalRecord) {
+  let record = value;
+  const before = pagesIn(base);
+  for (const [slot, page] of Object.entries(pagesIn(value))) {
+    const number = Number(slot);
+    if (!before[number] && !hasWriting(page)) {
+      record = changePage(record, number, { ...blankPage, dated: undefined,
+        titleFonts: undefined, entryFonts: undefined, contentsStyle: undefined, style: undefined });
+    }
+  }
+  const after = pagesIn(record);
+  const changes = [...new Set([...Object.keys(before), ...Object.keys(after)])].map(Number)
+    .filter(slot => JSON.stringify(comparablePage(before[slot])) !== JSON.stringify(comparablePage(after[slot])));
+  return { record, changed: changes.length > 0, existing: changes.some(slot => !!before[slot]) };
 }
 
 export function JournalIconButton({ onPress }: { onPress: () => void }) {
@@ -133,6 +167,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const [settingsAnchor, setSettingsAnchor] = useState<AnchorRect | null>(null);
   const navigating = useRef(false);
   const saving = useRef<Promise<void> | undefined>(undefined);
+  const history = useRef<{ undo: JournalRecord[]; redo: JournalRecord[] }>({ undo: [], redo: [] });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const savedRecord: JournalRecord = {
     entry: data.diary?.[day] ?? "",
@@ -170,9 +205,11 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     const pending = draft.pendingCommit();
     if (!pending || future) return;
     const { value, base, guard } = pending;
+    const { record, changed } = journalChanges(value, base);
+    if (!changed) { await draft.reset(); setSaveError(""); return; }
     const transaction = (async () => {
-      await journal.save(day, value, base, guard);
-      draft.markSaved(value, value);
+      await journal.save(day, record, base, guard);
+      draft.markSaved(record, value);
     })();
     saving.current = transaction;
     try {
@@ -208,13 +245,15 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const endEditing = () => {
     setEditing(undefined);
     setResumeEditing(undefined);
+    history.current = { undo: [], redo: [] };
     selection.current = undefined;
     setTypingStyle({});
     Keyboard.dismiss();
   };
 
   const discard = () => {
-    if (draft.pendingCommit()) {
+    const pending = draft.pendingCommit();
+    if (pending && journalChanges(pending.value, pending.base).changed) {
       setConfirmation({ page: editing?.page ?? (front ? 0 : activePage), type: "discard" });
       return;
     }
@@ -258,13 +297,38 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
 
   const updateRecord = (change: (previous: JournalRecord) => JournalRecord) => {
     if (navigating.current) return;
-    const next = change(draft.pendingCommit()?.value ?? draft.value);
+    const previous = draft.pendingCommit()?.value ?? draft.value;
+    const next = change(previous);
     if (JSON.stringify(next.format.pages ?? {}).length > journalLimits.extraJsonLength) {
       setInputError("This date’s extra pages are full. Shorten an entry to make more room.");
       return;
     }
+    if (JSON.stringify(comparable(previous)) === JSON.stringify(comparable(next))) return;
+    if (Platform.OS === "web") {
+      history.current.undo = [...history.current.undo.slice(-79), previous];
+      history.current.redo = [];
+    }
     setInputError("");
     draft.setValue(next);
+    const pending = draft.pendingCommit();
+    if (exitWarning && pending && !journalChanges(pending.value, pending.base).changed) {
+      setExitWarning(false);
+      pendingExit.current = undefined;
+    }
+  };
+  const undoRedo = (redo: boolean) => {
+    if (busy || confirmation || !editing) return;
+    const source = redo ? history.current.redo : history.current.undo;
+    const target = redo ? history.current.undo : history.current.redo;
+    const previous = source.pop();
+    if (!previous) return;
+    target.push(draft.pendingCommit()?.value ?? draft.value);
+    draft.setValue(previous);
+    const pending = draft.pendingCommit();
+    if (exitWarning && pending && !journalChanges(pending.value, pending.base).changed) {
+      setExitWarning(false);
+      pendingExit.current = undefined;
+    }
   };
   const updatePage = (pageNumber: number, patch: Partial<DiaryPage>) =>
     updateRecord(previous => changePage(previous, pageNumber, patch));
@@ -336,6 +400,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   };
 
   const beginEditing = (pageNumber: number, field: JournalTextField, addDate = false) => {
+    history.current = { undo: [], redo: [] };
     setActivePage(pageNumber);
     setTypingStyle({});
     selection.current = undefined;
@@ -350,18 +415,31 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     else beginEditing(destination.page, destination.field, destination.addDate);
   };
   const requestExit = (destination: JournalDestination) => {
-    if (busy || confirmation) return;
-    if (editing || draft.pendingCommit()) {
-      if (!editing) {
-        if (front) { setAddress({ day, number: 1 }); setActivePage(1); }
-        setEditing({ page: front ? 1 : activePage, field: "entry" });
-      }
-      pendingExit.current = destination;
-      setExitWarning(true);
-      setWarningRevision(value => value + 1);
+    if (busy || confirmation || navigating.current) return;
+    const pending = draft.pendingCommit();
+    if (!editing && !pending) { performDestination(destination); return; }
+    const changes = pending && journalChanges(pending.value, pending.base);
+    pendingExit.current = destination;
+    // Only a changed existing entry requires the user's explicit decision.
+    // New writing is saved before navigation; unchanged/blank drafts are reset.
+    if (!changes || !changes.changed || !changes.existing) {
+      void navigate(async () => {
+        if (!changes?.changed && pending) await draft.reset();
+        finishEditing();
+      }, !!changes?.changed);
       return;
     }
-    performDestination(destination);
+    if (!editing) {
+      if (front) { setAddress({ day, number: 1 }); setActivePage(1); }
+      const before = pagesIn(pending!.base), after = pagesIn(pending!.value);
+      const changedSlot = Object.keys(before).map(Number).find(slot =>
+        JSON.stringify(comparablePage(before[slot])) !== JSON.stringify(comparablePage(after[slot]))) ?? (front ? 1 : activePage);
+      setAddress({ day, number: 2 * Math.ceil(changedSlot / 2) - 1 });
+      setActivePage(changedSlot);
+      setEditing({ page: changedSlot, field: "entry" });
+    }
+    setExitWarning(true);
+    setWarningRevision(value => value + 1);
   };
   const closeJournal = () => requestExit("close");
   // Both the browser's history and Android's hardware Back use the same guard.
@@ -394,7 +472,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       onActivate={field => activatePage(pageNumber, field)}
       canAttemptEdit={editable && !confirmation}
       onSave={() => { void navigate(finishEditing, true); }}
-      exitWarning={exitWarning && editing?.page === pageNumber}
+      exitWarning={exitWarning && editing?.page === pageNumber} warningRevision={warningRevision}
+      onUndoRedo={undoRedo}
       onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
       confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
@@ -402,9 +481,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       onChange={(field, value) => changeText(pageNumber, field, value)}
       onDate={() => {
         if (editing && editing.page !== pageNumber) { requestExit({ kind: "activate", page: pageNumber, field: "title", addDate: true }); return; }
-        setActivePage(pageNumber);
-        setEditing({ page: pageNumber, field: "title" });
-        updatePage(pageNumber, { dated: true });
+        if (editing?.page === pageNumber) updatePage(pageNumber, { dated: true });
+        else beginEditing(pageNumber, "title", true);
       }}
       onSelection={value => { selection.current = value; }}
     />;
@@ -437,18 +515,17 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
                 {confirmation?.page === 0 && <View style={spread.saveMessage}>
-                  <ActionButton variant="outline" onPress={confirm} style={{ minWidth: 0, paddingVertical: 4, minHeight: 32 }}>× Discard</ActionButton>
+                  <ActionButton variant="outline" onPress={confirm} style={{ minWidth: 0, paddingVertical: 4, minHeight: 32 }}>Confirm</ActionButton>
                   <Pressable accessibilityRole="button" onPress={cancelConfirmation}><Text style={g.label}>Cancel</Text></Pressable>
                 </View>}
                 <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop, flexWrap: "wrap" }]}>
                   {front
                     ? <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
                       disabled={!journal.ready || busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
-                    : <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable} compact={paperWidth < 380}
+                    : <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={paperWidth < 380}
                       onChange={applyFormatting} />}
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginLeft: "auto", flexShrink: 1, gap: 4 }}>
-                    {exitWarning && !confirmation && <JournalExitWarning revision={warningRevision} disabled={busy}
-                      onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
+                    {exitWarning && !confirmation && <JournalExitWarning />}
                     {!front && <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
@@ -500,6 +577,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </JournalSpread>
                 {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
               </View>
+              <Text style={[g.caption, { textAlign: "center" }]}>Your journal is encrypted and password-protected. Please don’t store passwords, recovery codes or security credentials here.</Text>
               <JournalTesting journal={journal} />
             </ScrollView>
           </View>
@@ -509,42 +587,15 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   );
 }
 
-function JournalExitWarning({ revision, disabled, onSave, onDiscard }: {
-  revision: number; disabled: boolean; onSave: () => void; onDiscard: () => void;
-}) {
+function JournalExitWarning() {
   const { theme } = useAppTheme();
   const color = theme.colors.danger;
-  const [pulse] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    let active = true;
-    let animation: Animated.CompositeAnimation | undefined;
-    pulse.setValue(0);
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (!active || reduced) return;
-      const cycle = () => Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 180, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 230, useNativeDriver: true }),
-      ]);
-      animation = Animated.sequence([cycle(), cycle()]);
-      animation.start();
-    }).catch(() => {});
-    return () => { active = false; animation?.stop(); pulse.setValue(0); };
-  }, [revision, pulse]);
-  const action = (symbol: string, label: string, onPress: () => void) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
-      hitSlop={5} style={{ minWidth: 25, minHeight: 27, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", inset: 2, borderRadius: 8,
-        backgroundColor: color + "40", boxShadow: "0 0 8px 3px " + color, opacity: pulse }} />
-      <Text style={{ color, fontSize: 19, fontWeight: "700" }}>{symbol}</Text>
-    </Pressable>;
   return <View style={{ borderWidth: 1, borderColor: color, borderRadius: 8, paddingHorizontal: 5,
     minHeight: 30, flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 }}>
     <Svg width={15} height={15} viewBox="0 0 24 24" aria-hidden>
       <Path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
     </Svg>
     <Text accessibilityRole="alert" style={{ color, fontSize: 11, flexShrink: 1 }}>Please save or discard changes</Text>
-    {action("✓", "Save journal entry", onSave)}
-    {action("×", "Discard journal changes", onDiscard)}
   </View>;
 }
 

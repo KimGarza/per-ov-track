@@ -402,19 +402,56 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
                   ...(x.through > r.through ? [{ ...x, from: shift(r.through, 1) }] : [])];
               });
             }
-            if (next.trackingPauses) next.trackingPauses = next.trackingPauses.filter(p => !includesDate(p.from) && !(p.through && includesDate(p.through))).map(p => ({
-              ...p, tests: p.tests?.filter(t => !includesDate(t.day)),
-              ...Object.fromEntries(["conception", "dueDate", "lastPeriod", "birthDate", "confirmedOn"].filter(k => p[k] && includesDate(p[k])).map(k => [k, undefined])),
-            }));
-            if (saved.trackingPauses?.some(p => !p.through) && !next.trackingPauses?.some(p => !p.through)) {
-              delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
-              if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
-            }
             if (next.pregnancyTests) next.pregnancyTests = next.pregnancyTests.filter(t => !includesDate(t.day));
             if (next.pregnancyReports) next.pregnancyReports = Object.fromEntries(Object.entries(next.pregnancyReports)
               .filter(([day]) => !includesDate(day))
-              .map(([day, report]) => [day, { ...report, tests: report.tests?.filter(t => !includesDate(t.day)) }])
+              .map(([day, report]) => {
+                const tests = report.tests?.filter(t => !includesDate(t.day));
+                const lostPositive = report.decision === "pregnant" && report.tests?.some(t => t.result === "positive") &&
+                  !tests?.some(t => t.result === "positive");
+                return [day, { ...report, tests, ...(lostPositive ? { decision: "unsure" } : {}) }];
+              })
               .filter(([, report]) => report.reason !== "test" || report.tests?.length));
+            // Reconcile decisions after the reports and their tests have been
+            // cleared. A surviving interval must not retain a deleted confirmation.
+            if (next.trackingPauses) next.trackingPauses = next.trackingPauses.flatMap(p => {
+              if (p.through && includesDate(p.through)) return [];
+              const surviving = Object.entries(next.pregnancyReports ?? {})
+                .filter(([day, report]) => day >= p.from && (!p.through || day <= p.through) && report.decision !== "keep")
+                .sort(([a], [b]) => a.localeCompare(b));
+              const wasRemoved = day => !!day && (includesDate(day) ||
+                (!!saved.pregnancyReports?.[day] && !next.pregnancyReports?.[day]));
+              const fromRemoved = wasRemoved(p.from);
+              const confirmedOn = p.confirmedOn ?? (p.status === "pregnant" ? p.from : undefined);
+              const confirmationRemoved = wasRemoved(confirmedOn) || (saved.pregnancyReports?.[confirmedOn]?.decision === "pregnant" && next.pregnancyReports?.[confirmedOn]?.decision !== "pregnant");
+              const remainingConfirmation = surviving.find(([, report]) => report.decision === "pregnant")?.[0];
+              const earlierPending = surviving.find(([day, report]) =>
+                (!confirmedOn || day < confirmedOn) && ["pause", "notYet", "unsure"].includes(report.decision))?.[0];
+              const from = fromRemoved ? surviving[0]?.[0] : p.from;
+              if (!from) return [];
+              const cleaned = { ...p, from, tests: p.tests?.filter(t => !includesDate(t.day)),
+                ...Object.fromEntries(["conception", "dueDate", "lastPeriod", "birthDate", "confirmedOn"].filter(k => p[k] && includesDate(p[k])).map(k => [k, undefined])) };
+              if (p.status === "pregnant" && confirmationRemoved) {
+                if (remainingConfirmation) return [{ ...cleaned, confirmedOn: remainingConfirmation }];
+                // Retain a supported earlier pending decision, not pregnancy.
+                if (earlierPending || (!fromRemoved && p.from < confirmedOn && !saved.pregnancyReports?.[p.from]))
+                  return [{ ...cleaned, from: earlierPending ?? p.from, status: "pending", confirmedOn: undefined,
+                    conception: undefined, dueDate: undefined, lastPeriod: undefined, frozenThrough: undefined, frozenSettings: undefined }];
+                return [];
+              }
+              if (cleaned.confirmedOn && cleaned.confirmedOn < from) delete cleaned.confirmedOn;
+              return [cleaned];
+            });
+            if (saved.trackingPauses?.some(p => !p.through)) {
+              const active = next.trackingPauses?.find(p => !p.through);
+              if (active?.status !== "pregnant") {
+                delete next.pregnant;
+                if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
+              }
+              if (active?.status !== "postpartum") {
+                delete next.postpartum; delete next.breastfeeding;
+              }
+            }
             delete next.predictionRefresh;
           }
           if (!equal(saved, next)) {
