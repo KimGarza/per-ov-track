@@ -94,7 +94,7 @@ function layout(
     });
   }
   visit(stack.props.children);
-  return { names, initialRouteName: stack.props.initialRouteName };
+  return { names, initialRouteName: module.unstable_settings.anchor };
 }
 
 test("signing in removes the welcome route and falls back through entry, never privacy", () => {
@@ -107,17 +107,17 @@ test("signing in removes the welcome route and falls back through entry, never p
       routeGetIdList: {},
     });
     const router = StackRouter({ initialRouteName: after.initialRouteName });
-    let state = router.getInitialState(options(before.names));
+    let state = router.getStateForDeclaredRoutes({
+      key: "root", routeKeySeq: 0, index: -1, routeNames: [],
+      routes: [], type: "stack", stale: false,
+    }, before.names);
     state = router.getStateForAction(
       state,
       { type: "REPLACE", payload: { name: "welcome" } },
       options(before.names),
-    );
+    ).state;
     assert.equal(state.routes[state.index].name, "welcome");
-    state = router.getStateForRouteNamesChange(state, {
-      ...options(after.names),
-      routeKeyChanges: [],
-    });
+    state = router.getStateForDeclaredRoutes(state, after.names);
     assert.equal(state.routes[state.index].name, "index");
     assert.equal(after.names[0], "index");
     assert.equal(after.names.includes("(tabs)"), canEnter);
