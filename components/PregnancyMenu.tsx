@@ -10,13 +10,14 @@ import { ActionButton } from "./ActionButton";
 import { ThemedInput } from "./ThemedInput";
 import { Text } from "./Themed";
 import { addDays, daysBetween, parseDate } from "@/utils/cycle";
-import { cycleSchedule, forecastEnd } from "@/utils/cycleModel";
-import type { CycleOnboarding, PregnancyTest, TrackingPause } from "@/utils/onboarding";
+import { cycleSchedule } from "@/utils/cycleModel";
+import { effectiveTrackingSettings } from "@/utils/cycleAnchors";
+import { pregnancyReportForDay, type CycleOnboarding, type PregnancyReport, type PregnancyTest, type TrackingPause } from "@/utils/onboarding";
 import verses from "@/data/pregnancy-verses.json";
 
 type Stage = "home" | "late" | "test" | "positive" | "negative" | "celebrate" | "details" | "outcome";
 const active = (s: CycleOnboarding) => s.trackingPauses?.find(p => !p.through);
-const replaceActive = (s: CycleOnboarding, next: TrackingPause) => [...(s.trackingPauses ?? []).filter(p => !!p.through), next].sort((a,b) => a.from.localeCompare(b.from));
+const replaceActive = (s: CycleOnboarding, next: TrackingPause) => [...(s.trackingPauses ?? []).filter(p => !!p.through && p.from !== next.from), next].sort((a,b) => a.from.localeCompare(b.from));
 const dateLabel = (d: string) => parseDate(d).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 
 export function PregnancyIcon({ color, size = 23 }: { color: string; size?: number }) {
@@ -27,81 +28,128 @@ export function PregnancyIcon({ color, size = 23 }: { color: string; size?: numb
   </Svg>;
 }
 
-export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => void }) {
+export function PregnancyMenu({ day, onClose, reportMode = false }: { day: string; onClose: () => void; reportMode?: boolean }) {
   const { data, onboarding, changeTrackingSettings } = useCycleData();
   const { styles: g, theme } = useAppTheme();
-  const today = useToday(), existing = active(onboarding);
+  const today = useToday(), effective = effectiveTrackingSettings(data, onboarding, today), existing = active(effective);
+  const savedReport = pregnancyReportForDay(onboarding, day);
+  const savedTests = savedReport?.tests ?? (onboarding.pregnancyTests ?? []).filter(t => t.day === day);
   const legacyPostpartum = !existing && !onboarding.trackingPauses?.length && (onboarding.postpartum || onboarding.breastfeeding);
   const legacyPregnant = !existing && !onboarding.trackingPauses?.length && (onboarding.pregnant || onboarding.pregnancyIntent === "pregnant");
-  const [stage, setStage] = useState<Stage>((existing?.status === "pregnant" || legacyPregnant || existing?.status === "postpartum" || legacyPostpartum) ? "details" : "home");
-  const [result, setResult] = useState<PregnancyTest["result"]>("positive");
+  const [stage, setStage] = useState<Stage>(!reportMode && (existing?.status === "pregnant" || legacyPregnant || existing?.status === "postpartum" || legacyPostpartum) ? "details" : "home");
+  const [result, setResult] = useState<PregnancyTest["result"]>(savedTests.at(-1)?.result ?? "positive");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [testDay, setTestDay] = useState(day);
+  const [testDay, setTestDay] = useState(savedTests.at(-1)?.day ?? day);
+  const [testIndex, setTestIndex] = useState<number | undefined>(savedTests.length ? savedTests.length - 1 : undefined);
   const [conception, setConception] = useState(existing?.conception ?? "");
   const [dueDate, setDueDate] = useState(existing?.dueDate ?? "");
   const [lastPeriod, setLastPeriod] = useState(existing?.lastPeriod ?? "");
   const [outcome, setOutcome] = useState<"ended" | "postpartum">("ended");
   const [outcomeDay, setOutcomeDay] = useState(today);
   const [unknownOutcome, setUnknownOutcome] = useState(false);
-  const expected = cycleSchedule(data, onboarding, today).events.filter(e => e.kind === "menstrual" && !e.recorded && e.day <= day).at(-1)?.day;
+  const expected = cycleSchedule(data, { ...onboarding, trackingPauses: onboarding.trackingPauses?.filter(p => p.from < day) }, today).events.filter(e => e.kind === "menstrual" && !e.recorded && e.day <= day).at(-1)?.day;
   const verse = verses[Math.abs(daysBetween("2000-01-01", day)) % verses.length];
   const valid = (value: string, future = false) => {
     if (!value) return true;
     try { parseDate(value); return future || value <= today; } catch { return false; }
   };
-  const run = async (change: (settings: CycleOnboarding) => Partial<CycleOnboarding>, next?: Stage) => {
+  const run = async (change: (settings: CycleOnboarding, effective: CycleOnboarding) => Partial<CycleOnboarding>, next?: Stage) => {
     if (busy) return;
     setBusy(true); setError("");
-    try { await changeTrackingSettings(change); if (next) setStage(next); else onClose(); }
+    try { await changeTrackingSettings((settings, current) => change(settings, effectiveTrackingSettings(current, settings, today))); if (next) setStage(next); else onClose(); }
     catch { setError("Could not save your tracking choice. Please try again."); } finally { setBusy(false); }
   };
-  const recordTest = (s: CycleOnboarding) => {
-    const tests = [...(s.pregnancyTests ?? []).filter(t => t.day !== testDay || t.result !== result), { day: testDay, result }];
-    if (tests.length > 100) throw new Error("Pregnancy report limit");
-    return tests;
+  const reportPatch = (s: CycleOnboarding, reason: PregnancyReport["reason"], decision: PregnancyReport["decision"], withTest = false) => {
+    const previous = s.pregnancyReports?.[day];
+    const legacy = (s.pregnancyTests ?? []).filter(t => t.day === day);
+    const tests = [...(previous?.tests ?? legacy)];
+    if (withTest) {
+      const entry = { day: testDay, result };
+      if (testIndex !== undefined && tests[testIndex]) tests[testIndex] = entry;
+      else tests.push(entry);
+    }
+    return { pregnancyReports: { ...s.pregnancyReports, [day]: { reason, decision, ...(tests.length ? { tests } : {}) } },
+      ...(legacy.length ? { pregnancyTests: s.pregnancyTests!.filter(t => t.day !== day) } : {}) };
   };
-  const startPause = (status: "pending" | "pregnant", withTest: boolean) => {
-    if (withTest && (!testDay || !valid(testDay))) { setError("Enter a valid test date on or before today."); return; }
-    void run(s => {
-      const old = active(s), reported = withTest ? testDay : day;
-      const lastClosed = s.trackingPauses?.filter(p => p.through).at(-1)?.through;
-      const from = old?.from ?? (lastClosed && reported <= lastClosed ? addDays(lastClosed, 1) : reported);
-      if (from > today || old?.status === "pregnant" || old?.status === "postpartum") throw new Error("Resolve current tracking first");
-      const pause: TrackingPause = { ...old, from, status,
-        ...(status === "pending" ? { frozenThrough: old?.frozenThrough ?? forecastEnd(today),
-          frozenSettings: old?.frozenSettings ?? { cycleLength: s.cycleLength, periodLength: s.periodLength, ovulationDay: s.ovulationDay } }
-          : { frozenThrough: undefined, frozenSettings: undefined }) };
-      return { trackingPauses: replaceActive(s, pause), ...(withTest ? { pregnancyTests: recordTest(s) } : {}),
-        pregnant: status === "pregnant", ...(s.pregnancyIntent === "pregnant" && status !== "pregnant" ? { pregnancyIntent: "unsure" } : {}) };
-    }, status === "pregnant" ? "celebrate" : undefined);
+  const effectiveSettingsHasLater = () => !!effective.trackingPauses?.some(p => !!p.through && p.through >= day && day < today);
+  const startPause = (status: "pending" | "pregnant", withTest: boolean, decision: PregnancyReport["decision"] = "pause") => {
+    if (day > today || withTest && (!testDay || !valid(testDay))) { setError("Enter a valid date on or before today."); return; }
+    if (existing && existing.status !== "pending" && status !== existing.status && !reportMode) {
+      setError("Use the pregnancy outcome options to change active pregnancy tracking."); return;
+    }
+    void run((s, effectiveSettings) => {
+      const old = active(effectiveSettings);
+      const patch = reportPatch(s, withTest ? "test" : "late", decision, withTest);
+      if (old && old.status !== "pending" && ((old.confirmedOn ?? old.from) !== day || old.status === "postpartum")) return patch;
+      // Reopening or correcting the same report must not create a future
+      // interval. A historical report inside a completed interval changes
+      // the dated record only, not today's pregnancy state.
+      const closed = (effectiveSettings.trackingPauses ?? []).filter(p => p.through && p.from !== day);
+      const overlapping = closed.find(p => p.from <= day && p.through! >= day);
+      if (!old && day < today && (overlapping || closed.some(p => p.from > day))) return patch;
+      const from = old?.from ?? day;
+      const retained = closed.flatMap(p => p.through! < from ? [p] : p.from < from ? [{ ...p, through: addDays(from, -1) }] : []);
+      const pause: TrackingPause = { ...old, from, status, confirmedOn: status === "pregnant" ? day : undefined, frozenThrough: undefined, frozenSettings: undefined };
+      return { ...patch, trackingPauses: [...retained, pause], pregnant: status === "pregnant",
+        ...(s.pregnancyIntent === "pregnant" && status !== "pregnant" ? { pregnancyIntent: "unsure" } : {}) };
+    }, status === "pregnant" && (!existing || existing.status === "pending") && !effectiveSettingsHasLater() ? "celebrate" : undefined);
   };
-  const resume = (withTest: boolean) => {
-    if (withTest && (!testDay || !valid(testDay))) { setError("Enter a valid test date."); return; }
-    void run(s => {
-      const old = active(s);
-      if (old && old.status !== "pending") throw new Error("Resolve pregnancy in settings");
-      return { ...(old ? { trackingPauses: replaceActive(s, { ...old, status: "resolved", through: today }) } : {}),
-        ...(withTest ? { pregnancyTests: recordTest(s) } : {}) };
+  const resume = (withTest: boolean, reason: PregnancyReport["reason"] = withTest ? "test" : "notPregnant") => {
+    if (day > today || withTest && (!testDay || !valid(testDay))) { setError("Enter a valid test date."); return; }
+    if (existing && existing.status !== "pending" && !reportMode) { setError("Use the pregnancy outcome options to end pregnancy tracking."); return; }
+    void run((s, effectiveSettings) => {
+      const old = active(effectiveSettings);
+      const patch = reportPatch(s, reason, "keep", withTest);
+      const raw = active(s);
+      if (!old && raw?.status === "pending" && raw.from === day) {
+        return { ...patch, trackingPauses: (s.trackingPauses ?? []).filter(p => p !== raw) };
+      }
+      if (!old && s.trackingPauses?.some(p => p.from === day && p.status === "resolved")) return { ...patch, trackingPauses: s.trackingPauses.filter(p => p.from !== day || p.status !== "resolved") };
+      if (!old || day < old.from || (old.status !== "pending" && !(reportMode && old.status === "pregnant" && (old.confirmedOn ?? old.from) === day))) return patch;
+      // A same-day correction removes the interval; otherwise preserve the
+      // blackout until the day before the user explicitly resumes.
+      const closed = (effectiveSettings.trackingPauses ?? []).filter(p => p.through);
+      return { ...patch, pregnant: false, ...(s.pregnancyIntent === "pregnant" ? { pregnancyIntent: "unsure" as const } : {}), trackingPauses: day > old.from
+        ? [...closed, { ...old, status: "resolved" as const, through: addDays(day, -1), confirmedOn: undefined, frozenThrough: undefined, frozenSettings: undefined }]
+        : closed };
     });
   };
+  const removeReport = () => void run(s => {
+    const reports = { ...s.pregnancyReports }; delete reports[day];
+    const pauses = (s.trackingPauses ?? []).flatMap(p => {
+      if (p.status === "resolved" && p.from === day) return [];
+      if (p.status === "pregnant" && reportMode && savedReport?.decision === "pregnant" && (p.confirmedOn ?? p.from) === day) {
+        if (p.from === day) return [];
+        return [{ ...p, status: "pending" as const, confirmedOn: undefined, conception: undefined, dueDate: undefined, lastPeriod: undefined }];
+      }
+      if (p.status === "pending" && p.from === day) {
+        const remaining = Object.entries(reports).filter(([date, r]) => date > day && r.decision !== "keep").map(([date]) => date).sort();
+        return remaining.length ? [{ ...p, from: remaining[0] }] : [];
+      }
+      return [p];
+    });
+    const corrected = active(s)?.status === "pregnant" && !pauses.some(p => p.status === "pregnant" && !p.through);
+    return { pregnancyReports: reports, pregnancyTests: (s.pregnancyTests ?? []).filter(t => t.day !== day), trackingPauses: pauses,
+      ...(corrected ? { pregnant: false, pregnancyIntent: "unsure" as const } : {}) };
+  });
   const saveDetails = () => {
     if (![conception, lastPeriod].every(v => valid(v)) || !valid(dueDate, true) || (dueDate && conception && dueDate < conception) || (conception && lastPeriod && conception < lastPeriod) || (dueDate && lastPeriod && dueDate < lastPeriod)) {
       setError("Please check the dates. Leave any unknown date blank."); return;
     }
-    void run(s => {
-      const old = active(s) ?? { from: today, status: legacyPostpartum ? "postpartum" as const : "pregnant" as const };
-      return { trackingPauses: replaceActive(s, { ...old, conception: conception || undefined, dueDate: dueDate || undefined, lastPeriod: lastPeriod || undefined }),
+    void run((_s, current) => {
+      const old = active(current) ?? { from: today, status: legacyPostpartum ? "postpartum" as const : "pregnant" as const };
+      return { trackingPauses: replaceActive(current, { ...old, conception: conception || undefined, dueDate: dueDate || undefined, lastPeriod: lastPeriod || undefined }),
         pregnant: old.status === "pregnant" };
     });
   };
   const finish = (estimate: boolean) => {
     if (!unknownOutcome && (!outcomeDay || !valid(outcomeDay) || (existing && outcomeDay < existing.from))) { setError("Choose a date during this pregnancy, on or before today."); return; }
-    void run(s => {
-      const old = active(s) ?? { from: legacyPregnant && outcomeDay && outcomeDay < today ? outcomeDay : today, status: "pregnant" as const };
+    void run((s, current) => {
+      const old = active(current) ?? { from: legacyPregnant && outcomeDay && outcomeDay < today ? outcomeDay : today, status: "pregnant" as const };
       const date = unknownOutcome ? today : outcomeDay;
-      const pause: TrackingPause = { ...old, status: outcome, outcomeDateKnown: !unknownOutcome,
+      const pause: TrackingPause = { ...old, status: outcome, confirmedOn: old.confirmedOn && old.confirmedOn <= date ? old.confirmedOn : undefined, outcomeDateKnown: !unknownOutcome,
         ...(outcome === "ended" ? { through: date, returnEstimate: estimate && !unknownOutcome, waitForAnchor: true } : { through: undefined, birthDate: unknownOutcome ? undefined : date, waitForAnchor: true }) };
-      return { trackingPauses: replaceActive(s, pause), pregnant: false, postpartum: outcome === "postpartum",
+      return { trackingPauses: replaceActive(current, pause), pregnant: false, postpartum: outcome === "postpartum",
         pregnancyIntent: s.pregnancyIntent === "pregnant" ? "unsure" : s.pregnancyIntent };
     });
   };
@@ -109,41 +157,55 @@ export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => vo
     <Text style={g.label}>{label}</Text>
     <ThemedInput style={g.input} accessibilityLabel={label} placeholder="YYYY-MM-DD" value={value} onChangeText={setter} autoCapitalize="none" maxLength={10} editable={!busy} />
   </View>;
-  const button = (label: string, action: () => void, primary = false) => <ActionButton disabled={busy} variant={primary ? "primary" : "outline"} onPress={() => { setError(""); action(); }}>{label}</ActionButton>;
-  return <EditSheet title={stage === "celebrate" ? "Congratulations" : "Pregnancy tracking"} busy={busy} onClose={stage === "celebrate" ? () => setStage("details") : onClose}>
+  const button = (label: string, action: () => void, primary = false) => <ActionButton style={{ flexGrow: 1, maxWidth: "100%" }} disabled={busy} variant={primary ? "primary" : "outline"} onPress={() => { setError(""); action(); }}>{label}</ActionButton>;
+  const goBack = () => { setError(""); setStage(stage === "outcome" ? "details" : stage === "positive" || stage === "negative" ? "test" : "home"); };
+  const canBack = !["home", "details", "celebrate"].includes(stage);
+  const historyDepth = stage === "positive" || stage === "negative" ? 3 : canBack ? 2 : 1;
+  const chooseTest = (index?: number) => { setTestIndex(index); setTestDay(index === undefined ? day : savedTests[index].day); if (index !== undefined) setResult(savedTests[index].result); setStage("test"); };
+  return <EditSheet onBack={canBack ? goBack : undefined} historyDepth={historyDepth} title={stage === "celebrate" ? "Congratulations" : "Pregnancy tracking"} busy={busy} onClose={stage === "celebrate" ? () => setStage("details") : onClose}>
     <View style={g.stack}>
       {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
       {stage === "home" && <>
-        {existing?.status === "pending" && <Text style={g.body}>Predictions are paused. Your existing estimates are kept. Return here when you know more.</Text>}
-        {button("Pregnancy test taken", () => setStage("test"))}
-        {button("I'm late", () => setStage("late"))}
-        {existing?.status === "pending" && button("I'm not pregnant · resume tracking", () => resume(false))}
-        {(onboarding.pregnancyTests ?? []).slice(-3).map((t,i) => <Text key={t.day + t.result + i} style={g.caption}>{dateLabel(t.day)} · Test: {t.result}</Text>)}
+        {existing?.status === "pending" && <Text style={g.body}>Predictions are paused from your reported date. Return here when you know more.</Text>}
+        <View style={g.tagRow}>
+          {button("Pregnancy test taken", () => chooseTest(savedTests.length ? savedTests.length - 1 : undefined))}
+          {button("I'm late", () => setStage("late"))}
+          {button("I'm not pregnant · Keep tracking", () => resume(false))}
+        </View>
+        {savedTests.length > 0 && <View style={g.tagRow}>{savedTests.map((t,i) => <ActionButton key={i} disabled={busy} onPress={() => chooseTest(i)}>{dateLabel(t.day)} · {t.result}</ActionButton>)}{button("Add another test", () => chooseTest())}</View>}
+        {savedReport && button("Remove this report", removeReport)}
       </>}
       {stage === "late" && <>
         <Text style={g.body}>{expected ? `Your estimated period was ${dateLabel(expected)} (${daysBetween(expected, day)} days ago).` : "There is no estimated period date to compare with yet."}</Text>
         <Text style={g.caption}>A late period alone does not establish pregnancy. You can keep logging or pause estimates while you find out.</Text>
-        {button("Pregnancy test taken", () => setStage("test"))}
-        {button("Pause predictions for now", () => startPause("pending", false))}
-        {button("Keep tracking", onClose)}
+        <View style={g.tagRow}>
+          {button("Pause predictions for now", () => startPause("pending", false))}
+          {button("Keep tracking", () => resume(false, "late"))}
+        </View>
       </>}
       {stage === "test" && <>
         {dateInput("Test date", testDay, setTestDay)}
-        {button("Positive", () => { setResult("positive"); setStage("positive"); })}
-        {button("Negative", () => { setResult("negative"); setStage("negative"); })}
-        {button("Unclear / invalid", () => { setResult("unclear"); setStage("negative"); })}
+        <View style={g.tagRow}>
+          {button("Positive", () => { setResult("positive"); setStage("positive"); })}
+          {button("Negative", () => { setResult("negative"); setStage("negative"); })}
+          {button("Unclear / invalid", () => { setResult("unclear"); setStage("negative"); })}
+        </View>
       </>}
       {stage === "positive" && <>
         <Text style={g.body}>Have you taken multiple tests or confirmed with a healthcare provider? You can choose pregnancy tracking when you feel ready; more than one test is not required.</Text>
-        {button("Yes, I'm pregnant", () => startPause("pregnant", true), true)}
-        {button("No, not yet", () => startPause("pending", true))}
-        {button("I'm not sure", () => startPause("pending", true))}
-        <Text style={g.caption}>If you&apos;re unsure, we&apos;ll pause predictions and keep existing estimates. Return when you know more and record the date you learned the result.</Text>
+        <View style={g.tagRow}>
+          {button("Yes, I'm pregnant", () => startPause("pregnant", true, "pregnant"), true)}
+          {button("No, not yet", () => startPause("pending", true, "notYet"))}
+          {button("I'm not sure", () => startPause("pending", true, "unsure"))}
+        </View>
+        <Text style={g.caption}>If you&apos;re unsure, we&apos;ll pause predictions from your reported date. Return when you know more.</Text>
       </>}
       {stage === "negative" && <>
         <Text style={g.body}>{result === "negative" ? "A negative test can be too early. If your period is still late, consider another test in a few days or ask a healthcare provider." : "An unclear result does not confirm or rule out pregnancy."}</Text>
-        {button("Still unsure · pause predictions", () => startPause("pending", true))}
-        {button("Save result · continue ordinary tracking", () => resume(true))}
+        <View style={g.tagRow}>
+          {button("Still unsure · pause predictions", () => startPause("pending", true, "unsure"))}
+          {button("Save result · Keep tracking", () => resume(true))}
+        </View>
       </>}
       {stage === "celebrate" && <>
         <Text style={[g.heading, { textAlign: "center" }]}>♡</Text>
@@ -162,8 +224,8 @@ export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => vo
           const p = active(s) ?? { from: today, status: "postpartum" as const };
           return { trackingPauses: replaceActive(s, { ...p, status: "ended", through: today, returnEstimate: false }), postpartum: false, breastfeeding: false, pregnant: false };
         })) : <>
-          {button("Baby was born", () => { setOutcome("postpartum"); setStage("outcome"); })}
-          <ActionButton disabled={busy} leading={<SymbolView name={{ ios: "heart.slash", android: "heart_broken", web: "heart_broken" }} size={20} tintColor={theme.colors.rose} />} onPress={() => { setOutcome("ended"); setStage("outcome"); }}>Pregnancy ended</ActionButton>
+          <View style={g.tagRow}>{button("Baby was born", () => { setOutcome("postpartum"); setStage("outcome"); })}
+          <ActionButton disabled={busy} leading={<SymbolView name={{ ios: "heart.slash", android: "heart_broken", web: "heart_broken" }} size={20} tintColor={theme.colors.rose} />} onPress={() => { setOutcome("ended"); setStage("outcome"); }}>Pregnancy ended</ActionButton></View>
         </>}
       </>}
       {stage === "outcome" && <>
@@ -172,11 +234,11 @@ export function PregnancyMenu({ day, onClose }: { day: string; onClose: () => vo
         {button(unknownOutcome ? "Enter a date instead" : "I'm not sure of the date", () => setUnknownOutcome(x => !x))}
         {outcome === "ended" ? <>
           <Text style={g.caption}>After pregnancy loss, a period may return in around 4–8 weeks, but timing varies. Ovulation may happen before the first period. A return estimate is not a fertility prediction.</Text>
-          {button("Wait until I log my next cycle", () => finish(false), true)}
-          {!unknownOutcome && button("Show a tentative return estimate", () => finish(true))}
+          <View style={g.tagRow}>{button("Wait until I log my next cycle", () => finish(false), true)}
+          {!unknownOutcome && button("Show a tentative return estimate", () => finish(true))}</View>
         </> : button("Save and pause predictions", () => finish(false), true)}
       </>}
-      {stage !== "home" && stage !== "celebrate" && stage !== "details" && button("Back", () => setStage(stage === "outcome" ? "details" : "home"))}
+
     </View>
   </EditSheet>;
 }

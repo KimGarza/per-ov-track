@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type ComponentRef, useEffect, useRef } from "react";
 import { TextInput } from "react-native";
 import type { JournalFieldProps } from "./JournalField.types";
 import { JournalLettering } from "./JournalLettering";
@@ -9,7 +9,7 @@ export const journalPlaceholderInk = "#8B6559";
 export function JournalField({
   label, value, formatting, runs, editable, autoFocus, resumeEditing, multiline, maxLength, placeholder, style, onChange, onSelection,
 }: JournalFieldProps) {
-  const input = useRef<TextInput>(null);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     if (!resumeEditing) return;
     const frame = requestAnimationFrame(() => input.current?.focus());

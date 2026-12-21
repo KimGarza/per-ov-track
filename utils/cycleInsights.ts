@@ -1,4 +1,4 @@
-import { predictionSegment } from "./cycleAnchors";
+import { effectiveTrackingSettings, predictionSegment } from "./cycleAnchors";
 import type { CycleOnboarding } from "./onboarding";
 import { daysBetween, reportedPeriodStarts, type CycleData } from "./cycle";
 
@@ -34,7 +34,7 @@ export function analyzeCycles(
   today: string,
   defaults: Pick<CycleOnboarding, "cycleLength" | "periodLength"> & Partial<CycleOnboarding> = { cycleLength: 28, periodLength: 5 },
 ): CycleInsights {
-  const config = { completed: false, ...defaults };
+  const config = effectiveTrackingSettings(data, { completed: false, ...defaults }, today);
   const starts = confirmedPeriodStarts(data, today).filter(day => predictionSegment(day, config) >= 0);
   const intervals: CycleInterval[] = [];
   for (let i = 1; i < starts.length; i++) {

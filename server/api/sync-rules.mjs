@@ -76,6 +76,18 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
   ]);
   for (const k of new Set([...Object.keys(b), ...Object.keys(l)])) {
     if (equal(b[k], l[k])) continue;
+    if (key === "settings" && k === "pregnancyReports") {
+      const old = b[k] ?? {}, local = l[k] ?? {}, remote = r[k] ?? {};
+      const reports = { ...remote };
+      for (const date of new Set([...Object.keys(old), ...Object.keys(local)])) {
+        if (equal(old[date], local[date])) continue;
+        if (!equal(old[date], remote[date]) && !equal(local[date], remote[date])) conflict = true;
+        if (date in local) reports[date] = local[date];
+        else delete reports[date];
+      }
+      value[k] = reports;
+      continue;
+    }
     if (k === "diaryStyle" && key.startsWith("day:")) {
       const diary = mergeDiaryStyle(b[k], l[k], r[k], equal);
       conflict ||= diary.conflict;

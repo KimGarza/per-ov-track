@@ -390,7 +390,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
             if (all || includesDate(next[key])) delete next[key];
           if (!next.lastPeriodStart) delete next.lastPeriodApproximate;
           if (all) {
-            delete next.predictionExclusions; delete next.predictionRefresh; delete next.trackingPauses; delete next.pregnancyTests;
+            delete next.predictionExclusions; delete next.predictionRefresh; delete next.trackingPauses; delete next.pregnancyTests; delete next.pregnancyReports;
             delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
             if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
           } else {
@@ -404,13 +404,17 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
             }
             if (next.trackingPauses) next.trackingPauses = next.trackingPauses.filter(p => !includesDate(p.from) && !(p.through && includesDate(p.through))).map(p => ({
               ...p, tests: p.tests?.filter(t => !includesDate(t.day)),
-              ...Object.fromEntries(["conception", "dueDate", "lastPeriod", "birthDate"].filter(k => p[k] && includesDate(p[k])).map(k => [k, undefined])),
+              ...Object.fromEntries(["conception", "dueDate", "lastPeriod", "birthDate", "confirmedOn"].filter(k => p[k] && includesDate(p[k])).map(k => [k, undefined])),
             }));
             if (saved.trackingPauses?.some(p => !p.through) && !next.trackingPauses?.some(p => !p.through)) {
               delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
               if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
             }
             if (next.pregnancyTests) next.pregnancyTests = next.pregnancyTests.filter(t => !includesDate(t.day));
+            if (next.pregnancyReports) next.pregnancyReports = Object.fromEntries(Object.entries(next.pregnancyReports)
+              .filter(([day]) => !includesDate(day))
+              .map(([day, report]) => [day, { ...report, tests: report.tests?.filter(t => !includesDate(t.day)) }])
+              .filter(([, report]) => report.reason !== "test" || report.tests?.length));
             delete next.predictionRefresh;
           }
           if (!equal(saved, next)) {
