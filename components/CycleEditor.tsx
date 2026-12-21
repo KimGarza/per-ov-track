@@ -104,7 +104,7 @@ export function CycleEditor({
               kind,
               flow,
               bleedingType: flow === "spotting" ? "spotting" : "period",
-              periodPosition: flow === "spotting" ? "unknown" : position,
+              periodPosition: position,
             }
           : kind === "ovulation"
             ? { kind, mucus }

@@ -21,7 +21,7 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
 }) {
   const { styles: g } = useAppTheme();
   const [pickingStart, setPickingStart] = useState(false);
-  const period = observation?.bleedingType === "period" && observation.flow !== "spotting";
+  const period = !!observation;
   const recordedStart = observation?.periodStart;
   return <View style={g.stack}>
     {period && <>
@@ -29,19 +29,19 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
       <View style={g.tagRow}>
         {([["start", "First day?"], ["end", "Last day?"]] as const).map(([value, label]) =>
           <Pressable key={value} disabled={disabled} accessibilityRole="button"
-            accessibilityState={{ selected: observation.periodPosition === value }}
+            accessibilityState={{ selected: (observation.periodPosition === value || value === "end" && !!observation.periodEnd) }}
             onPress={() => { setPickingStart(false); onToggleBoundary(value); }}
-            style={[g.tag, observation.periodPosition === value && g.tagSelected]}>
+            style={[g.tag, (observation.periodPosition === value || value === "end" && !!observation.periodEnd) && g.tagSelected]}>
             <Text style={g.tagText}>{label}</Text>
           </Pressable>)}
       </View>
       {needsStartChoice && nearbyStart && <View style={g.formSection}>
-        <Text style={g.body}>You marked {displayDay(nearbyStart)} as the first day. Move the start to {displayDay(day)}?</Text>
+        <Text style={g.body}>The nearby cycle starts on {displayDay(nearbyStart)}. Move the start to {displayDay(day)}?</Text>
         <ActionButton disabled={disabled} onPress={() => onChooseStart("keep")}>Keep {displayDay(nearbyStart)}</ActionButton>
         <ActionButton disabled={disabled} onPress={() => onChooseStart("move")}>Move start to {displayDay(day)}</ActionButton>
         <ActionButton variant="quiet" disabled={disabled} onPress={() => onChooseStart("separate")}>Log a separate start</ActionButton>
       </View>}
-      {observation.periodPosition === "end" && <View style={g.formSection}>
+      {observation.periodPosition !== "start" && (observation.periodPosition === "end" || observation.periodEnd) && <View style={g.formSection}>
         <Text style={g.label}>This period started (optional)</Text>
         <Text style={g.body}>{recordedStart ? displayDay(recordedStart) : "Start date unknown"}</Text>
         <View style={g.row}>
@@ -56,6 +56,6 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
           onChange={({ start }) => { if (start) onChooseEndStart(start); setPickingStart(false); }} />}
       </View>}
     </>}
-    <Text style={g.caption}>Missing days stay unknown. Spotting does not automatically start a new cycle.</Text>
+
   </View>;
 }

@@ -1,3 +1,5 @@
+import { predictionSegment } from "./cycleAnchors";
+import type { CycleOnboarding } from "./onboarding";
 import { daysBetween, reportedPeriodStarts, type CycleData } from "./cycle";
 
 /** Pure, deterministic cycle statistics. Predictions never become observations. */
@@ -30,14 +32,15 @@ export const confirmedPeriodStarts = reportedPeriodStarts;
 export function analyzeCycles(
   data: CycleData,
   today: string,
-  defaults = { cycleLength: 28, periodLength: 5 },
+  defaults: Pick<CycleOnboarding, "cycleLength" | "periodLength"> & Partial<CycleOnboarding> = { cycleLength: 28, periodLength: 5 },
 ): CycleInsights {
-  const starts = confirmedPeriodStarts(data, today);
+  const config = { completed: false, ...defaults };
+  const starts = confirmedPeriodStarts(data, today).filter(day => predictionSegment(day, config) >= 0);
   const intervals: CycleInterval[] = [];
   for (let i = 1; i < starts.length; i++) {
     const days = daysBetween(starts[i - 1], starts[i]);
     // Gaps outside the supported range are not silently treated as normal cycles.
-    if (days >= 15 && days <= 90)
+    if (days >= 15 && days <= 90 && predictionSegment(starts[i - 1], config) === predictionSegment(starts[i], config))
       intervals.push({ start: starts[i - 1], nextStart: starts[i], days });
   }
   const recent = intervals.slice(-6).map((item) => item.days);
@@ -69,7 +72,7 @@ export function analyzeCycles(
           return (
             day >= start &&
             o?.kind === "menstrual" &&
-            o.periodPosition === "end" &&
+            (o.periodPosition === "end" || o.periodEnd) &&
             o.periodStart === start &&
             !data.pendingDays?.[day]
           );

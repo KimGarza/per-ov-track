@@ -1,7 +1,10 @@
 import { ThemedInput } from "./ThemedInput";
+import { PregnancyMenu } from "./PregnancyMenu";
+import { isAtypicalEntry } from "@/utils/cycleAnchors";
+import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
-import { recentCycleDay, periodStarts } from "@/utils/cycleModel";
+import { recentCycleDay, cycleContext } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -15,6 +18,7 @@ import { Text } from "@/components/Themed";
 import { holidayFor } from "@/utils/faith";
 import {
   daysBetween,
+  addDays,
   dischargeObservations,
   bleedingAmounts,
   otherSymptoms,
@@ -51,7 +55,7 @@ function DayEditorForm({
   predictionWindow?: { from: string; through: string };
 }) {
   const { theme, styles: g } = useAppTheme();
-  const { data, saveDay, ready, onboarding } = useCycleData();
+  const { data, saveDay, ready, onboarding, changeTrackingSettings } = useCycleData();
   const today = useToday();
   const past = day < today && !recentCycleDay(data, onboarding, day, today);
   const future = day > today;
@@ -68,6 +72,8 @@ function DayEditorForm({
     observation: CycleObservation | undefined;
     replacesStart?: string;
     keepSeparateStart?: boolean;
+    earlierBleeding?: string;
+    earlierBleedingReviewed?: boolean;
   } = {
     entry: data.journal[day] ?? { mood: "", symptoms: "", notes: "" },
     kind: data.days[day] ?? (future ? (predictedKind ?? null) : null),
@@ -75,7 +81,7 @@ function DayEditorForm({
     observation: data.observations?.[day],
   };
   const nearbyStart = [
-    ...periodStarts(data, today),
+    ...cycleContext(data, onboarding, today).starts,
     ...(onboarding.lastPeriodStart ? [onboarding.lastPeriodStart] : []),
   ]
     .filter((d) => d !== day && Math.abs(daysBetween(d, day)) <= 20)
@@ -110,6 +116,8 @@ function DayEditorForm({
       kind: value,
       replacesStart: value === p.kind ? p.replacesStart : undefined,
       keepSeparateStart: value === p.kind ? p.keepSeparateStart : undefined,
+      earlierBleeding: value === p.kind ? p.earlierBleeding : undefined,
+      earlierBleedingReviewed: value === p.kind ? p.earlierBleedingReviewed : undefined,
       observation:
         value === p.kind
           ? p.observation
@@ -125,20 +133,18 @@ function DayEditorForm({
   const setFlow = (flow: PeriodFlow) =>
     draft.setValue((p) => ({
       ...p,
-      replacesStart: flow === "spotting" ? undefined : p.replacesStart,
-      keepSeparateStart: flow === "spotting" ? undefined : p.keepSeparateStart,
       observation: {
         ...(p.observation?.kind === "menstrual" ? p.observation : {}),
         kind: "menstrual",
         flow,
+        anchorDecision: undefined,
         bleedingType: flow === "spotting" ? "spotting" : "period",
-        ...(flow === "spotting" && { periodPosition: "unknown", periodStart: undefined }),
       },
     }));
   const setMucus = (mucus: CervicalMucus | undefined) =>
     draft.setValue((p) => ({
       ...p,
-      observation: { kind: "ovulation", mucus },
+      observation: { ...(p.observation?.kind === "ovulation" ? p.observation : {}), kind: "ovulation", mucus },
     }));
   const setObservation = (
     patch: Partial<Extract<CycleObservation, { kind: "menstrual" }>>,
@@ -154,17 +160,19 @@ function DayEditorForm({
   const togglePeriodBoundary = (value: "start" | "end") =>
     draft.setValue((p) => {
       if (p.observation?.kind !== "menstrual") return p;
-      const periodPosition = p.observation.periodPosition === value ? undefined : value;
+      const first = p.observation.periodPosition === "start";
+      const last = p.observation.periodPosition === "end" || !!p.observation.periodEnd;
+      const nextFirst = value === "start" ? !first : first;
+      const nextLast = value === "end" ? !last : last;
+      const periodPosition = nextFirst ? "start" : nextLast ? "end" : undefined;
       const previousStart = p.observation.periodStart === day ? undefined : p.observation.periodStart;
       const inferredStart = nearbyStart && nearbyStart <= day ? nearbyStart : undefined;
-      const periodStart = periodPosition === "start"
-        ? day
-        : periodPosition === "end" ? previousStart ?? inferredStart : undefined;
+      const periodStart = nextFirst ? day : nextLast ? previousStart ?? inferredStart : undefined;
       return {
         ...p,
         replacesStart: undefined,
         keepSeparateStart: undefined,
-        observation: { ...p.observation, periodPosition, periodStart },
+        observation: { ...p.observation, periodPosition, periodStart, periodEnd: nextLast || undefined, anchorDecision: undefined },
       };
     });
   const [moreSymptoms, setMoreSymptoms] = useState(false);
@@ -172,6 +180,23 @@ function DayEditorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [pregnancyOpen, setPregnancyOpen] = useState(false);
+  const suspicious = kind && (record.kind !== kind || (record.observation?.kind === "menstrual" && observation?.kind === "menstrual" && record.observation.flow !== observation.flow)) ? isAtypicalEntry(data, onboarding, day, kind) : undefined;
+  const needsAnchorChoice = !!suspicious && !!kind && (observation?.kind !== "menstrual" || observation.periodPosition !== "start") &&
+    (observation?.kind !== "menstrual" && observation?.kind !== "ovulation" || !observation.anchorDecision);
+  const confirmKind = (decision: "confirmed" | "uncertain") => draft.setValue(p => ({
+    ...p, observation: p.observation?.kind === "menstrual" || p.observation?.kind === "ovulation" ? { ...p.observation, anchorDecision: decision } : p.observation,
+  }));
+  const irregular = () => draft.setValue(p => ({ ...p, kind: null, confirmed: true, replacesStart: undefined,
+    observation: p.observation?.kind === "menstrual" ? { kind: "other", bleeding: ({spotting:1,light:2,normal:3,heavy:4} as const)[p.observation.flow ?? "normal"] }
+      : { kind: "other", discharge: p.observation?.kind === "ovulation" && p.observation.mucus && p.observation.mucus !== "dry" ? `${p.observation.mucus} discharge` : "discharge" },
+  }));
+  const removeEstimate = async () => {
+    if (!predictedKind || busy) return;
+    setBusy(true); setError(null);
+    try { await changeTrackingSettings(settings => ({ predictionExclusions: addPredictionExclusion(settings, { from: day, through: day, kind: predictedKind }) })); }
+    catch { setError("Could not remove the prediction."); } finally { setBusy(false); }
+  };
   const cancel = () => {
     void draft
       .reset()
@@ -181,6 +206,9 @@ function DayEditorForm({
     setMoreSymptoms(false);
     setCustomMood(false);
   };
+  const earlierBleeding = kind === "menstrual" && record.kind !== "menstrual"
+    ? [addDays(day, -1), addDays(day, -2), addDays(day, -3)].find(d => !!otherSymptoms(data.observations?.[d]).bleeding && !otherSymptoms(data.observations?.[d]).discharge && !data.days[d])
+    : undefined;
   const needsStartChoice =
     !!nearbyStart && observation?.kind === "menstrual" && observation.periodPosition === "start" &&
     !(record.observation?.kind === "menstrual" && record.observation.periodPosition === "start") &&
@@ -194,7 +222,7 @@ function DayEditorForm({
         ...previous,
         replacesStart: choice === "move" ? nearbyStart : undefined,
         keepSeparateStart: choice === "separate",
-        observation: choice === "keep"
+        observation: choice === "separate" || choice === "move" ? { ...previous.observation, anchorDecision: "confirmed" } : choice === "keep"
           ? { ...previous.observation, periodPosition: "ongoing", periodStart: nearbyStart <= day ? nearbyStart : undefined }
           : previous.observation,
       };
@@ -202,7 +230,7 @@ function DayEditorForm({
   };
 
   const save = async () => {
-    if (busy || !ready || !editing || future || needsStartChoice) return;
+    if (busy || !ready || !editing || future || needsStartChoice || needsAnchorChoice) return;
     setBusy(true);
     setError(null);
     try {
@@ -216,10 +244,11 @@ function DayEditorForm({
         },
         confirmed,
         kind === "menstrual"
-          ? { ...(observation?.kind === "menstrual" ? observation : {}), kind, flow }
+          ? { ...(observation?.kind === "menstrual" ? observation : {}), kind, flow: observation?.kind === "menstrual" ? observation.flow : undefined }
           : observation,
         draft.value.replacesStart,
         draft.commitGuard(),
+        draft.value.earlierBleeding,
       );
       draft.markSaved();
       if (past) {
@@ -266,7 +295,7 @@ function DayEditorForm({
       )}
       <ActionButton
         variant="primary"
-        disabled={busy || !ready || needsStartChoice}
+        disabled={busy || !ready || needsStartChoice || needsAnchorChoice}
         style={{ flex: 1 }}
         onPress={() => {
           void save();
@@ -350,6 +379,10 @@ function DayEditorForm({
             date · not a confirmed record.
           </Text>
         )}
+        {predictedKind && !data.days[day] && !data.observations?.[day] && editing && <View style={g.tagRow}>
+          <ActionButton disabled={disabled} onPress={() => { draft.setValue(p => ({ ...p, kind: predictedKind, confirmed: true, observation: predictedKind === "menstrual" ? { kind: "menstrual", bleedingType: "period" } : { kind: "ovulation" } })); }}>Confirm predicted day</ActionButton>
+          <ActionButton disabled={disabled} onPress={() => void removeEstimate()}>Remove prediction</ActionButton>
+        </View>}
         <View style={g.formSection}>
           <FormSectionHeading
             title={
@@ -429,6 +462,10 @@ function DayEditorForm({
                   <Text style={g.tagText}>{discharge ? "✓  " : ""}Discharge</Text>
                 </Pressable>
               </View>
+              <Pressable accessibilityRole="button" disabled={disabled} style={[g.tag, { alignSelf: "flex-start" }]} onPress={() => setPregnancyOpen(true)}>
+                <Text style={g.tagText}>Missed period ·</Text>
+                <Text style={g.caption}>Possible pregnancy</Text>
+              </Pressable>
               {bleeding && (
                 <View style={g.stack}>
                   <Text style={g.label}>Bleeding amount</Text>
@@ -475,6 +512,22 @@ function DayEditorForm({
               onToggleBoundary={togglePeriodBoundary} onChooseStart={chooseStart}
               onChooseEndStart={periodStart => setObservation({ periodStart })} />
           )}
+          {earlierBleeding && !draft.value.earlierBleedingReviewed && <View style={g.formSection}>
+            <Text style={g.body}>Was the bleeding on {earlierBleeding} the beginning of this period?</Text>
+            <ActionButton disabled={disabled} onPress={() => draft.setValue(p => ({ ...p, earlierBleeding, earlierBleedingReviewed: true,
+              observation: p.observation?.kind === "menstrual" ? { ...p.observation, periodPosition: p.observation.periodPosition === "start" ? undefined : p.observation.periodPosition, periodStart: earlierBleeding } : p.observation }))}>Yes, it was the start</ActionButton>
+            <ActionButton variant="quiet" disabled={disabled} onPress={() => draft.setValue(p => ({ ...p, earlierBleedingReviewed: true }))}>No / not sure</ActionButton>
+          </View>}
+          {needsAnchorChoice && suspicious && <View style={g.formSection}>
+            <Text style={g.body}>Are you sure this is {kind === "menstrual" ? "regular menstruation" : "ovulation"} rather than an irregular symptom?</Text>
+            <Text style={g.caption}>{suspicious.episodeEnd && data.observations?.[suspicious.episodeEnd]?.kind === "menstrual" &&
+              (data.observations[suspicious.episodeEnd] as Extract<CycleObservation, {kind:"menstrual"}>).periodPosition === "end"
+              ? "Your last logged period ended on " + suspicious.episodeEnd
+              : "Your last qualifying cycle reference was " + suspicious.day}.</Text>
+            <ActionButton disabled={disabled} onPress={() => confirmKind("confirmed")}>Yes, keep this marking</ActionButton>
+            <ActionButton disabled={disabled} onPress={irregular}>Irregular symptom</ActionButton>
+            <ActionButton disabled={disabled} onPress={() => confirmKind("uncertain")}>I&apos;m not sure</ActionButton>
+          </View>}
           {data.pendingDays?.[day] && !future && (
             <Pressable
               accessibilityRole="checkbox"
@@ -490,6 +543,7 @@ function DayEditorForm({
             </Pressable>
           )}
         </View>
+        {pregnancyOpen && <PregnancyMenu day={day} onClose={() => setPregnancyOpen(false)} />}
         <View style={g.formSection}>
           <FormSectionHeading title="Symptoms" />
           <View style={g.tagRow}>

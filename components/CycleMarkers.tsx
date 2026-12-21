@@ -48,12 +48,14 @@ export function FlowerMarker({
   color,
   size,
   outlined = false,
+  innerOutline,
 }: {
   color: string;
   size?: number;
   outlined?: boolean;
+  innerOutline?: string;
 }) {
-  if (outlined) return <View accessible={false} style={{ pointerEvents: "none", width: size, height: size }}>
+  if (outlined) return <View accessible={false} style={[size ? { width: size, height: size } : StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
     <Svg width="100%" height="100%" viewBox="-2 -2 104 104">
       <Path d={flowerPerimeter} fill="none" stroke={color} strokeWidth={3.3} />
     </Svg>
@@ -91,6 +93,7 @@ export function FlowerMarker({
           backgroundColor: color,
         }}
       />
+      {!!innerOutline && <View style={{ position: "absolute", inset: "18%" }}><FlowerMarker color={innerOutline} outlined /></View>}
     </View>
   );
 }

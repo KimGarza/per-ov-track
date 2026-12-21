@@ -9,6 +9,7 @@ export type BleedingAmount = (typeof bleedingAmounts)[number];
 export type DischargeObservation = "discharge" | (typeof dischargeObservations)[number];
 export const otherObservationKinds = ["spotting", "unknown bleeding", "discharge", "unsure", ...dischargeObservations] as const;
 export type OtherObservation = (typeof otherObservationKinds)[number];
+export type AnchorDecision = "confirmed" | "uncertain" | "related";
 export type CycleObservation =
   | {
       kind: "menstrual";
@@ -17,8 +18,10 @@ export type CycleObservation =
       periodPosition?: PeriodPosition;
       unexpected?: boolean;
       periodStart?: string;
+      periodEnd?: boolean;
+      anchorDecision?: AnchorDecision;
     }
-  | { kind: "ovulation"; mucus?: CervicalMucus }
+  | { kind: "ovulation"; mucus?: CervicalMucus; anchorDecision?: AnchorDecision }
   | { kind: "other"; detail?: OtherObservation; bleeding?: BleedingAmount; discharge?: DischargeObservation };
 
 export function otherSymptoms(observation?: CycleObservation): {
@@ -143,8 +146,7 @@ export function reportedPeriodStarts(data: CycleData, today: string): string[] {
         observation?.kind === "menstrual" &&
         observation.periodPosition === "start" &&
         !observation.unexpected &&
-        (observation.bleedingType ?? "period") === "period" &&
-        observation.flow !== "spotting"
+        ["period", "spotting"].includes(observation.bleedingType ?? "period")
       );
     })
     .sort();
@@ -195,6 +197,7 @@ export function readCycleData(value: string): CycleData {
       parseDate(day);
       if (!observation || (observation.kind === "other" ? !!data.days[day] : observation.kind !== data.days[day]))
         throw new Error("Invalid observation marking");
+      if (observation.kind !== "other" && observation.anchorDecision !== undefined && !["confirmed", "uncertain", "related"].includes(observation.anchorDecision)) throw new Error("Invalid anchor decision");
       if (observation.kind === "menstrual") {
         if (
           observation.bleedingType &&
@@ -211,6 +214,7 @@ export function readCycleData(value: string): CycleData {
         )
           throw new Error("Invalid period position");
         if (observation.periodStart) parseDate(observation.periodStart);
+        if (observation.periodEnd != null && typeof observation.periodEnd !== "boolean") throw new Error("Invalid period end");
         if (
           observation.unexpected != null &&
           typeof observation.unexpected !== "boolean"
@@ -226,6 +230,8 @@ export function readCycleData(value: string): CycleData {
                 "periodPosition",
                 "unexpected",
                 "periodStart",
+                "periodEnd",
+                "anchorDecision",
               ].includes(key),
           ) ||
           (observation.flow !== undefined &&
@@ -237,7 +243,7 @@ export function readCycleData(value: string): CycleData {
       } else if (observation.kind === "ovulation") {
         if (
           Object.keys(observation).some(
-            (key) => !["kind", "mucus"].includes(key),
+            (key) => !["kind", "mucus", "anchorDecision"].includes(key),
           ) ||
           (observation.mucus !== undefined &&
             !["dry", "sticky", "creamy", "watery", "stretchy"].includes(

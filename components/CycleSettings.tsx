@@ -6,9 +6,11 @@ import { useAppTheme } from "./ThemeProvider";
 import { Text } from "./Themed";
 import { ClearCycleData } from "./ClearCycleData";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
+import { predictionRevision } from "@/utils/predictionActions";
+import { ActionButton } from "./ActionButton";
 import { userError } from "@/src/services/diagnostics";
 export function CycleSettings() {
-  const { ready, onboarding, patchCycleSettings } = useCycleData();
+  const { ready, data, onboarding, patchCycleSettings, changeTrackingSettings } = useCycleData();
   const { styles: g, theme } = useAppTheme();
   const saved = {
       cycleLength: onboarding.cycleLength,
@@ -139,6 +141,15 @@ export function CycleSettings() {
         ))}
 
       </View>
+      <ActionButton disabled={busy || onboarding.predictionRefresh === predictionRevision(data, onboarding)} onPress={async () => {
+        setBusy(true); setMessage("");
+        try {
+          await changeTrackingSettings((settings, current) => {
+            const next = { ...settings, predictionExclusions: [] };
+            return { predictionExclusions: [], predictionRefresh: predictionRevision(current, next) };
+          });
+        } catch (error) { setMessage(userError(error)); } finally { setBusy(false); }
+      }}>{onboarding.predictionRefresh === predictionRevision(data, onboarding) ? "Updated" : "Update predicted cycles"}</ActionButton>
       <ClearCycleData />
     </View>
   );

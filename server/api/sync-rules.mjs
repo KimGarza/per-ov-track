@@ -115,7 +115,9 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
       "otherDischarge",
       "periodPosition",
       "periodStart",
+      "periodEnd",
       "unexpected",
+      "anchorDecision",
     ];
     const group = (v) =>
       Object.fromEntries(fields.map((k) => [k, v[k] ?? null]));
