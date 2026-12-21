@@ -1,6 +1,6 @@
 # Crimson Rhythm — cycle and pregnancy tracking
 
-This is the shared implementation specification for menstrual, ovulation, prediction and pregnancy tracking. It replaces the previous explicitly-marked-start-only forecast. Journal editing, billing, login and unrelated UI are outside this change.
+This is the shared implementation specification for menstrual, ovulation, prediction and pregnancy tracking, reviewed 2026-12-21 against the cycle-tracking changes merged from PR #152. Sections 1–8 describe intended behavior; section 9 records the audit findings and their repairs. Journal editing, billing, login, broader architecture and unrelated UI are outside this review. The rules are application heuristics, not clinical diagnostic criteria.
 
 ## 1. Data contract
 
@@ -174,3 +174,138 @@ PREGNANCY ICON (left of Cycle Data button; all calendar layouts)
 Empty and Neither-only accounts; setup date; first spotting explicitly menstrual; inferred day before an explicit date; first/last same date; last-day linked start; atypical single vs paired reports and removing dependencies; competing mucus reports; conflicting actual markings; separate periods in one month; cross-month/year/leap day dates; historical gaps; changing settings and deleting newest anchor; persistent exclusions and explicit refresh; future view-only; past estimate confirmation and note preservation; no current cycle after pregnancy; paused/confirmed/negative/unknown pregnancy statuses; optional pregnancy dates and corrections; pregnancy end and postpartum return; offline queue, account isolation, reset and export. Assess on device and via existing PR CI before release.
 
 Medical context: NHS, Miscarriage (https://www.nhs.uk/conditions/miscarriage/) and UHB, After a first-trimester miscarriage (https://www.uhb.nhs.uk/media/mqjzwhl/after-a-first-trimester-miscarriage-gynaecology-pi.pdf) describe variable period return; timings in this application are heuristic estimates, not clinical guidance.
+
+
+## 8. Detailed low-level scenario reference
+
+### 8.1 Source-of-truth and precedence
+
+| Input | Interpretation | May change forecast? |
+| --- | --- | --- |
+| No record, blank day, mood/notes only | No cycle evidence | No |
+| Neither, including irregular bleeding/discharge | Observed symptom only | No, unless explicitly reclassified |
+| Unconfirmed legacy planned day | Plan, not an observation anchor | No |
+| Reported menstrual spotting/light/normal/heavy | Actual user-reported bleeding; infer or associate with an episode | Only if eligible under the episode rules |
+| Explicit First day | User's declared period start | Yes; adjacent start reconciliation still applies |
+| Explicit Last day | Episode endpoint, not an independent new anchor; an eligible explicitly linked earlier start can supply evidence | May shorten or extend that episode, or establish linked reference |
+| Suspected ovulation / stretchy mucus | User-reported sign; not confirmed physiological ovulation | Yes if eligible; strongest reported sign wins within its group |
+| Estimated bleeding, ovulation or phase | Derived from references/settings | Never becomes an independent anchor without user confirmation |
+| Pregnancy report | Date-specific report and explicit tracking decision | Only a tracking decision changes suppression, not the test result alone |
+| Exclusion | Persistent visibility preference, not a deletion of an observation | Suppresses estimates only, without destroying cycle history |
+
+Processing order: validate inputs and dates → reconcile pause segments and eligible anchors → derive episode dependencies → generate configured forward estimates → apply scope, actual-record precedence and exclusions → expose the same result to consumers. A fresh recalculation must not depend on generated data from a previous calculation. If an observation is removed, recalculate from the complete remaining set, not just the latest event.
+
+### 8.2 Menstrual and ovulation edge-case matrix
+
+Unless stated otherwise, examples use C=28, M=5, O=15, an effective December 1 onset, and a sufficiently late as-of date for all listed observations. Day offsets count elapsed calendar days (onset is day zero). All unreported gaps remain estimates, not actual entries.
+
+| Scenario | Intended result |
+| --- | --- |
+| Empty new account or old account with no anchors | No estimates or artificial start, irrespective of account age. |
+| First menstrual spotting on Dec 20 | Infer Dec 20; estimate Jan 3 ovulation and Jan 17 period. |
+| First ovulation sign Dec 16 | Forecast subsequent period Dec 30 and following events only. No estimated earlier period. |
+| Day 9 logged, day 10 marked First | Preserve both reports; retain day 9 effective onset unless user deliberately moves or creates a separate start. |
+| First day and Last day same date | One-day reported episode; no extra estimated bleeding past the reported end. Configured duration stays unchanged. |
+| Last day with earlier explicitly linked start | Use eligible linked earlier date as reference; no invented actual observations for missing dates. |
+| Last-day link deleted or changed | Reassess the reference from surviving observations; no stale reference from deleted input. |
+| Dec 1 and Dec 9 menstrual, no conflicting observations | Same episode by default; intermediate unreported days may be estimated bridges. |
+| Dec 1, explicit end Dec 3, new bleeding Dec 9 | Explicit end constrains bridge; do not fill Dec 4–8 merely because another later bleeding day exists. Actual Dec 9 remains recorded; classify separately if applicable. See A2. |
+| Dec 1 and Dec 16 isolated light/spotting | Preserve observed bleeding; no new onset under the early-evidence rule unless explicit First or another qualifying report. |
+| Dec 16 isolated spotting marked First | Honor deliberate start; recalculate from Dec 16. Unmark First → fall back to Dec 1 if no other qualifying evidence. |
+| Dec 16 normal/heavy, not uncertain | Qualifies as a new inferred onset outside same-episode window. |
+| Dec 16 and Dec 18 light, Dec 17 genuinely unlogged | Infer Dec 16; Dec 17 estimated. Remove/change Dec 18 → reassess Dec 16 and remove dependent estimate if unsupported. |
+| Dec 16 and Dec 18 but Dec 17 explicitly Neither or ovulation | No silent estimated bridge over a contradictory observation. Actual labels stay intact; independent qualifying evidence can still establish a new onset. |
+| Early isolated light/spotting with regular-marking confirmation but no First | Keep actual report; confirmation of marking is not itself a First-day flag. Ordinary early-evidence requirements remain. |
+| Later-than-early-window isolated menstrual report | Infer new onset unless explicitly related/uncertain without supporting evidence. |
+| Several menstrual events within a week | Prefer same episode unless a deliberate distinct start is identified; never change default C/M/O. |
+| Ovulation signs Dec 14, 16 and 18, stretchy only Dec 16 | Select Dec 16 as reference, while all reports remain visible; if several stretchy reports, newest eligible stretchy wins. |
+| Ovulation sign deleted or changed to Neither | Re-select surviving eligible ovulation/menstrual reference. No stale forecast anchor. |
+| Suspected ovulation shortly after menstrual onset | Atypical entry prompt where applicable; retain actual label. A weak contradictory ovulation inside a supported bleeding span does not win. |
+| Earlier historical period logged after newer history exists | Fill only forward-projectable gaps until superseded by a later qualifying anchor; future forecasts remain anchored to newer eligible evidence. |
+| Delete latest entire menstrual episode | Fall back to newest surviving qualifying event, or no forecast. |
+| Change C/M/O | Recalculate future and historical estimates, not actual reports or configured values learned from history. |
+| Disable predictions / suppress for selected contraceptive settings | Ordinary predicted markers and phases suppressed; actual data remains. |
+| Cross month/year, leap day, daylight-saving changes | Use calendar-date arithmetic, not elapsed clock hours; ordering stays chronological. |
+
+Thresholds: same-episode window is elapsed 0–max(9,min(M−1,19)); unusually early new periods use elapsed > same-episode window and ≤ min(20,max(9,C−4)). Explicit First is evaluated ahead of these thresholds. Ovulation grouping uses at most seven elapsed days from first report in group, splitting when a qualifying menstrual onset intervenes. These are configurable application heuristics, not medical cutoffs.
+
+### 8.3 Calendar, prediction and deletion scenarios
+
+| Scenario | Intended result |
+| --- | --- |
+| Month before first anchor | No backward prediction; show actual records if present. |
+| Empty month after earlier qualifying anchor | Forward estimate where applicable; do not label data unavailable solely because no actual logs exist that month. |
+| Current/previous/next cycle | Menstrual start through day immediately before next estimated or actual onset. Partial ovulation-only history has no fabricated earlier onset. |
+| More than one actual start in a month | Separate non-overlapping ranges, not grouped by month. |
+| End of forecast horizon or earliest available cycle | No further cycle navigation in that direction. |
+| Remove one estimate | Persistent date/type exclusion. Another estimate cannot resurrect the same excluded date/type until explicit refresh. |
+| Remove entire predicted cycle | Suppress its range of estimates and phases; omit purely predicted ranges. Keep any actual-backed range even if its start is inferred. See A1. |
+| Confirm estimated day/period-to-date | Only eligible past/today date(s) become actual markings; no unrelated observations overwritten. |
+| Remove actual marking | Remove cycle field and dependent references; underlying mood, symptoms, notes, reflection and private journal remain. |
+| Change actual marking to Neither | Keep unrelated fields; no old marking as anchor; suppress applicable removed prediction. |
+| Explicit refresh | Clear exclusions and recompute from remaining inputs; do not revive erased records or modify configured timings. |
+| Repeat refresh without input change | Updated state remains disabled until relevant input changes. |
+| Free-standing legacy future plan becomes past | Remains unconfirmed until explicitly confirmed; no automatic promotion. |
+| Partial cycle-data clear | Remove affected cycle observations, linked references and relevant settings/report data, leave unrelated writing and data outside scope intact. Pregnancy decision/status must reconcile to surviving evidence. See A4. |
+| All cycle-data clear | Remove cycle markings, pregnancy state, reference dates and exclusion/refresh state; preserve unrelated journal and preferences under cycle-only clear. |
+| Account deletion | Existing account-linked deletion lifecycle owns removal; no separate cycle-engine database. |
+
+### 8.4 Pregnancy and pause state-transition scenarios
+
+| Initial state / action | Intended resulting state |
+| --- | --- |
+| Normal tracking → late, keep tracking | Dated late report retained; prediction behavior unchanged. |
+| Normal → late, pause | Pending; no routine estimates or phases on or after chosen report date. |
+| Pending → negative or unclear test, keep tracking on same report date | Correct/remove erroneous pause; explicitly saved test remains. |
+| Pending → negative or unclear test, resume later | Preserve historical pause from its beginning through day before resumption; new estimates may use earlier reference. |
+| Pending → qualifying actual menstrual/ovulation after pause | End effective pause day before fresh eligible anchor; forecast from fresh anchor. Neither or unconfirmed plan alone cannot resume. |
+| Same-day log as pause | Not an automatic resume; later eligible anchor or explicit correction is required. |
+| Auto-resumed pending → remove/change supporting new anchor | Re-evaluate remaining eligible anchor(s); restore pending suppression if none remain. |
+| Positive test, not yet / unsure | Pending, not confirmed pregnancy; report and selected result retained. |
+| Positive test, explicitly pregnant | Confirmed pregnancy mode; no ordinary forecasting until valid exit; celebration only on explicit transition. |
+| Pending starts Dec 15; user records positive test/confirmation on Dec 12 | Reconcile report and interval in chronological order or save historical observation alone; never submit confirmation date earlier than pause start. See A3. |
+| Correct older report after later pregnancy decisions | Preserve newer independent state unless intentionally correcting its supporting decision; keep report and active status consistent. |
+| Remove an active pregnancy confirmation report | Reconcile pregnancy status to earlier surviving pending evidence, otherwise remove mistaken confirmation. |
+| Confirmed pregnancy → new menstrual or suspected ovulation entry | Actual observation retained, not automatic resumption. |
+| Confirmed → ended, date known, wait | Close pause inclusive of outcome date; no ordinary forecast until fresh eligible anchor after date. |
+| Confirmed → ended, known date, return estimate | Optional tentative single return estimate; no routine fertility prediction before fresh anchor. |
+| Confirmed → ended, date unknown | Close based on report day as recorded boundary, not a fabricated actual outcome date; wait for fresh anchor. |
+| Confirmed → birth / postpartum | Continue suppression until explicit resume; optionally retain birth date. |
+| Postpartum → resume | Close postpartum interval; await fresh qualifying observation strictly after boundary. |
+| Clear pregnancy report/test date within surviving pause | Reconcile interval from remaining evidence; never silently retain a confirmed pregnancy solely on a removed confirmation. See A4. |
+| Test correction versus another test | Replace selected observation or append separate date-specific observation; do not duplicate merely on reopening. |
+| Invalid/reversed/future actual date | Reject invalid write without deleting previously saved data; a future provider-estimated due date is permitted. |
+| Legacy undated pregnancy/postpartum or dated test | Honor existing suppression/report until deliberately transitioned; no duplication on read. |
+
+### 8.5 Technical invariants and review boundaries
+
+- Dates and record types are validated before saving. Day marking and observation kind agree; explicit future logging is unavailable, with legacy plans kept separate. Timing settings are bounded; invalid timing must not produce an unbounded loop.
+- Forecast and observed entries must remain distinguishable in all layouts and calculations. A derived onset is a reference with uncertain timing, not a saved First-day flag.
+- Dependencies are reconstructed on every relevant change. The newest eligible event supersedes earlier projections forward only. Clearing an anchor must not resurrect a stale independent copy of that anchor in profile settings or an end-date link.
+- A pregnancy interval is inclusive at both ends if closed, or open-ended otherwise. Stored intervals are ordered and non-overlapping. The server requires a confirmedOn date inside its interval. Only an unresolved pending interval is eligible for evidence-based automatic resumption.
+- Prediction exclusions suppress dates without erasing actual logs. If an actual-backed range also contains excluded estimates, those observations must still be accessible through Cycle view.
+- Owner isolation, existing storage format and existing sync generation/revision behavior are retained. No UI audit, full concurrency audit, medical validation, production infrastructure/security review or end-to-end device certification is implied by these low-level checks.
+
+## 9. Low-level audit results (2026-12-21)
+
+Review source: exact merged PR #152 implementation on dev (commit 93ae8268a6d8a2096b6743578cd40bfe41385930; dev merge had identical files). Pure calculation spot checks used a temporary copy of the source, not new committed tests. Pregnancy transitions and reset validation were traced in source only; no live account data was modified.
+
+### Verified calculation paths
+
+- Empty data → no forecast.
+- First menstrual spotting Dec 20 → inferred start Dec 20, next period Jan 17 (default timing).
+- Removing explicit First from isolated early spotting Dec 16 → correctly reverts to Dec 1 anchor.
+- Pending pause Dec 12 → no projected phases/markers on or after pause; previous estimates retained.
+- New actual eligible menstrual entry Dec 19 → resumes from Dec 19, next estimated period Jan 16, prior pause gap retained.
+- Confirmed pregnancy Dec 12 with actual bleeding reported Dec 19 → remains pregnancy mode, no new forecast.
+
+### Audit findings and implemented repairs
+
+| ID | Severity / evidence | Reproduction and actual result | Implemented correction |
+| --- | --- | --- | --- |
+| A1 | High — reproduced in pure model | Dec 1 actual menstrual report without First, then remove estimates for its Dec 1–28 cycle. `cycleSchedule` treats inferred onset as `range.recorded=false` and removes its range. Actual record survives storage, but the actual-backed range disappears from Cycle view. | Actual-backed ranges survive exclusions independently of explicit onset certainty. Excluded estimates stay hidden. |
+| A2 | Moderate — reproduced in pure model | Dec 1 menstrual, Dec 3 explicit Last day, Dec 9 menstrual. Dec 4–8 are incorrectly estimated as bleeding: bridge generation ignores explicit episode end, and the final bridge pass overrides the timeline end restriction. | Bridge derivation respects supported explicit end dates; later observations remain actual and cannot overwrite the recorded endpoint. |
+| A3 | High — source-confirmed invalid write path | Active pending interval starts Dec 15. On historical Dec 12, a user confirms a positive test. `PregnancyMenu.startPause` can preserve old.from=Dec 15 yet set confirmedOn=Dec 12; server `validTrackingPause` rejects that invalid order. | Backdated reports preceding a later active interval, or belonging to closed intervals, update historical records only. Celebration occurs only after a successful new active pregnancy transition. |
+| A4 | High — source-confirmed inconsistent state path | Pending in November, confirmed in December; clear December cycle data without clearing November start. `unified-sync.mjs` may remove the confirmation date/report but keep the active pause status pregnant and the pregnant flag. Forecast suppression can remain despite removing the supporting confirmation. | Scoped clear reconciles report and test evidence before resolving stored pregnancy intervals, restores supported pending status or removes unsupported pregnancy, and clears obsolete status flags. |
+
+No critical data-destruction or nonterminating-calculation issue was identified in the reviewed paths. This is not a guarantee that every possible input is safe. The high findings affect access to cycle history, valid pregnancy writes and prediction suppression. The four corrections are implemented in the same PR; no new committed tests. Review on-device and confirm existing CI before release.

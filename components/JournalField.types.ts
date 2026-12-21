@@ -13,6 +13,7 @@ export type JournalFieldProps = {
   maxLength: number;
   placeholder: string;
   style: StyleProp<TextStyle>;
+  onUndoRedo?: (redo: boolean) => void;
   onChange: (value: string) => void;
   onSelection: (start: number, end: number) => void;
 };

@@ -115,7 +115,13 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
       expected: start !== event.day || !event.recorded || !!event.inferred || !!next && !next.recorded, forecastSettings: config });
     return segments;
   });
-  const ranges = allRanges.filter(range => range.recorded || !(config.predictionExclusions ?? []).some(x => !x.kind && x.from <= range.start && x.through >= range.through));
+  // Explicit onset certainty is separate from evidence that a range has actual history.
+  const observed = [...new Set([...Object.keys(data.days), ...Object.keys(data.observations ?? {})])]
+    .filter(day => day <= today && !data.pendingDays?.[day]);
+  const ranges = allRanges.filter(range => range.recorded
+    || recorded.some(event => event.day >= range.start && event.day <= range.through)
+    || observed.some(day => day >= range.start && day <= range.through)
+    || !(config.predictionExclusions ?? []).some(x => !x.kind && x.from <= range.start && x.through >= range.through));
   for (let i = 0; i < ranges.length; i++) {
     ranges[i].previous = ranges[i - 1]?.start;
     ranges[i].next = ranges[i + 1]?.start;

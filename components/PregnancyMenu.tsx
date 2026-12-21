@@ -53,10 +53,10 @@ export function PregnancyMenu({ day, onClose, reportMode = false }: { day: strin
     if (!value) return true;
     try { parseDate(value); return future || value <= today; } catch { return false; }
   };
-  const run = async (change: (settings: CycleOnboarding, effective: CycleOnboarding) => Partial<CycleOnboarding>, next?: Stage) => {
+  const run = async (change: (settings: CycleOnboarding, effective: CycleOnboarding) => Partial<CycleOnboarding>, next?: Stage | (() => Stage | undefined)) => {
     if (busy) return;
     setBusy(true); setError("");
-    try { await changeTrackingSettings((settings, current) => change(settings, effectiveTrackingSettings(current, settings, today))); if (next) setStage(next); else onClose(); }
+    try { await changeTrackingSettings((settings, current) => change(settings, effectiveTrackingSettings(current, settings, today))); const destination = typeof next === "function" ? next() : next; if (destination) setStage(destination); else onClose(); }
     catch { setError("Could not save your tracking choice. Please try again."); } finally { setBusy(false); }
   };
   const reportPatch = (s: CycleOnboarding, reason: PregnancyReport["reason"], decision: PregnancyReport["decision"], withTest = false) => {
@@ -71,28 +71,33 @@ export function PregnancyMenu({ day, onClose, reportMode = false }: { day: strin
     return { pregnancyReports: { ...s.pregnancyReports, [day]: { reason, decision, ...(tests.length ? { tests } : {}) } },
       ...(legacy.length ? { pregnancyTests: s.pregnancyTests!.filter(t => t.day !== day) } : {}) };
   };
-  const effectiveSettingsHasLater = () => !!effective.trackingPauses?.some(p => !!p.through && p.through >= day && day < today);
   const startPause = (status: "pending" | "pregnant", withTest: boolean, decision: PregnancyReport["decision"] = "pause") => {
     if (day > today || withTest && (!testDay || !valid(testDay))) { setError("Enter a valid date on or before today."); return; }
     if (existing && existing.status !== "pending" && status !== existing.status && !reportMode) {
       setError("Use the pregnancy outcome options to change active pregnancy tracking."); return;
     }
+    let transitioned = false;
     void run((s, effectiveSettings) => {
+      transitioned = false;
       const old = active(effectiveSettings);
       const patch = reportPatch(s, withTest ? "test" : "late", decision, withTest);
+      // A report dated before the current interval is historical evidence only.
+      // Never move a later independent pregnancy decision or write an inverted interval.
+      if (old && day < old.from) return patch;
       if (old && old.status !== "pending" && ((old.confirmedOn ?? old.from) !== day || old.status === "postpartum")) return patch;
       // Reopening or correcting the same report must not create a future
       // interval. A historical report inside a completed interval changes
       // the dated record only, not today's pregnancy state.
-      const closed = (effectiveSettings.trackingPauses ?? []).filter(p => p.through && p.from !== day);
+      const closed = (effectiveSettings.trackingPauses ?? []).filter(p => p.through);
       const overlapping = closed.find(p => p.from <= day && p.through! >= day);
       if (!old && day < today && (overlapping || closed.some(p => p.from > day))) return patch;
       const from = old?.from ?? day;
       const retained = closed.flatMap(p => p.through! < from ? [p] : p.from < from ? [{ ...p, through: addDays(from, -1) }] : []);
       const pause: TrackingPause = { ...old, from, status, confirmedOn: status === "pregnant" ? day : undefined, frozenThrough: undefined, frozenSettings: undefined };
+      transitioned = status === "pregnant" && old?.status !== "pregnant";
       return { ...patch, trackingPauses: [...retained, pause], pregnant: status === "pregnant",
         ...(s.pregnancyIntent === "pregnant" && status !== "pregnant" ? { pregnancyIntent: "unsure" } : {}) };
-    }, status === "pregnant" && (!existing || existing.status === "pending") && !effectiveSettingsHasLater() ? "celebrate" : undefined);
+    }, () => transitioned ? "celebrate" : undefined);
   };
   const resume = (withTest: boolean, reason: PregnancyReport["reason"] = withTest ? "test" : "notPregnant") => {
     if (day > today || withTest && (!testDay || !valid(testDay))) { setError("Enter a valid test date."); return; }
