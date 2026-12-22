@@ -37,7 +37,7 @@ export function AuthField({
     <View style={{ gap: 6 }}>
       <Text style={g.label}>{label}</Text>
       <ThemedInput
-          frameStyle={g.fieldFrame}
+          framed
           error={!!error}
           testID="themed-auth-input"
           accessibilityLabel={label}

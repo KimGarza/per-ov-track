@@ -135,7 +135,7 @@ export function CycleSettings() {
               }}
               onBlur={() => { if (changed && !busy && draft.ready) void save(); }}
               editable={!busy && draft.ready}
-              style={[g.input, { width: 64, textAlign: "center" }]}
+              style={{ width: 64, textAlign: "center" }}
             />
           </View>
         ))}

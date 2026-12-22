@@ -1,5 +1,6 @@
 import { DecisionDialog } from "./DecisionDialog";
 import { resumePregnancyPause } from "@/utils/cycleAnchors";
+import { FieldButton, fieldWebProps } from "./FieldBox";
 import { ThemedInput } from "./ThemedInput";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
@@ -298,12 +299,12 @@ export function CycleEditor({
                 : "Range selected. Tap ✓ Save, or tap a date to start again."}
           </Text>
           <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-            <Pressable
+            <FieldButton
               accessibilityRole="button"
               accessibilityLabel="Change start date"
               disabled={busy}
               onPress={() => setRange({ start: null, end: null })}
-              style={[g.outlineButton, { flex: 1 }]}
+              style={[g.fieldAction, { flex: 1 }]}
             >
               <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
                 Start
@@ -311,15 +312,15 @@ export function CycleEditor({
               <Text style={{ color: theme.colors.text, fontSize: 13 }}>
                 {format(range.start)}
               </Text>
-            </Pressable>
-            <Pressable
+            </FieldButton>
+            <FieldButton
               accessibilityRole="button"
               accessibilityLabel="Change end date"
               disabled={busy || !range.start}
               onPress={() =>
                 setRange((previous) => ({ ...previous, end: null }))
               }
-              style={[g.outlineButton, { flex: 1 }]}
+              style={[g.fieldAction, { flex: 1 }]}
             >
               <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
                 End
@@ -327,10 +328,11 @@ export function CycleEditor({
               <Text style={{ color: theme.colors.text, fontSize: 13 }}>
                 {format(range.end)}
               </Text>
-            </Pressable>
+            </FieldButton>
           </View>
           <View style={{ pointerEvents: busy ? "none" : "auto" }}>
             <MonthNavigation
+              datePicker
               month={month}
               onChange={changeMonth}
               onTitlePress={() => {
@@ -347,6 +349,7 @@ export function CycleEditor({
               }}
             >
               <Pressable
+                {...fieldWebProps}
                 accessibilityRole="button"
                 onPress={() => {
                   setYear(String(month.getFullYear()));
@@ -385,7 +388,6 @@ export function CycleEditor({
                   maxLength={4}
                   value={year}
                   onChangeText={setYear}
-                  style={g.input}
                 />
                 <View
                   style={{
@@ -395,7 +397,7 @@ export function CycleEditor({
                   }}
                 >
                   {months.map((label, index) => (
-                    <Pressable
+                    <FieldButton
                       key={label}
                       accessibilityRole="button"
                       onPress={() => {
@@ -412,15 +414,16 @@ export function CycleEditor({
                         setJump(false);
                         setError(null);
                       }}
-                      style={[g.outlineButton, { width: "23%" }]}
+                      style={[g.fieldAction, { width: "23%" }]}
                     >
                       <Text style={{ color: theme.colors.text }}>{label}</Text>
-                    </Pressable>
+                    </FieldButton>
                   ))}
                 </View>
               </View>
             )}
             <CalendarGrid
+              datePicker
               month={month}
               today={today}
               days={data.days}

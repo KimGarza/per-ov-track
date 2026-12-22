@@ -159,7 +159,7 @@ export function PregnancyMenu({ day, onClose, onOpenTracker, reportMode = false 
   };
   const dateInput = (label: string, value: string, setter: (v: string) => void) => <View style={g.stack}>
     <Text style={g.label}>{label}</Text>
-    <ThemedInput style={g.input} accessibilityLabel={label} placeholder="YYYY-MM-DD" value={value} onChangeText={setter} autoCapitalize="none" maxLength={10} editable={!busy} />
+    <ThemedInput accessibilityLabel={label} placeholder="YYYY-MM-DD" value={value} onChangeText={setter} autoCapitalize="none" maxLength={10} editable={!busy} />
   </View>;
   const button = (label: string, action: () => void, primary = false) => <ActionButton style={{ flexGrow: 1, maxWidth: "100%" }} disabled={busy} variant={primary ? "primary" : "outline"} onPress={() => { setError(""); action(); }}>{label}</ActionButton>;
   const goBack = () => { setError(""); setStage(stage === "outcome" ? "details" : stage === "result" ? "test" : "home"); };

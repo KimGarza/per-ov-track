@@ -1,3 +1,4 @@
+import { FieldButton } from "./FieldBox";
 import { HistoryModal } from "./HistoryModal";
 import { userError } from "@/src/services/diagnostics";
 import { SymbolView } from "expo-symbols";
@@ -168,7 +169,7 @@ export function ClearCycleData() {
                   0,
                 ).getDate();
               return (
-                <Pressable
+                <FieldButton
                   key={key}
                   accessibilityRole="button"
                   accessibilityLabel={`Select ${name}`}
@@ -178,14 +179,7 @@ export function ClearCycleData() {
                   style={{
                     width: 186,
                     padding: 10,
-                    borderWidth: 1,
-                    borderColor: included
-                      ? theme.colors.primaryAction
-                      : theme.colors.border,
-                    borderRadius: theme.radius.sm,
-                    backgroundColor: included
-                      ? theme.colors.roseWash
-                      : theme.colors.calendarSurface,
+                    backgroundColor: theme.colors.calendarSurface,
                     gap: 6,
                   }}
                 >
@@ -194,13 +188,10 @@ export function ClearCycleData() {
                       g.label,
                       {
                         textAlign: "center",
-                        color: included
-                          ? theme.colors.primaryAction
-                          : theme.colors.text,
                       },
                     ]}
                   >
-                    {name}
+                    {name}{included ? " ✓" : ""}
                   </Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                     {weekdays.map((d, i) => (
@@ -237,9 +228,6 @@ export function ClearCycleData() {
                             height: 19,
                             alignItems: "center",
                             justifyContent: "center",
-                            backgroundColor: included
-                              ? theme.colors.roseSoft
-                              : "transparent",
                             borderRadius: 3,
                           }}
                         >
@@ -267,7 +255,7 @@ export function ClearCycleData() {
                   <Text style={[g.caption, { textAlign: "center" }]}>
                     {dates.filter((d) => d.startsWith(key)).length} tracked days
                   </Text>
-                </Pressable>
+                </FieldButton>
               );
             })}
           </ScrollView>

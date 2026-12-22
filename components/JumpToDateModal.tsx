@@ -1,4 +1,5 @@
 import { ModalCloseButton } from "./ModalCloseButton";
+import { FieldButton, fieldWebProps } from "./FieldBox";
 import { HistoryModal } from "./HistoryModal";
 import { useState } from 'react';
 import { dateKey } from "@/utils/cycle";
@@ -45,18 +46,19 @@ export function JumpToDateModal({ visible, initial, onClose, onJump, minDate }: 
         <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
           {fields.map(field => <View key={field.label} style={{ flex: field.label === 'Month' ? 2 : 1, gap: theme.spacing.xs }}>
             <Text style={g.label}>{field.label}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={field.label + ', ' + field.format(field.value)} accessibilityState={{ expanded: field.label === expanded }}
+            <FieldButton accessibilityRole="button" accessibilityLabel={field.label + ', ' + field.format(field.value)} accessibilityState={{ expanded: field.label === expanded }}
               onPress={() => setExpanded(expanded === field.label ? undefined : field.label)}
-              style={[g.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: theme.spacing.sm }]}>
+              style={{ width: '100%', minWidth: 0, minHeight: theme.layout.touchTarget, backgroundColor: theme.colors.surface,
+                flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.md }}>
               <Text numberOfLines={1} adjustsFontSizeToFit style={[g.label, { flexShrink: 1 }]}>{field.format(field.value)}</Text>
               <Text style={g.label}>⌄</Text>
-            </Pressable>
+            </FieldButton>
           </View>)}
         </View>
         {active && <ScrollView key={active.label} style={{ maxHeight: optionsHeight }} contentOffset={{ x: 0, y: Math.max(0, active.values.indexOf(active.value) - 2) * 44 }}>
-          {active.values.map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === active.value }} onPress={() => select(active.label, value)}
-            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: theme.spacing.sm, backgroundColor: value === active.value ? theme.colors.roseWash : undefined }}>
-            <Text style={g.label}>{active.format(value)}</Text>
+          {active.values.map(value => <Pressable {...fieldWebProps} key={value} accessibilityRole="button" accessibilityState={{ selected: value === active.value }} onPress={() => select(active.label, value)}
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: theme.spacing.sm }}>
+            <Text style={g.label}>{active.format(value)}{value === active.value ? " ✓" : ""}</Text>
           </Pressable>)}
         </ScrollView>}
         <Pressable accessibilityRole="button" onPress={() => { onJump(date); onClose(); }} style={g.button}><Text style={g.buttonText}>Jump to date</Text></Pressable>

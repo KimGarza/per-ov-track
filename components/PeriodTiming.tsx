@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { parseDate, type CycleObservation } from "@/utils/cycle";
+import { FieldButton } from "./FieldBox";
 import { ActionButton } from "./ActionButton";
 import { DateSelection } from "./DateSelection";
 import { Text } from "./Themed";
@@ -19,7 +20,7 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
   onChooseStart: (value: "keep" | "move" | "separate") => void;
   onChooseEndStart: (value?: string) => void;
 }) {
-  const { styles: g } = useAppTheme();
+  const { styles: g, theme } = useAppTheme();
   const [pickingStart, setPickingStart] = useState(false);
   const period = !!observation;
   const recordedStart = observation?.periodStart;
@@ -45,9 +46,13 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
         <Text style={g.label}>This period started (optional)</Text>
         <Text style={g.body}>{recordedStart ? displayDay(recordedStart) : "Start date unknown"}</Text>
         <View style={g.row}>
-          <ActionButton disabled={disabled} onPress={() => setPickingStart(!pickingStart)}>
-            {pickingStart ? "Close date picker" : recordedStart ? "Change start date" : "Choose start date"}
-          </ActionButton>
+          <FieldButton accessibilityRole="button" accessibilityState={{ expanded: pickingStart, disabled }}
+            disabled={disabled} onPress={() => setPickingStart(!pickingStart)}
+            style={[g.fieldAction, { minWidth: 110, paddingHorizontal: 18, paddingVertical: 11, backgroundColor: theme.colors.surface }, disabled && g.disabled]}>
+            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>
+              {pickingStart ? "Close date picker" : recordedStart ? "Change start date" : "Choose start date"}
+            </Text>
+          </FieldButton>
           {recordedStart && <ActionButton variant="quiet" disabled={disabled}
             onPress={() => { onChooseEndStart(); setPickingStart(false); }}>Clear date</ActionButton>}
         </View>
