@@ -208,9 +208,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const federatedSession = useCallback(
     async (provider: 'Google' | 'SignInWithApple') => {
-      if (!redirectUri) {
-        throw new AuthenticationError('ProviderAuthorizationFailed', 'Expo Go needs an exact Metro callback in EXPO_PUBLIC_AUTH_REDIRECT_URI that is allowlisted in Cognito.');
-      }
       const { clientId, discovery } = authConfig();
       const request = new AuthSession.AuthRequest({
         clientId,

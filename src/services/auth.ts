@@ -1,6 +1,5 @@
 import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
-import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
@@ -35,30 +34,14 @@ export function takeSignedOutNotice() {
 
 const domain = process.env.EXPO_PUBLIC_COGNITO_DOMAIN?.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
 const clientId = process.env.EXPO_PUBLIC_COGNITO_CLIENT_ID?.trim();
-// Cognito requires the same exact allowlisted redirect for authorization and
-// code exchange. StoreClient alone is not sufficient to identify Expo Go.
-function resolveRedirectUri(): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.origin}/auth/callback`;
-  }
-
-  if (Platform.OS !== 'web' && typeof __DEV__ !== 'undefined' && __DEV__ &&
-      (isRunningInExpoGo() || Constants.expoGoConfig != null)) {
-    const configured = process.env.EXPO_PUBLIC_AUTH_REDIRECT_URI?.trim();
-    const candidate = configured || Linking.createURL('auth/callback');
-    // Never send an Expo Go sign-in to the installed app's custom scheme.
-    // Only the Metro project callback, without credentials/query/hash, is valid.
-    return /^exps?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/--\/auth\/callback$/.test(candidate)
-      ? candidate
-      : '';
-  }
-
-  return Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+// Cognito requires an exact allowlisted redirect for every runtime.
+// Expo Go uses an exp:// URL that varies by Metro host; register the exact URL
+// shown by your running development session in Cognito before attempting sign-in.
+export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined'
+  ? `${window.location.origin}/auth/callback`
+  : Constants.executionEnvironment === ExecutionEnvironment.StoreClient
     ? Linking.createURL('auth/callback')
     : 'crimsonrhythm://auth/callback';
-}
-
-export const redirectUri = resolveRedirectUri();
 const storageKey = 'crimson-rhythm-session-v1';
 
 export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string; accountCreatedAt?: string; journalLogin?: string; preferredName?: string | null; namePromptPending?: boolean };
