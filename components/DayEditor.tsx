@@ -647,7 +647,6 @@ function DayEditorForm({
               multiline
               placeholder="Add symptoms, separated by commas"
               placeholderTextColor={theme.colors.placeholder}
-              style={g.input}
             />
           )}
         </View>
@@ -711,7 +710,6 @@ function DayEditorForm({
               onChangeText={(value) =>
                 setEntry((previous) => ({ ...previous, mood: value }))
               }
-              style={g.input}
             />
           )}
         </View>
@@ -732,7 +730,7 @@ function DayEditorForm({
               maxLength={5000}
               placeholder="Anything you’d like to remember…"
               placeholderTextColor={theme.colors.placeholder}
-              style={[g.input, g.noteInput]}
+              style={g.noteInput}
             />
           </View>
         </View>

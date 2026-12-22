@@ -1,3 +1,4 @@
+import { fieldWebProps } from "./FieldBox";
 import { PregnancyCalendarMarker } from "./PregnancyCalendarMarker";
 import { pregnancyMarkerLabel, type PregnancyMarker } from "@/utils/pregnancyCalendar";
 import { useMemo, type ReactNode } from "react";
@@ -24,12 +25,14 @@ export function MonthNavigation({
   month,
   onChange,
   onTitlePress,
+  datePicker = false,
   headerActions,
   navigation,
 }: {
   month: Date;
   onChange: (month: Date) => void;
   onTitlePress?: () => void;
+  datePicker?: boolean;
   navigation?: { title: string; subtitle?: string; previous?: () => void; next?: () => void; unit: "cycle" | "month" };
   headerActions?: {
     leading: ReactNode;
@@ -45,6 +48,7 @@ export function MonthNavigation({
   const monthLabel = navigation?.title ?? month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const title = (
     <Pressable
+      {...(datePicker ? fieldWebProps : {})}
       accessibilityRole={onTitlePress ? "button" : "header"}
       accessibilityLabel={onTitlePress ? `${monthLabel}, open calendar` : monthLabel}
       onPress={onTitlePress}
@@ -80,6 +84,7 @@ export function MonthNavigation({
   );
   const previous = (
     <Pressable
+      {...(datePicker ? fieldWebProps : {})}
       accessibilityRole="button"
       accessibilityLabel={`Previous ${navigation?.unit ?? "month"}`}
       disabled={!!navigation && !navigation.previous}
@@ -93,6 +98,7 @@ export function MonthNavigation({
   );
   const next = (
     <Pressable
+      {...(datePicker ? fieldWebProps : {})}
       accessibilityRole="button"
       accessibilityLabel={`Next ${navigation?.unit ?? "month"}`}
       disabled={!!navigation && !navigation.next}
@@ -139,10 +145,12 @@ export function CalendarGrid({
   maxSelectableDate,
   rowHeight: requestedRowHeight,
   historicalBefore,
+  datePicker = false,
   onBlankPress,
   onLongSelect,
 }: {
   historicalBefore?: string;
+  datePicker?: boolean;
   onBlankPress?: () => void;
   onLongSelect?: (day: string, x: number, y: number) => void;
   observations?: Record<string, CycleObservation>;
@@ -209,7 +217,7 @@ export function CalendarGrid({
             !!range?.start &&
             key >= range.start &&
             key <= (range.end ?? range.start);
-          const kind = inRange
+          const kind = inRange && !datePicker
             ? previewKind
             : (days[key] ?? predictedDays[key]);
           const estimated =
@@ -231,7 +239,7 @@ export function CalendarGrid({
                 : estimated
                   ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
                   : period && amount ? bleedingColor(amount, fill) : fill;
-          const phase = !kind && !inRange ? phases[key] : undefined;
+          const phase = !kind && (datePicker || !inRange) ? phases[key] : undefined;
           const isToday = key === today;
           const historical = !!historicalBefore && key < historicalBefore;
           const other = otherSymptoms(observation);
@@ -281,6 +289,7 @@ export function CalendarGrid({
               ]}
             >
               <Pressable
+                {...(datePicker ? fieldWebProps : {})}
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 disabled={!!maxSelectableDate && key > maxSelectableDate}
@@ -306,7 +315,7 @@ export function CalendarGrid({
                   kind={kind ?? undefined}
                   fertileOutline={!estimated && observation?.kind === "ovulation" && observation.mucus === "stretchy" ? c.fertileMucusOutline : undefined}
                   phase={phase}
-                  selected={!isToday && (key === selected || inRange)}
+                  selected={!datePicker && !isToday && (key === selected || inRange)}
                   estimated={!!estimated}
                   predictedPeriodOutline={c.predictedPeriodOutline}
                   predictedOutlineWidth={theme.calendar.predictedPeriodOutlineWidth}
@@ -351,7 +360,7 @@ export function CalendarGrid({
                     },
                   ]}
                 >
-                  {day}
+                  {day}{datePicker && (inRange || key === selected) ? " ✓" : ""}
                 </Text>
                 {(markers.length || week !== undefined) ? <View accessible={false} pointerEvents="none"
                   style={{ position: "absolute", bottom: 0, flexDirection: "row", alignItems: "center", gap: 1, maxWidth: "100%" }}>

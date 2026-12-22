@@ -43,7 +43,10 @@ function render(day, { data, starts = [] } = {}) {
         if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };
         if (name === "@/utils/predictionActions") return { addPredictionExclusion: () => [] };
         if (name === "./PeriodTiming") return loadComponent("PeriodTiming.tsx");
-        if (name === "./DateSelection") return { DateSelection: () => null };
+        if (name === "./FieldBox") return { FieldButton: button };
+        if (name === "./DateSelection") return loadComponent("DateSelection.tsx");
+        if (name === "./DatePickerDialog") return { DatePickerField: ({ label, value }) =>
+          React.createElement("button", { "aria-label": label }, value ?? label) };
         if (name === "react" || name === "react/jsx-runtime")
           return require(name);
         if (name === "@/src/services/sync/engine") return { DraftResetError: class extends Error {} };

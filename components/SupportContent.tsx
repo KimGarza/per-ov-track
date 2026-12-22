@@ -98,7 +98,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         <Text style={g.label}>Name (optional)</Text>
         <ThemedInput accessibilityLabel="Name (optional)" placeholder="Your name"
         placeholderTextColor={theme.colors.placeholder}
-        style={[g.input, { backgroundColor: theme.colors.surface }]} maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
+        maxLength={80} editable={!busy && draft.ready} value={draft.value.name ?? ""}
         onChangeText={name => draft.setValue(p => ({ ...p, name, operationId: randomUUID() }))} />
       </View>
       <Dropdown
@@ -122,11 +122,6 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
         style={{
           minHeight: 150,
           textAlignVertical: "top",
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radius.sm,
-          backgroundColor: theme.colors.surface,
-          color: theme.colors.text,
           padding: 14,
         }}
       />

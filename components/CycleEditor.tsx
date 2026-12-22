@@ -1,11 +1,12 @@
 import { DecisionDialog } from "./DecisionDialog";
 import { resumePregnancyPause } from "@/utils/cycleAnchors";
-import { ThemedInput } from "./ThemedInput";
+import { DatePickerDialog, DatePickerField } from "./DatePickerDialog";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/Themed";
 import {
+  dateKey,
   parseDate,
   rangeDates,
   selectRange,
@@ -19,20 +20,6 @@ import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { EditSheet } from "./EditSheet";
 
-const months = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
 export function CycleEditor({
   initialDate,
   today,
@@ -64,16 +51,13 @@ export function CycleEditor({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [range, setRange] = useState<DateRange>({ start: null, end: null });
   const [jump, setJump] = useState(false);
-  const [year, setYear] = useState(String(initial.getFullYear()));
+  const [gridChoice, setGridChoice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [resumeDate, setResumeDate] = useState<string>();
   const [resumeError, setResumeError] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const changeMonth = (value: Date) => {
-    setMonth(value);
-    setYear(String(value.getFullYear()));
-  };
+  const changeMonth = (value: Date) => setMonth(value);
   const chooseKind = (value: CycleKind | null) => {
     setOptionsOpen(
       (previous) => value !== null && (kind !== value || !previous),
@@ -83,8 +67,10 @@ export function CycleEditor({
     setMessage(null);
     setError(null);
   };
-  const select = (day: string) => {
-    setRange((previous) => selectRange(previous, day));
+  const select = (edge: "start" | "end", day: string) => {
+    setRange(previous => edge === "start"
+      ? { start: day, end: previous.end && previous.end >= day ? previous.end : null }
+      : { start: previous.start, end: day });
     setError(null);
     setMessage(null);
   };
@@ -129,14 +115,6 @@ export function CycleEditor({
       setBusy(false);
     }
   };
-  const format = (key: string | null) =>
-    key
-      ? parseDate(key).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })
-      : "Choose date";
   const canSave = ready && !!range.start && !busy;
   return (
     <EditSheet
@@ -291,143 +269,42 @@ export function CycleEditor({
             </View>
           )}
           <Text style={[g.body, { fontSize: 14 }]}>
-            {!range.start
-              ? "Tap a start date, then an end date."
-              : !range.end
-                ? "Now tap the end date. For a single day, tap ✓ Save."
-                : "Range selected. Tap ✓ Save, or tap a date to start again."}
+            {!range.start ? "Choose a start date." : !range.end ? "Choose an end date, or save a single day." : "Range selected."}
           </Text>
           <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change start date"
-              disabled={busy}
-              onPress={() => setRange({ start: null, end: null })}
-              style={[g.outlineButton, { flex: 1 }]}
-            >
-              <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                Start
-              </Text>
-              <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                {format(range.start)}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change end date"
-              disabled={busy || !range.start}
-              onPress={() =>
-                setRange((previous) => ({ ...previous, end: null }))
-              }
-              style={[g.outlineButton, { flex: 1 }]}
-            >
-              <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                End
-              </Text>
-              <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                {format(range.end)}
-              </Text>
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <DatePickerField label="Start" value={range.start} initialDate={dateKey(month)} maxDate={kind ? today : undefined}
+                disabled={busy} onChange={day => { if (day) select("start", day); }} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DatePickerField label="End" value={range.end} initialDate={range.start ?? today}
+                minDate={range.start ?? undefined} maxDate={kind ? today : undefined}
+                disabled={busy || !range.start} onChange={day => { if (day) select("end", day); }} />
+            </View>
           </View>
           <View style={{ pointerEvents: busy ? "none" : "auto" }}>
-            <MonthNavigation
-              month={month}
-              onChange={changeMonth}
-              onTitlePress={() => {
-                setYear(String(month.getFullYear()));
-                setJump((previous) => !previous);
-              }}
-            />
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                gap: theme.spacing.sm,
-                marginBottom: theme.spacing.sm,
-              }}
-            >
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setYear(String(month.getFullYear()));
-                  setJump((previous) => !previous);
-                }}
-                style={g.outlineButton}
-              >
-                <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                  Jump to month
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  const date = parseDate(today);
-                  changeMonth(new Date(date.getFullYear(), date.getMonth(), 1));
-                }}
-                style={g.outlineButton}
-              >
-                <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                  Today
-                </Text>
-              </Pressable>
-            </View>
-            {jump && (
-              <View
-                style={{
-                  gap: theme.spacing.sm,
-                  paddingBottom: theme.spacing.sm,
-                }}
-              >
-                <Text style={{ color: theme.colors.text }}>Year</Text>
-                <ThemedInput
-                  accessibilityLabel="Calendar year"
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  value={year}
-                  onChangeText={setYear}
-                  style={g.input}
-                />
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    gap: theme.spacing.xs,
-                  }}
-                >
-                  {months.map((label, index) => (
-                    <Pressable
-                      key={label}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        const number = Number(year);
-                        if (
-                          !/^\d{4}$/.test(year) ||
-                          number < 1900 ||
-                          number > 2200
-                        ) {
-                          setError("Enter a year between 1900 and 2200.");
-                          return;
-                        }
-                        changeMonth(new Date(number, index, 1));
-                        setJump(false);
-                        setError(null);
-                      }}
-                      style={[g.outlineButton, { width: "23%" }]}
-                    >
-                      <Text style={{ color: theme.colors.text }}>{label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
+            <MonthNavigation datePicker month={month} onChange={changeMonth} onTitlePress={() => setJump(true)} />
+            <DatePickerField label="Jump to month" value={dateKey(month)} monthOnly disabled={busy}
+              onChange={day => { if (day) changeMonth(parseDate(day)); }} />
+            {jump && <DatePickerDialog title="Jump to month" value={dateKey(month)} monthOnly
+              onCancel={() => setJump(false)} onConfirm={day => { setJump(false); changeMonth(parseDate(day)); }} />}
+            {gridChoice && <DatePickerDialog title={range.start && !range.end && gridChoice >= range.start ? "End date" : "Start date"}
+              value={gridChoice} maxDate={kind ? today : undefined} onCancel={() => setGridChoice(undefined)}
+              onConfirm={day => {
+                setGridChoice(undefined);
+                setRange(previous => selectRange(previous, day));
+                setError(null);
+                setMessage(null);
+              }} />}
             <CalendarGrid
+              datePicker
               month={month}
               today={today}
               days={data.days}
               pendingDays={data.pendingDays}
               range={range}
               previewKind={kind}
-              onSelect={select}
+              onSelect={setGridChoice}
             />
             <CalendarLegend />
           </View>

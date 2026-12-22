@@ -115,7 +115,7 @@ export function DailyReflection({ day }: { day: string }) {
         placeholderTextColor={theme.colors.muted}
         multiline
         maxLength={2000}
-        style={[g.input, { minHeight: 80 }]}
+        style={{ minHeight: 80 }}
       />
       <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
         One small step for today
@@ -131,7 +131,7 @@ export function DailyReflection({ day }: { day: string }) {
         placeholderTextColor={theme.colors.muted}
         multiline
         maxLength={2000}
-        style={[g.input, { minHeight: 80 }]}
+        style={{ minHeight: 80 }}
       />
       {message && (
         <Text accessibilityLiveRegion="polite" style={g.body}>

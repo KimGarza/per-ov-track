@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { parseDate, type CycleObservation } from "@/utils/cycle";
 import { ActionButton } from "./ActionButton";
@@ -20,7 +19,6 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
   onChooseEndStart: (value?: string) => void;
 }) {
   const { styles: g } = useAppTheme();
-  const [pickingStart, setPickingStart] = useState(false);
   const period = !!observation;
   const recordedStart = observation?.periodStart;
   return <View style={g.stack}>
@@ -30,7 +28,7 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
         {([["start", "First day?"], ["end", "Last day?"]] as const).map(([value, label]) =>
           <Pressable key={value} disabled={disabled} accessibilityRole="button"
             accessibilityState={{ selected: (observation.periodPosition === value || value === "end" && !!observation.periodEnd) }}
-            onPress={() => { setPickingStart(false); onToggleBoundary(value); }}
+            onPress={() => onToggleBoundary(value)}
             style={[g.tag, (observation.periodPosition === value || value === "end" && !!observation.periodEnd) && g.tagSelected]}>
             <Text style={g.tagText}>{label}</Text>
           </Pressable>)}
@@ -43,17 +41,11 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
       </View>}
       {observation.periodPosition !== "start" && (observation.periodPosition === "end" || observation.periodEnd) && <View style={g.formSection}>
         <Text style={g.label}>This period started (optional)</Text>
-        <Text style={g.body}>{recordedStart ? displayDay(recordedStart) : "Start date unknown"}</Text>
-        <View style={g.row}>
-          <ActionButton disabled={disabled} onPress={() => setPickingStart(!pickingStart)}>
-            {pickingStart ? "Close date picker" : recordedStart ? "Change start date" : "Choose start date"}
-          </ActionButton>
-          {recordedStart && <ActionButton variant="quiet" disabled={disabled}
-            onPress={() => { onChooseEndStart(); setPickingStart(false); }}>Clear date</ActionButton>}
-        </View>
-        {pickingStart && !disabled && <DateSelection single latest={day}
-          value={{ start: recordedStart ?? null, end: recordedStart ?? null }}
-          onChange={({ start }) => { if (start) onChooseEndStart(start); setPickingStart(false); }} />}
+        {disabled ? <Text style={g.body}>{recordedStart ? displayDay(recordedStart) : "Start date unknown"}</Text> : <>
+          <DateSelection single latest={day} value={{ start: recordedStart ?? null, end: recordedStart ?? null }}
+            onChange={({ start }) => { if (start) onChooseEndStart(start); }} />
+          {!!recordedStart && <ActionButton variant="quiet" onPress={() => onChooseEndStart()}>Clear date</ActionButton>}
+        </>}
       </View>}
     </>}
 

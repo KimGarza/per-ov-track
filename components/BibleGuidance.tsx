@@ -36,7 +36,7 @@ export function BibleGuidance() {
     <View style={[g.card, { gap: theme.spacing.md }]}>
       <Text style={[g.heading, { fontSize: 30 }]}>Bring it to Scripture</Text>
       <Text style={g.body}>Money, possessions, relationships, or whatever is weighing on your heart.</Text>
-      <ThemedInput accessibilityLabel="What do you need guidance on?" value={question} onChangeText={setQuestion} editable={!busy} maxLength={2000} multiline placeholder="What do you need guidance on?" placeholderTextColor={theme.colors.muted} style={[g.input, { minHeight: 90 }]} />
+      <ThemedInput accessibilityLabel="What do you need guidance on?" value={question} onChangeText={setQuestion} editable={!busy} maxLength={2000} multiline placeholder="What do you need guidance on?" placeholderTextColor={theme.colors.muted} style={{ minHeight: 90 }} />
       <Text style={[g.body, { fontSize: 12, lineHeight: 18 }]}>When you ask for AI guidance, only this question is sent. Your cycle and journal entries are not included in this guidance request.</Text>
       <Pressable accessibilityRole="button" disabled={!question.trim() || busy} onPress={() => { void ask(); }} style={[g.button, (!question.trim() || busy) && g.disabled]}><Text style={g.buttonText}>{busy ? 'Finding reflections…' : 'Ask for Bible guidance'}</Text></Pressable>
       {error && <Text accessibilityRole="alert" style={g.body}>{error}</Text>}
