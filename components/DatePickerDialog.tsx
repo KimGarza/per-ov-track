@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { setWheelPart, wheelDate, wheelDateText, wheelMonthText, wheelOptions, type WheelPart, type WheelRules } from "@/utils/dateWheel";
@@ -22,7 +22,7 @@ function Wheel({ part, values, value, rows, onChange, wheelRef }: {
 }) {
   const { theme, styles: g } = useAppTheme();
   const index = Math.max(0, values.indexOf(value));
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const observed = useRef(index);
   const target = useRef<number | undefined>(index);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
