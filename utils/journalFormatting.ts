@@ -6,7 +6,8 @@ function compact(runs: DiaryTextRun[]) {
   const result: DiaryTextRun[] = [];
   for (const run of runs.sort((a, b) => a.start - b.start)) {
     const previous = result.at(-1);
-    if (previous?.end === run.start && previous.font === run.font && previous.ink === run.ink && previous.highlight === run.highlight) previous.end = run.end;
+    if (previous?.end === run.start && previous.font === run.font && previous.ink === run.ink && previous.highlight === run.highlight &&
+        previous.bold === run.bold && previous.italic === run.italic && previous.underline === run.underline && previous.size === run.size) previous.end = run.end;
     else result.push({ ...run });
   }
   return result;

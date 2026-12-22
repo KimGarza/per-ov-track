@@ -552,8 +552,15 @@ test("encrypted journal migration preserves numbering, scrubs legacy stores, and
     assert.equal((await f.invoke("POST", f.put(page, envelope(10), entry.value, entry.revision))).error, "ENTRY_CONFLICT");
     const unrelated = await f.invoke("POST", f.put("journal:" + date + ":2", envelope(11)));
     assert.notEqual(unrelated.value.number, entry.value.number);
+    const page50 = await f.invoke("POST", f.put("journal:2026-11-08:50", envelope(11)));
+    const page3 = await f.invoke("POST", f.put("journal:2026-11-09:3", envelope(12)));
+    const secondPage50 = await f.invoke("POST", f.put("journal:2026-11-09:50", envelope(13)));
+    assert.equal(page50.status, 200);
+    assert.equal(page50.value.number, 50);
+    assert.equal(page3.value.number, 3);
+    assert.equal(secondPage50.value.number, 51);
     const reset = await f.invoke("POST", { version: 1, id: randomUUID(), action: "reset",
-      generation: 0, baseRevision: unrelated.revision, range: { scope: "all", mode: "cycle" } });
+      generation: 0, baseRevision: secondPage50.revision, range: { scope: "all", mode: "cycle" } });
     assert.equal(reset.status, 200);
     assert.ok((await f.invoke("GET", { snapshot: "1" })).documents.find(row => row.key === page).value.sealed);
     const removed = await f.invoke("POST", f.put(page, null, edited.value, edited.revision, reset.generation));

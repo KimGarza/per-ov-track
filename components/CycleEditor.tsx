@@ -1,3 +1,5 @@
+import { DecisionDialog } from "./DecisionDialog";
+import { resumePregnancyPause } from "@/utils/cycleAnchors";
 import { ThemedInput } from "./ThemedInput";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
@@ -45,7 +47,7 @@ export function CycleEditor({
   onJournal: (day: string) => void;
 }) {
   const { theme, styles: g } = useAppTheme();
-  const { data, ready, saveRange } = useCycleData();
+  const { data, ready, saveRange, onboarding, changeTrackingSettings } = useCycleData();
   const initial = parseDate(initialDate);
   const [screen, setScreen] = useState<"choice" | "calendar">(
     calendarFirst ? "calendar" : "choice",
@@ -65,6 +67,8 @@ export function CycleEditor({
   const [year, setYear] = useState(String(initial.getFullYear()));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [resumeDate, setResumeDate] = useState<string>();
+  const [resumeError, setResumeError] = useState("");
   const [error, setError] = useState<string | null>(null);
   const changeMonth = (value: Date) => {
     setMonth(value);
@@ -110,6 +114,7 @@ export function CycleEditor({
             ? { kind, mucus }
             : undefined,
       );
+      if (kind === "menstrual" && position === "start" && Object.keys(resumePregnancyPause(onboarding, range.start)).length) setResumeDate(range.start);
       setMessage(
         `${dates.length} ${dates.length === 1 ? "day" : "days"} ${kind ? "saved" : "cleared"}. Choose another range or switch to the other marking.`,
       );
@@ -158,6 +163,17 @@ export function CycleEditor({
         ) : null
       }
     >
+      {resumeDate && <DecisionDialog title="Resume cycle tracking?"
+        message="You paused tracking in pregnancy mode. Would you like to resume tracking?"
+        cancelLabel="Stay paused" confirmLabel="Resume tracking" error={resumeError} busy={busy}
+        onCancel={() => setResumeDate(undefined)}
+        onConfirm={() => {
+          setBusy(true); setResumeError("");
+          void changeTrackingSettings(settings => resumePregnancyPause(settings, resumeDate))
+            .then(() => setResumeDate(undefined))
+            .catch(() => setResumeError("Could not resume tracking. Your menstrual log is saved."))
+            .finally(() => setBusy(false));
+        }} />}
       {screen === "choice" ? (
         <View style={{ gap: theme.spacing.md }}>
           <Text style={g.body}>

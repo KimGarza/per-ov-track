@@ -295,3 +295,27 @@ test("Cycle view uses the selected day when a month contains two starts", () => 
   assert.equal(range.start, "2026-10-22");
   assert.equal(range.previous, "2026-10-01");
 });
+
+test("test results are dated history and a manually logged period only resumes a pregnancy pause by choice", () => {
+  const { pregnancyReportForDay } = load("utils/onboarding.ts");
+  const { resumePregnancyPause } = load("utils/cycleAnchors.ts");
+  const scenario = {
+    ...config,
+    pregnancyReports: {
+      "2026-09-27": {
+        reason: "late", decision: "pause", lateDays: ["2026-09-27"],
+        tests: [{ day: "2026-10-02", result: "negative" }, { day: "2026-10-02", result: "positive" }],
+      },
+    },
+    trackingPauses: [{ from: "2026-09-27", status: "pending", reportKey: "2026-09-27" }],
+  };
+  const logs = data();
+  start(logs, "2026-09-01");
+  start(logs, "2026-10-05");
+  assert.deepEqual(Array.from(pregnancyReportForDay(scenario, "2026-10-02").tests, row => row.result), ["negative", "positive"]);
+  assert.equal(cycleTimeline(logs, scenario, today, month).mode, "pending");
+  const resumed = { ...scenario, ...resumePregnancyPause(scenario, "2026-10-05") };
+  assert.equal(cycleTimeline(logs, resumed, today, month).mode, "cycle");
+  assert.equal(cycleTimeline(logs, resumed, today, month).anchor, "2026-10-05");
+  assert.equal(resumed.pregnancyReports["2026-09-27"].tests.length, 2);
+});

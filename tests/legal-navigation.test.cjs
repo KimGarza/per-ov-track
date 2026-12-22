@@ -155,7 +155,7 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
         },
       },
       "react": { ...React, useState: initial => [initial, () => {}] },
-      "react-native": { ScrollView: "scroll", Pressable: "button", View: "view" },
+      "react-native": { ScrollView: "scroll", Pressable: "button", View: "view", Text: "text" },
       "react-native-safe-area-context": { SafeAreaView: "safe-area" },
       "./Themed": { Text: "text" },
       "./LegalContent": { LegalContent: "legal" },
@@ -163,7 +163,10 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       "./ThemeProvider": { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) },
     };
     const surface = load("components/SurfacePage.tsx", dependencies);
-    const { LegalPage } = load("components/LegalPage.tsx", { ...dependencies, "./SurfacePage": surface });
+    const modal = load("components/ModalCloseButton.tsx", dependencies);
+    const { LegalPage } = load("components/LegalPage.tsx", {
+      ...dependencies, "./SurfacePage": surface, "./ModalCloseButton": modal,
+    });
     for (const [file, terms, health] of [
       ["privacy", false, false],
       ["terms", true, false],
@@ -178,15 +181,18 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       assert.equal(screen.props.options.headerShown, false);
       const [controls, scroll] = React.Children.toArray(viewer.type(viewer.props).props.children);
       const header = controls.type(controls.props);
-      const [backElement, close] = React.Children.toArray(header.props.children);
+      const [backElement, closeElement] = React.Children.toArray(header.props.children);
       const back = backElement.type(backElement.props);
+      const close = closeElement.type(closeElement.props);
       const policy = scroll.props.children;
       assert.equal(policy.type, terms ? "legal" : "privacy-notice");
       if (!terms) assert.equal(policy.props.health, health);
       assert.equal(back.props.children.props.children, "← Back");
       assert.equal(close.props.accessibilityLabel, "Close document");
       back.props.onPress();
-      assert.equal(calls.at(-1), hasHistory ? "back" : "/");
+      close.props.onPress();
+      const destination = hasHistory ? "back" : "/";
+      assert.deepEqual(calls.splice(0), [destination, destination]);
     }
   }
 });

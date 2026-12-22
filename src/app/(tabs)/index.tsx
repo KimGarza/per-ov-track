@@ -1,3 +1,4 @@
+import { pregnancyCalendar, pregnancyWeek } from "@/utils/pregnancyCalendar";
 import { useOverlayHistory } from "@/hooks/useOverlayHistory";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PregnancyIcon, PregnancyMenu } from "@/components/PregnancyMenu";
@@ -133,9 +134,18 @@ export default function HomeScreen() {
   const [selected, setSelected] = useState<string>();
   const [dayActions, setDayActions] = useState<CalendarActionTarget>();
   const [pregnancyOpen, setPregnancyOpen] = useState(false);
+  const [pregnancyFocus, setPregnancyFocus] = useState<string>();
   const longSelect = (day: string, x: number, y: number) => setDayActions({ day, x, y });
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
+  const pregnancyDatesByDay = useMemo(() => pregnancyCalendar(onboarding), [onboarding]);
+  const latestPregnancy = onboarding.trackingPauses?.at(-1);
+  const showPregnancy = onboarding.alwaysShowPregnancy || onboarding.pregnant || onboarding.postpartum ||
+    onboarding.pregnancyIntent === "pregnant" || (latestPregnancy && !latestPregnancy.through) ||
+    (latestPregnancy?.status === "ended" && latestPregnancy.outcomeDateKnown &&
+      !Object.entries(data.observations ?? {}).some(([day, value]) => day > latestPregnancy.through! &&
+        value.kind === "menstrual" && value.periodPosition === "start")) ||
+    Object.values(onboarding.pregnancyReports ?? {}).some(report => !report.resolved);
   const schedule = useMemo(() => cycleSchedule(data, onboarding, today), [data, onboarding, today]);
   const historyStart = useMemo(() => calendarHistoryStart(profile?.accountCreatedAt, data, today), [profile?.accountCreatedAt, data, today]);
   const currentCycle = schedule.ranges.find(range => range.start <= today && range.through >= today);
@@ -241,9 +251,9 @@ export default function HomeScreen() {
           ),
           trailing: (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => setPregnancyOpen(true)} hitSlop={6}>
+              {showPregnancy && <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => { setPregnancyFocus(undefined); setPregnancyOpen(true); }} hitSlop={6}>
                 <PregnancyIcon color={theme.colors.rose} size={22} />
-              </Pressable>
+              </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
               <Text numberOfLines={1} style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
               <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
@@ -409,6 +419,8 @@ export default function HomeScreen() {
                         pendingDays={data.pendingDays}
                         phaseDays={timeline.phases}
                         lutealProgress={timeline.lutealProgress}
+                        pregnancyMarkers={pregnancyDatesByDay}
+                        pregnancyWeek={day => pregnancyWeek(onboarding, day)}
                         observations={data.observations}
                         selected={selected}
                         rowHeight={rowHeight}
@@ -427,7 +439,7 @@ export default function HomeScreen() {
                   <CardContour />
                   {calendarMoonlight}
                   {calendarHeader}
-                  <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} onSelect={openDay} onLongSelect={longSelect} />
+                  <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} pregnancyMarkers={pregnancyDatesByDay} onSelect={openDay} onLongSelect={longSelect} />
                 </View>
               )}
               <Pressable
@@ -472,7 +484,7 @@ export default function HomeScreen() {
           <DailyReflection day={reflectionDay} />
         </EditSheet>
       )}
-      {pregnancyOpen && <PregnancyMenu day={today} onClose={() => setPregnancyOpen(false)} />}
+      {pregnancyOpen && <PregnancyMenu day={pregnancyFocus ?? today} onClose={() => setPregnancyOpen(false)} />}
       {dayActions && <CalendarDayActions target={dayActions} onClose={() => setDayActions(undefined)} onEdit={() => { openDay(dayActions.day); setDayActions(undefined); }} />}
       {editor?.type === "day" && (
         <DayEditor
@@ -482,6 +494,7 @@ export default function HomeScreen() {
           predictionWindow={editorTimeline.windows[editor.day]}
           initialField={editor.field}
           onClose={() => setEditor(null)}
+          onOpenPregnancyTracker={() => { setPregnancyFocus(editor.day); setEditor(null); setPregnancyOpen(true); }}
         />
       )}
     </SafeAreaView>

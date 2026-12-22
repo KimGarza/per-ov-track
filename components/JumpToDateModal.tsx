@@ -1,3 +1,4 @@
+import { ModalCloseButton } from "./ModalCloseButton";
 import { HistoryModal } from "./HistoryModal";
 import { useState } from 'react';
 import { dateKey } from "@/utils/cycle";
@@ -39,14 +40,14 @@ export function JumpToDateModal({ visible, initial, onClose, onJump, minDate }: 
       <View style={[g.card, { gap: theme.spacing.md, maxWidth: 520, width: '100%', alignSelf: 'center' }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text accessibilityRole="header" style={g.heading}>Jump to date</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close jump to date" onPress={onClose} style={{ padding: 12 }}><Text style={g.label}>×</Text></Pressable>
+          <ModalCloseButton label="Close jump to date" onPress={onClose} />
         </View>
         <View style={{ flexDirection: 'row', gap: theme.spacing.xs }}>
           {fields.map(field => <View key={field.label} style={{ flex: field.label === 'Month' ? 2 : 1, gap: theme.spacing.xs }}>
             <Text style={g.label}>{field.label}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={field.label + ', ' + field.format(field.value)} accessibilityState={{ expanded: field.label === expanded }}
               onPress={() => setExpanded(expanded === field.label ? undefined : field.label)}
-              style={[g.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: theme.spacing.xs }]}>
+              style={[g.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: theme.spacing.sm }]}>
               <Text numberOfLines={1} adjustsFontSizeToFit style={[g.label, { flexShrink: 1 }]}>{field.format(field.value)}</Text>
               <Text style={g.label}>⌄</Text>
             </Pressable>

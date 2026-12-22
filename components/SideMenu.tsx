@@ -1,3 +1,4 @@
+import { ModalCloseButton } from "./ModalCloseButton";
 import { BackButton } from "./SurfacePage";
 import { HistoryModal } from "./HistoryModal";
 import { useSync, visible } from '@/src/providers/SyncProvider';
@@ -99,7 +100,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {!compact && <Text style={[g.heading, { flex: 1, fontSize: 25 }]}>✝ Crimson Rhythm</Text>}
-                <Pressable accessibilityRole="button" accessibilityLabel="Close menu and content" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
+                <ModalCloseButton label="Close menu and content" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} />
               </View>
               {!compact && <Text style={[g.body, { fontStyle: 'italic' }]}>Grace for every cycle</Text>}
               {items.map(item => <View key={item.id}>
@@ -119,7 +120,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <BackButton onPress={() => navigate(() => dispatch({ type: 'back' }))} />
-                <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => navigate(() => dispatch({ type: 'close' }))} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 24 }}>×</Text></Pressable>
+                <ModalCloseButton label="Close panel" onPress={() => navigate(() => dispatch({ type: 'close' }))} />
               </View>
               <NativeText ref={heading} accessibilityRole="header"
                 style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</NativeText>

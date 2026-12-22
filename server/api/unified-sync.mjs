@@ -407,11 +407,10 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
               .filter(([day]) => !includesDate(day))
               .map(([day, report]) => {
                 const tests = report.tests?.filter(t => !includesDate(t.day));
-                const lostPositive = report.decision === "pregnant" && report.tests?.some(t => t.result === "positive") &&
-                  !tests?.some(t => t.result === "positive");
-                return [day, { ...report, tests, ...(lostPositive ? { decision: "unsure" } : {}) }];
-              })
-              .filter(([, report]) => report.reason !== "test" || report.tests?.length));
+                const lateDays = report.lateDays?.filter(date => !includesDate(date));
+                return [day, { ...report, tests, lateDays,
+                  ...(includesDate(report.expectedPeriod) ? { expectedPeriod: undefined } : {}) }];
+              }));
             // Reconcile decisions after the reports and their tests have been
             // cleared. A surviving interval must not retain a deleted confirmation.
             if (next.trackingPauses) next.trackingPauses = next.trackingPauses.flatMap(p => {
@@ -422,8 +421,9 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
               const wasRemoved = day => !!day && (includesDate(day) ||
                 (!!saved.pregnancyReports?.[day] && !next.pregnancyReports?.[day]));
               const fromRemoved = wasRemoved(p.from);
+              const reportRemoved = wasRemoved(p.reportKey);
               const confirmedOn = p.confirmedOn ?? (p.status === "pregnant" ? p.from : undefined);
-              const confirmationRemoved = wasRemoved(confirmedOn) || (saved.pregnancyReports?.[confirmedOn]?.decision === "pregnant" && next.pregnancyReports?.[confirmedOn]?.decision !== "pregnant");
+              const confirmationRemoved = reportRemoved || wasRemoved(confirmedOn) || (saved.pregnancyReports?.[confirmedOn]?.decision === "pregnant" && next.pregnancyReports?.[confirmedOn]?.decision !== "pregnant");
               const remainingConfirmation = surviving.find(([, report]) => report.decision === "pregnant")?.[0];
               const earlierPending = surviving.find(([day, report]) =>
                 (!confirmedOn || day < confirmedOn) && ["pause", "notYet", "unsure"].includes(report.decision))?.[0];

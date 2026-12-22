@@ -36,12 +36,12 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
     {texture && <Image source={texture} resizeMode="cover" accessible={false} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%", opacity: 0.48 }]} />}
     {leading}
     {maskWithAsterisks ? <View style={{ flex: 1, minWidth: 0, minHeight: maskHeight, justifyContent: "center" }}>
-      {input}
       {masked && <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { justifyContent: "center", paddingHorizontal: 7, overflow: "hidden" }]}>
         <Text numberOfLines={1} ellipsizeMode="head" style={{ color: "#4C3329", fontSize: maskFontSize, fontFamily: theme.fonts.body }}>
           {"*".repeat(Array.from(props.value ?? "").length)}
         </Text>
       </View>}
+      {input}
     </View> : input}
     {accessory}
   </View> : input;

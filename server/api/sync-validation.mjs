@@ -9,11 +9,12 @@ function validDiaryFormatting(style) {
   return object(style) &&
     diaryFonts.includes(style.font) &&
     ["text", "rose", "olive", "pink", "plum", "violet"].includes(style.ink) &&
-    ["none", "rose", "sage"].includes(style.highlight);
+    ["none", "rose", "sage", "purple", "blue"].includes(style.highlight);
 }
-const diaryMetadataKeys = ["dated", "contentsStyle", "titleFonts", "entryFonts"];
+const diaryMetadataKeys = ["dated", "displayDate", "contentsStyle", "titleFonts", "entryFonts"];
 function validDiaryMetadata(page, title, entry) {
   return (page.dated === undefined || page.dated === true) &&
+    (page.displayDate === undefined || (page.dated === true && date(page.displayDate))) &&
     (page.contentsStyle === undefined || (validDiaryFormatting(page.contentsStyle) && Object.keys(page.contentsStyle).length === 3)) &&
     validJournalMarks(page.titleFonts, typeof title === "string" ? title.length : 0) &&
     validJournalMarks(page.entryFonts, typeof entry === "string" ? entry.length : 0);
@@ -28,7 +29,7 @@ function validDiaryStyle(style, diary) {
       object(style.pages) &&
       JSON.stringify(style.pages).length <= journalLimits.extraJsonLength &&
       Object.entries(style.pages).every(([number, page]) =>
-        /^[1-9]\d?$/.test(number) && Number(number) >= 2 && Number(number) <= journalLimits.lastPage &&
+        /^[1-9]\d{0,3}$/.test(number) && Number(number) >= 2 && Number(number) <= journalLimits.lastPage &&
         object(page) && Object.keys(page).every(key => ["title", "entry", "style", ...diaryMetadataKeys].includes(key)) &&
         (page.style === undefined || (validDiaryFormatting(page.style) && Object.keys(page.style).length === 3)) &&
         validDiaryMetadata(page, page.title, page.entry) &&
@@ -39,8 +40,8 @@ function validDiaryStyle(style, diary) {
 }
 const reportDate = d => date(d) && d <= new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 function validTrackingPause(p) {
-  return object(p) && Object.keys(p).every(k => ["from", "through", "status", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "tests", "returnEstimate", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
-    reportDate(p.from) && ["pending", "pregnant", "ended", "postpartum", "resolved"].includes(p.status) &&
+  return object(p) && Object.keys(p).every(k => ["from", "through", "status", "reportKey", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "tests", "returnEstimate", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
+    reportDate(p.from) && (p.reportKey == null || reportDate(p.reportKey)) && ["pending", "pregnant", "ended", "postpartum", "resolved"].includes(p.status) &&
     (p.through == null || (reportDate(p.through) && p.through >= p.from)) &&
     (["ended", "resolved"].includes(p.status) ? !!p.through : !p.through) &&
     ["conception", "dueDate", "lastPeriod", "birthDate", "frozenThrough"].every(k => p[k] == null || date(p[k])) &&
@@ -193,16 +194,23 @@ export function validateDocument(key, v) {
           "trackingPauses",
           "pregnancyTests",
           "pregnancyReports",
+          "alwaysShowPregnancy",
+          "showPregnancyWeeks",
         ].includes(k),
       ) &&
       (v.predictionExclusions == null || (Array.isArray(v.predictionExclusions) && v.predictionExclusions.length <= 500 && v.predictionExclusions.every(x => object(x) && Object.keys(x).every(k => ["from", "through", "kind"].includes(k)) && date(x.from) && date(x.through) && x.from <= x.through && (x.kind == null || ["menstrual", "ovulation"].includes(x.kind))))) &&
       (v.predictionRefresh == null || (typeof v.predictionRefresh === "string" && /^[a-f0-9]{1,16}$/.test(v.predictionRefresh))) &&
       (v.pregnancyTests == null || (Array.isArray(v.pregnancyTests) && v.pregnancyTests.length <= 100 && v.pregnancyTests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
+      ["alwaysShowPregnancy", "showPregnancyWeeks"].every(k => v[k] == null || typeof v[k] === "boolean") &&
       (v.pregnancyReports == null || (object(v.pregnancyReports) && Object.entries(v.pregnancyReports).every(([day, r]) =>
-        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests"].includes(k)) &&
+        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "resolved", "outcome"].includes(k)) &&
         ["late", "test", "notPregnant"].includes(r.reason) && ["keep", "pause", "pregnant", "notYet", "unsure"].includes(r.decision) &&
         (r.tests == null || (Array.isArray(r.tests) && r.tests.length <= 100 && r.tests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
-        (r.reason !== "test" || r.tests?.length > 0)
+        (r.reason !== "test" || (r.tests?.length > 0 || Array.isArray(r.tests))) &&
+        (r.lateDays == null || (Array.isArray(r.lateDays) && r.lateDays.length <= 100 && r.lateDays.every(reportDate))) &&
+        (r.expectedPeriod == null || reportDate(r.expectedPeriod)) &&
+        (r.resolved == null || typeof r.resolved === "boolean") &&
+        (r.outcome == null || ["ended", "cycleResumed"].includes(r.outcome))
       ))) &&
       (v.trackingPauses == null || (Array.isArray(v.trackingPauses) && v.trackingPauses.length <= 100 && v.trackingPauses.every(validTrackingPause) &&
         v.trackingPauses.every((p, i, a) => i === 0 || (a[i-1].through && a[i-1].through < p.from)))) &&
