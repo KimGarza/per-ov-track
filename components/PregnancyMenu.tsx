@@ -7,7 +7,7 @@ import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 import { EditSheet } from "./EditSheet";
 import { ActionButton } from "./ActionButton";
-import { ThemedInput } from "./ThemedInput";
+import { DatePickerField } from "./DatePickerDialog";
 import { Text } from "./Themed";
 import { addDays, daysBetween, parseDate } from "@/utils/cycle";
 import { cycleSchedule } from "@/utils/cycleModel";
@@ -157,10 +157,11 @@ export function PregnancyMenu({ day, onClose, onOpenTracker, reportMode = false 
         pregnancyIntent: s.pregnancyIntent === "pregnant" ? "unsure" : s.pregnancyIntent };
     });
   };
-  const dateInput = (label: string, value: string, setter: (v: string) => void) => <View style={g.stack}>
-    <Text style={g.label}>{label}</Text>
-    <ThemedInput accessibilityLabel={label} placeholder="YYYY-MM-DD" value={value} onChangeText={setter} autoCapitalize="none" maxLength={10} editable={!busy} />
-  </View>;
+  const dateInput = (label: string, value: string, setter: (v: string) => void, options: {
+    optional?: boolean; minDate?: string; future?: boolean;
+  } = {}) => <DatePickerField label={label} value={value} initialDate={day > today ? today : day} disabled={busy}
+    minDate={options.minDate} maxDate={options.future ? undefined : today} optional={options.optional}
+    onChange={date => setter(date ?? "")} />;
   const button = (label: string, action: () => void, primary = false) => <ActionButton style={{ flexGrow: 1, maxWidth: "100%" }} disabled={busy} variant={primary ? "primary" : "outline"} onPress={() => { setError(""); action(); }}>{label}</ActionButton>;
   const goBack = () => { setError(""); setStage(stage === "outcome" ? "details" : stage === "result" ? "test" : "home"); };
   const canBack = !["home", "celebrate"].includes(stage);
@@ -220,7 +221,7 @@ export function PregnancyMenu({ day, onClose, onOpenTracker, reportMode = false 
           <ActionButton key={id} variant="quiet" onPress={() => { setSelectedReport(id); setEditingReport(false); }}>{dateLabel(id)} · {report.resolved ? "Past report" : "Open report"}</ActionButton>)}
       </>}
       {stage === "late" && <>
-        {dateInput("Expected period (optional)", expectedPeriod, setExpectedPeriod)}
+        {dateInput("Expected period (optional)", expectedPeriod, setExpectedPeriod, { optional: true })}
         {!confirmed && !postpartum && button("Pause tracking for now", () => saveReport("late", "pause"))}
         {button("Keep tracking", () => saveReport("late"))}
       </>}
@@ -258,9 +259,9 @@ export function PregnancyMenu({ day, onClose, onOpenTracker, reportMode = false 
       {stage === "details" && <>
         <Text style={g.body}>{(existing?.status === "postpartum" || legacyPostpartum) ? "Postpartum tracking · predictions paused" : "Pregnancy tracking is active. We'll hold off on ordinary cycle predictions."}</Text>
         {confirmed && <>
-        {dateInput("Conception date (optional)", conception, setConception)}
-        {dateInput("Estimated delivery date from your provider (optional)", dueDate, setDueDate)}
-        {dateInput("Last menstrual start (optional)", lastPeriod, setLastPeriod)}
+        {dateInput("Conception date (optional)", conception, setConception, { optional: true })}
+        {dateInput("Estimated delivery date from your provider (optional)", dueDate, setDueDate, { optional: true, future: true })}
+        {dateInput("Last menstrual start (optional)", lastPeriod, setLastPeriod, { optional: true })}
         {lastPeriod && lastPeriod === retainedPeriod && <Text style={g.caption}>
           {data.days[lastPeriod] === "menstrual" ? "Using your logged period start." : "Using your saved cycle start estimate."}
         </Text>}
@@ -277,7 +278,7 @@ export function PregnancyMenu({ day, onClose, onOpenTracker, reportMode = false 
       </>}
       {stage === "outcome" && <>
         <Text style={g.body}>{outcome === "ended" ? "We're sorry things didn't go as hoped. You don't need to share any details. Take the time you need." : "Ordinary cycle estimates will remain paused during postpartum tracking."}</Text>
-        {!unknownOutcome && dateInput(outcome === "ended" ? "Date pregnancy ended" : "Birth date", outcomeDay, setOutcomeDay)}
+        {!unknownOutcome && dateInput(outcome === "ended" ? "Date pregnancy ended" : "Birth date", outcomeDay, setOutcomeDay, { minDate: existing?.from })}
         {button(unknownOutcome ? "Enter a date instead" : "I'm not sure of the date", () => setUnknownOutcome(x => !x))}
         {outcome === "ended" ? <>
           <Text style={g.caption}>After pregnancy loss, a period may return in around 4–8 weeks, but timing varies. Ovulation may happen before the first period. A return estimate is not a fertility prediction.</Text>
