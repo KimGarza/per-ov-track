@@ -77,6 +77,8 @@ test("standard fields keep the same frame and input styles on focus, typing, and
       assert.equal(inputStyle.paddingVertical, 7);
       assert.equal(inputStyle.borderTopColor, undefined);
       assert.equal(inputStyle.outlineStyle, undefined);
+      assert.equal(inputStyle.outlineWidth, undefined);
+      assert.equal(inputStyle.boxShadow, undefined);
       assert.equal(inputStyle.shadowColor, undefined);
       input.props.onFocus({});
       assert.deepEqual(appearance(Field(props)), appearance(initial));

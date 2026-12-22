@@ -25,6 +25,7 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
   const errorStyle = journal && error && g.fieldError;
   const webAttributes = journal ? {} : fieldWebProps;
   const inputStyle = journal ? style : fieldLayout(style);
+  const journalOutline = journal && { outlineWidth: 0, boxShadow: "none" };
   const outerStyle = journal ? frameStyle : fieldLayout(frameStyle);
   const focus = (event: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
     if (journal) setFocused(true);
@@ -40,8 +41,8 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
     aria-invalid={!journal && error ? true : undefined}
     placeholderTextColor={props.placeholderTextColor ?? theme.colors.placeholder}
     style={framed
-      ? [g.fieldInput, inputStyle, { borderWidth: 0, backgroundColor: "transparent", outlineWidth: 0, boxShadow: "none" }, maskWithAsterisks && { flex: undefined, width: "100%", minHeight: maskHeight }, masked && { color: "transparent" }]
-      : [g.input, inputStyle, g.fieldBorder, { outlineWidth: 0, boxShadow: "none" }, journalFocus, errorStyle]} />;
+      ? [g.fieldInput, inputStyle, { borderWidth: 0, backgroundColor: "transparent" }, journalOutline, maskWithAsterisks && { flex: undefined, width: "100%", minHeight: maskHeight }, masked && { color: "transparent" }]
+      : [g.input, inputStyle, g.fieldBorder, journalOutline, journalFocus, errorStyle]} />;
   return framed ? <View {...webAttributes} style={[g.fieldFrame, outerStyle, g.fieldBorder, { overflow: "hidden" }, journalFocus, errorStyle]}>
     {texture && <Image source={texture} resizeMode="cover" accessible={false} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%", opacity: 0.48 }]} />}
     {leading}
