@@ -106,7 +106,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   const mismatched = submitted && password !== confirmation;
   const field = (label: string, value: string, change: (input: string) => void) => <View>
     <Text style={g.label}>{label}</Text>
-    <ThemedInput accessibilityLabel={label} editable={!busy} secureTextEntry={!show} value={value} maskWithAsterisks
+    <ThemedInput journal accessibilityLabel={label} editable={!busy} secureTextEntry={!show} value={value} maskWithAsterisks
       onChangeText={change} autoCapitalize="none" autoCorrect={false}
       frameStyle={{ backgroundColor: "#EAD9B7" }} texture={paper}
       style={{ color: "#4C3329", paddingHorizontal: 7 }}
@@ -158,7 +158,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
               </View>
               {normal && <View style={{ position: "absolute", top: "56%", left: "25%", width: "50%", gap: 5 }}>
                 <View style={{ minHeight: passwordHeight, justifyContent: "center" }}>
-                  <ThemedInput testID="journal-cover-password" maskWithAsterisks accessibilityLabel="Password" placeholder="Password" placeholderTextColor="#725748"
+                  <ThemedInput journal testID="journal-cover-password" maskWithAsterisks accessibilityLabel="Password" placeholder="Password" placeholderTextColor="#725748"
                     editable={!busy && !animating && panel === "unlock"} secureTextEntry={!show} value={secret}
                     autoCapitalize="none" autoCorrect={false} onChangeText={setSecret}
                     onSubmitEditing={() => { void submit(); }} returnKeyType="go"
@@ -180,7 +180,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                   { label: "Create journal password", value: password, change: setPassword, error: missingPassword },
                   { label: "Confirm password", value: confirmation, change: setConfirmation, error: mismatched },
                 ]).map(({ label, value, change, error: invalid }, index) => <View key={label} style={{ height: createHeight }}>
-                  <ThemedInput maskWithAsterisks maskHeight={createHeight - 2} maskFontSize={createFont}
+                  <ThemedInput journal maskWithAsterisks maskHeight={createHeight - 2} maskFontSize={createFont}
                     accessibilityLabel={label} placeholder={index === 0 && coverWidth < 420 ? "Create password" : label} placeholderTextColor="#725748"
                     editable={!busy} secureTextEntry={!show} value={value} autoCapitalize="none" autoCorrect={false}
                     onChangeText={change} onSubmitEditing={index === 1 ? () => { void submit(); } : undefined}

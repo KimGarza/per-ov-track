@@ -38,6 +38,12 @@ export default function Root({ children }: { children: ReactNode }) {
 const webStyles = `
   body { background-color: ${themes[defaultThemeName].colors.background}; }
   #root input[data-testid="journal-cover-password"] { caret-color: #4C3329; }
+  /* Web modals can render outside #root. Scope this to shared fields wherever they mount. */
+  :is(input, textarea)[data-theme-field="standard"] {
+    appearance: none;
+    outline: none !important;
+    box-shadow: none !important;
+  }
   #root :is(input, textarea):focus, #root :is(input, textarea):focus-visible {
     outline: none !important;
     box-shadow: none !important;

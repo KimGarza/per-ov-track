@@ -44,7 +44,7 @@ export function JournalContents({ items, rowsPerSheet, disabled, query, onSearch
         <Text style={s.todayLabel}>Open today’s pages</Text>
       </Pressable>
         : <>
-          <ThemedInput frameStyle={s.search} leading={<Svg width={14} height={14} viewBox="0 0 16 16" aria-hidden>
+          <ThemedInput journal frameStyle={s.search} leading={<Svg width={14} height={14} viewBox="0 0 16 16" aria-hidden>
               <Circle cx={6.5} cy={6.5} r={4.2} fill="none" stroke="#79544A" strokeWidth={1.4} />
               <Path d="m9.7 9.7 3.6 3.6" stroke="#79544A" strokeWidth={1.4} strokeLinecap="round" />
             </Svg>} accessibilityLabel="Find journal date or page" value={query}
