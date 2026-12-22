@@ -1,3 +1,4 @@
+import { ModalCloseButton } from "./ModalCloseButton";
 import { HistoryModal } from "./HistoryModal";
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -48,7 +49,7 @@ export function VerseModal({ verse, title, onClose }: { verse: Verse; title: str
       <Pressable accessibilityRole="button" accessibilityLabel="Close verse" onPress={onClose} style={StyleSheet.absoluteFill} />
       <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[g.card, { maxHeight: '90%', width: '100%', maxWidth: 620, alignSelf: 'center', opacity, transform: [{ scale: reducedMotion ? 1 : scale }] }]}>
         <ScrollView contentContainerStyle={{ gap: theme.spacing.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}><Text style={[g.heading, { fontSize: 24, flex: 1 }]}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close verse" onPress={onClose} hitSlop={8} style={{ minWidth: 40, minHeight: 40, justifyContent: "center", alignItems: "center" }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}><Text style={[g.heading, { fontSize: 24, flex: 1 }]}>{title}</Text><ModalCloseButton label="Close verse" onPress={onClose} /></View>
           {theme.decoration === 'celestial' && <View style={{ backgroundColor: theme.colors.background, borderRadius: theme.radius.sm, alignItems: 'center' }}><Image source={require('../assets/faith/moon-moth.png')} resizeMode="contain" style={{ width: '100%', height: 130 }} /></View>}
           <Text accessibilityRole="header" style={[g.heading, { fontSize: 34 }]}>{verse.reference}</Text>
           <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 28, lineHeight: 36 }}>{verse.text}</Text>

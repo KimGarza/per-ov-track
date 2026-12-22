@@ -8,6 +8,10 @@ export function letteringStyle(formatting: DiaryFormatting) {
     fontFamily: diaryFont(formatting.font),
     color: diaryInk[formatting.ink],
     backgroundColor: diaryHighlight[formatting.highlight],
+    ...(formatting.bold !== undefined && { fontWeight: formatting.bold ? "bold" as const : "normal" as const }),
+    ...(formatting.italic !== undefined && { fontStyle: formatting.italic ? "italic" as const : "normal" as const }),
+    ...(formatting.underline !== undefined && { textDecorationLine: formatting.underline ? "underline" as const : "none" as const }),
+    ...(formatting.size !== undefined && { fontSize: formatting.size }),
   };
 }
 

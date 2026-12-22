@@ -25,7 +25,7 @@ export function contentsFor(data: CycleData): ContentsEntry[] {
       entry(Number(number), page.title, page.contentsStyle)).sort((a, b) => a.number - b.number);
     const includeFirst = !!data.diary?.[day] || !!style?.title || !!style?.dated;
     return includeFirst ? [entry(1, style?.title, style?.contentsStyle), ...pages] : pages;
-  });
+  }).sort((a, b) => (a.bookNumber ?? a.number) - (b.bookNumber ?? b.number));
 }
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -47,6 +47,10 @@ export function filterContents(entries: ContentsEntry[], query: string) {
       ? values.includes(filter.replace(/^0+(?=\d)/, ""))
       : values.some(word => word.includes(filter)));
   });
+}
+
+export function nextJournalPage(entries: ContentsEntry[]) {
+  return entries.reduce((highest, entry) => Math.max(highest, entry.bookNumber ?? entry.number), 0) + 1;
 }
 
 export const contentsSlots = (bookHeight: number, fontScale: number) =>

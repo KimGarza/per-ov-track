@@ -28,12 +28,13 @@ import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
 import { JournalHeader, journalPaperWidth } from "./JournalHeader";
 import { JournalCover, JournalTesting } from "./JournalCover";
+import { DecisionDialog } from "./DecisionDialog";
 import { OptionPopover, type AnchorRect } from "./OptionPopover";
 
 import { bookLeftInset, bookRatio, bookTopInset, JournalSpread, type PlayTurn } from "./JournalSpread";
 import { JournalContents, JournalContentsPagination } from "./JournalContents";
 import { pagesIn } from "@/src/services/journalRecords";
-import { contentsFor, dateLabel, filterContents, contentsSlots, type PageAddress, type ContentsEntry } from "@/utils/journalContents";
+import { contentsFor, dateLabel, filterContents, nextJournalPage, contentsSlots, type PageAddress } from "@/utils/journalContents";
 
 type JournalDestination = "close" | "contents" | "lock" | "change" |
   { kind: "activate"; page: number; field: JournalTextField; addDate?: boolean } |
@@ -44,7 +45,7 @@ const blankPage: DiaryPage = { entry: "", title: "" };
 function pageAt(record: JournalRecord, number: number): DiaryPage {
   return number === 1
     ? {
-      entry: record.entry, title: record.format.title ?? "", dated: record.format.dated,
+      entry: record.entry, title: record.format.title ?? "", dated: record.format.dated, displayDate: record.format.displayDate,
       titleFonts: record.format.titleFonts, entryFonts: record.format.entryFonts, contentsStyle: record.format.contentsStyle,
     }
     : record.format.pages?.[number] ?? blankPage;
@@ -56,7 +57,7 @@ function changePage(record: JournalRecord, number: number, patch: Partial<DiaryP
     page.style = defaultDiaryStyle;
   if (number === 1)
     return { entry: page.entry, format: {
-      ...record.format, title: page.title || undefined, dated: page.dated,
+      ...record.format, title: page.title || undefined, dated: page.dated, displayDate: page.displayDate,
       titleFonts: page.titleFonts, entryFonts: page.entryFonts, contentsStyle: page.contentsStyle,
     } };
   const pages = { ...record.format.pages };
@@ -90,7 +91,7 @@ function journalChanges(value: JournalRecord, base: JournalRecord) {
   for (const [slot, page] of Object.entries(pagesIn(value))) {
     const number = Number(slot);
     if (!before[number] && !hasWriting(page)) {
-      record = changePage(record, number, { ...blankPage, dated: undefined,
+      record = changePage(record, number, { ...blankPage, dated: undefined, displayDate: undefined,
         titleFonts: undefined, entryFonts: undefined, contentsStyle: undefined, style: undefined });
     }
   }
@@ -183,23 +184,29 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const { fontScale } = useWindowDimensions();
   const [contentsPage, setContentsPage] = useState(0);
   const [contentsQuery, setContentsQuery] = useState("");
-  const [contentsSelection, setContentsSelection] = useState<string>();
+  const [securityAnchor, setSecurityAnchor] = useState<AnchorRect | null>(null);
+  const securityButton = useRef<ComponentRef<typeof Pressable>>(null);
+  const showSecurity = () => securityButton.current?.measureInWindow((x, y, width, height) =>
+    setSecurityAnchor({ x, y, width, height }));
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
   // The book images include transparent margins around the cover.
   const coverLeft = paperWidth * bookLeftInset(name);
   const coverTop = paperWidth / bookRatio * bookTopInset(name);
-  const contentsEntries = useMemo(() => front ? contentsFor(data) : [], [front, data]);
+  const contentsEntries = useMemo(() => contentsFor(data), [data]);
+  const todaysAddress = useRef<{ day: string; address: PageAddress } | undefined>(undefined);
+  const positions = useMemo(() => new Map(contentsEntries.map(entry => [entry.bookNumber ?? entry.number, entry])), [contentsEntries]);
+  const addressFor = (slot: number): PageAddress => positions.get(slot) ?? { day: today, number: slot };
+  const openToday = (play: PlayTurn, direction = 1) => {
+    if (todaysAddress.current?.day !== today) {
+      todaysAddress.current = { day: today, address: addressFor(Math.min(journalLimits.lastPage, nextJournalPage(contentsEntries))) };
+    }
+    showPage(todaysAddress.current.address, play, direction);
+  };
   const contents = useMemo(() => filterContents(contentsEntries, contentsQuery), [contentsEntries, contentsQuery]);
   const perSpread = rowsPerSheet * 2;
   const spreads = Math.max(1, Math.ceil(contents.length / perSpread));
   const indexPage = Math.min(contentsPage, spreads - 1);
   const visibleContents = contents.slice(indexPage * perSpread, (indexPage + 1) * perSpread);
-  const selectedContents = visibleContents.find(item => item.day + ":" + item.number === contentsSelection);
-  const formatContents = (value: DiaryFormatting, slot: keyof DiaryFormatting) => {
-    if (!journal.ready || !selectedContents || busy) return;
-    void journal.styleContents(selectedContents.day, selectedContents.number, { [slot]: value[slot] }).catch(showSaveError);
-  };
-
   const persist = async () => {
     while (saving.current) await saving.current;
     const pending = draft.pendingCommit();
@@ -267,7 +274,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     setAddress({ day, number: 0 });
     setContentsPage(0);
     setContentsQuery("");
-    setContentsSelection(undefined);
   };
   const finishEditing = () => {
     endEditing();
@@ -281,7 +287,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     void navigate(async () => {
       await play(direction, turns);
       setActivePage(target.number || 1);
-      setContentsSelection(undefined);
       setEditing(undefined);
       setResumeEditing(undefined);
       selection.current = undefined;
@@ -365,8 +370,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       const existing = page[markField] ?? [];
       const adjusted = adjustJournalFonts(existing, page[field], value, edit);
       const adjacent = existing.find(run => run.start < edit.start && run.end >= edit.start);
-      const { font, ink, highlight } = adjacent ?? {};
-      const inherited = { ...(font && { font }), ...(ink && { ink }), ...(highlight && { highlight }) };
+      const { start: _start, end: _end, ...inherited } = adjacent ?? {};
       const next = value !== page[field]
         ? styleJournalRange(adjusted, edit.start, edit.newEnd, { ...inherited, ...typingStyle })
         : adjusted;
@@ -374,6 +378,20 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
         [field]: value, [markField]: next.length > maxJournalRuns ? adjusted : next,
       });
     });
+
+  const toggleBullets = () => {
+    if (!editing || editing.field !== "entry") return;
+    const page = pageAt(draft.pendingCommit()?.value ?? draft.value, editing.page);
+    const range = selection.current?.page === editing.page && selection.current.field === "entry" ? selection.current : undefined;
+    const start = range?.start ?? page.entry.length;
+    const from = start > 0 ? page.entry.lastIndexOf("\n", start - 1) + 1 : 0;
+    const newline = page.entry.indexOf("\n", range?.end ?? page.entry.length);
+    const through = newline === -1 ? page.entry.length : newline;
+    const lines = page.entry.slice(from, through).split("\n");
+    const remove = lines.every(line => line.startsWith("• "));
+    const next = lines.map(line => remove ? line.slice(2) : line.startsWith("• ") ? line : "• " + line).join("\n");
+    changeText(editing.page, "entry", page.entry.slice(0, from) + next + page.entry.slice(through));
+  };
 
   const confirm = () => {
     if (!confirmation || busy) return;
@@ -387,7 +405,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       return;
     }
     updatePage(confirmation.page, {
-      ...blankPage, dated: undefined, titleFonts: undefined, entryFonts: undefined,
+      ...blankPage, dated: undefined, displayDate: undefined, titleFonts: undefined, entryFonts: undefined,
       contentsStyle: undefined, style: undefined,
     });
     void navigate(endEditing, true);
@@ -464,8 +482,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   };
 
   const writingPage = (pageNumber: number, right: boolean) =>
-    <JournalPage key={day + ":" + pageNumber} number={pageNumber} right={right}
-      date={dateLabel(day, true)} page={pageAt(draft.value, pageNumber)}
+    <JournalPage key={day + ":" + pageNumber} number={pageNumber} displayNumber={format.bookPages?.[pageNumber]?.number ?? savedRecord.format.bookPages?.[pageNumber]?.number ?? pageNumber} right={right}
+      date={dateLabel(pageAt(draft.value, pageNumber).displayDate ?? day, true)} page={pageAt(draft.value, pageNumber)}
       formatting={formatFor(format, pageNumber)} canEdit={editable && (!editing || editing.page === pageNumber) && (!confirmation || confirmation.page === pageNumber)} editing={editing?.page === pageNumber}
       focusField={editing?.page === pageNumber ? editing.field : undefined}
       resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
@@ -477,13 +495,14 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
       confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
-      onConfirm={confirm} onCancel={cancelConfirmation}
       onChange={(field, value) => changeText(pageNumber, field, value)}
       onDate={() => {
         if (editing && editing.page !== pageNumber) { requestExit({ kind: "activate", page: pageNumber, field: "title", addDate: true }); return; }
         if (editing?.page === pageNumber) updatePage(pageNumber, { dated: true });
         else beginEditing(pageNumber, "title", true);
       }}
+      onChangeDate={choice => updatePage(pageNumber, choice === "today"
+        ? { dated: true, displayDate: today } : { dated: undefined, displayDate: undefined })}
       onSelection={value => { selection.current = value; }}
     />;
 
@@ -493,6 +512,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       style={[g.screen, { backgroundColor: theme.colors.background }]}>
       <FaithBackdrop />
       <JournalInputStyles />
+      {confirmation && <DecisionDialog title={confirmation.type === "delete" ? "Delete this entry?" : "Discard changes?"}
+        busy={busy} onCancel={cancelConfirmation} onConfirm={confirm} />}
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
@@ -514,18 +535,10 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
-                {confirmation?.page === 0 && <View style={spread.saveMessage}>
-                  <ActionButton variant="outline" onPress={confirm} style={{ minWidth: 0, paddingVertical: 4, minHeight: 32 }}>Confirm</ActionButton>
-                  <Pressable accessibilityRole="button" onPress={cancelConfirmation}><Text style={g.label}>Cancel</Text></Pressable>
-                </View>}
-                <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginBottom: 6 - coverTop, flexWrap: "wrap" }]}>
-                  {front
-                    ? <JournalTools value={selectedContents?.contentsStyle ?? defaultDiaryStyle}
-                      disabled={!journal.ready || busy || !selectedContents} compact={paperWidth < 380} onChange={formatContents} />
-                    : <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={paperWidth < 380}
-                      onChange={applyFormatting} />}
+                <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginRight: 7, marginTop: 8, marginBottom: 6 - coverTop }]}>
+                  {!front && <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={paperWidth < 380}
+                    defaultSize={editing?.field === "title" ? 15 : 16} onBullets={toggleBullets} onChange={applyFormatting} />}
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginLeft: "auto", flexShrink: 1, gap: 4 }}>
-                    {exitWarning && !confirmation && <JournalExitWarning />}
                     {!front && <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
@@ -542,34 +555,33 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                     </Pressable>
                   </View>
                 </View>
-                {settingsAnchor && <OptionPopover anchor={settingsAnchor} onClose={() => setSettingsAnchor(null)}>
+                {settingsAnchor && <OptionPopover anchor={settingsAnchor} align="left" onClose={() => setSettingsAnchor(null)}>
                   <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("lock"); }} leading={<Svg width={15} height={15} viewBox="0 0 24 24" aria-hidden>
                     <Path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3" stroke={theme.colors.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                   </Svg>}>Lock journal</ActionButton>
-                  <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery code</ActionButton>
+                  <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery</ActionButton>
                 </OptionPopover>}
                 <JournalSpread key={name} themeName={name}
                   canGoBack={!confirmation && !busy && draft.ready && (front ? indexPage > 0 : true)}
                   canGoNext={!confirmation && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
                     if (front && direction > 0 && indexPage + 1 >= spreads) {
-                      showPage({ day: today, number: 1 }, play, direction);
+                      showPage(addressFor(1), play, direction);
                     } else if (front) {
                       void navigate(async () => {
                         await play(direction);
                         setContentsPage(indexPage + direction);
                       });
                     } else {
-                      requestExit({ kind: "turn", target: { day, number: direction < 0 ? Math.max(0, number - 2) : number + 2 }, play, direction });
+                      requestExit({ kind: "turn", target: direction < 0 && number <= 2 ? { day, number: 0 } : addressFor(number + direction * 2), play, direction });
                     }
                   }}
                 >
                   {play => front ? <JournalContents items={visibleContents} rowsPerSheet={rowsPerSheet}
-                    query={contentsQuery} selected={contentsSelection}
-                    onSelectFormat={(item: ContentsEntry) => setContentsSelection(item.day + ":" + item.number)}
+                    query={contentsQuery}
                     disabled={busy || !draft.ready}
                     onSearch={query => { setContentsQuery(query); setContentsPage(0); }}
-                    onToday={() => showPage({ day: today, number: 1 }, play, 1)}
+                    onToday={() => openToday(play)}
                     onChoose={item => {
                       const position = contentsEntries.indexOf(item);
                       showPage(item, play, 1, Math.max(1, Math.ceil((position + 1) / 2) + indexPage));
@@ -577,7 +589,17 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </JournalSpread>
                 {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
               </View>
-              <Text style={[g.caption, { textAlign: "center" }]}>Your journal is encrypted and password-protected. Please don’t store passwords, recovery codes or security credentials here.</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}>
+                <Text style={[g.caption, { flexShrink: 1, textAlign: "center", fontStyle: "italic" }]}>Your journal is encrypted and password-protected. Please don’t store security credentials inside</Text>
+                <Pressable ref={securityButton} accessibilityRole="button" accessibilityLabel="About journal security"
+                  accessibilityState={{ expanded: !!securityAnchor }} onHoverIn={Platform.OS === "web" ? showSecurity : undefined}
+                  onPress={showSecurity} hitSlop={8} style={{ minWidth: 24, minHeight: 32, justifyContent: "center", alignItems: "center" }}>
+                  <Text style={g.label}>ⓘ</Text>
+                </Pressable>
+              </View>
+              {securityAnchor && <OptionPopover anchor={securityAnchor} align="left" onClose={() => setSecurityAnchor(null)}>
+                <Text style={g.body}>Your journal is designed for private writing. Its contents are encrypted, and your journal password helps protect access to your entries. Keep account passwords, recovery codes and other sign-in secrets in a password manager.</Text>
+              </OptionPopover>}
               <JournalTesting journal={journal} />
             </ScrollView>
           </View>
@@ -585,18 +607,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       </SafeAreaView>
     </View>
   );
-}
-
-function JournalExitWarning() {
-  const { theme } = useAppTheme();
-  const color = theme.colors.danger;
-  return <View style={{ borderWidth: 1, borderColor: color, borderRadius: 8, paddingHorizontal: 5,
-    minHeight: 30, flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 }}>
-    <Svg width={15} height={15} viewBox="0 0 24 24" aria-hidden>
-      <Path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-    </Svg>
-    <Text accessibilityRole="alert" style={{ color, fontSize: 11, flexShrink: 1 }}>Please save or discard changes</Text>
-  </View>;
 }
 
 function formatFor(format: DiaryStyle, page: number) {

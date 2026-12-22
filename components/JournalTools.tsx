@@ -1,5 +1,7 @@
+import { DetailIcon } from "./DetailIcon";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import { SymbolView } from "expo-symbols";
 import { Text } from "@/components/Themed";
 import { designTokens } from "@/constants/Theme";
 import type { DiaryFormatting } from "@/utils/cycle";
@@ -8,7 +10,7 @@ import { useAppTheme } from "./ThemeProvider";
 
 export const defaultDiaryStyle: DiaryFormatting = { font: "theme", ink: "text", highlight: "none" };
 export const diaryInk = { text: "#3A2023", rose: "#842438", olive: "#35472B", pink: "#AB2C65", plum: "#632750", violet: "#64428A" };
-export const diaryHighlight = { none: "transparent", rose: "#FFE2E266", sage: "#DCE9CA88" };
+export const diaryHighlight = { none: "transparent", rose: "#F6A7B3BB", sage: "#BBDA8EBB", purple: "#C8A3E9BB", blue: "#96C9F4BB" };
 export function diaryFont(font: DiaryFormatting["font"]) {
   return font === "theme" ? "Kalam" : font === "system" ? designTokens.fonts.body : font;
 }
@@ -16,40 +18,47 @@ export function diaryFont(font: DiaryFormatting["font"]) {
 const choices = {
   font: [
     { id: "theme", label: "Handwritten" },
-    { id: "DancingScript", label: "Cursive" },
+    { id: "DancingScript", label: "Dancing Script" },
+    { id: "Allura", label: "Allura cursive" },
+    { id: "PatrickHand", label: "Patrick Hand" },
     { id: "CormorantGaramond", label: "Lovely serif" },
     { id: "SpaceMono", label: "Little typewriter" },
     { id: "system", label: "Simple & soft" },
   ],
   ink: [{ id: "text", label: "Classic ink" }, { id: "rose", label: "Rose ink" }, { id: "olive", label: "Olive ink" }, { id: "pink", label: "Pink ink" }, { id: "plum", label: "Plum ink" }, { id: "violet", label: "Violet ink" }],
-  highlight: [{ id: "none", label: "No highlight" }, { id: "rose", label: "Blush highlight" }, { id: "sage", label: "Sage highlight" }],
+  highlight: [{ id: "none", label: "No highlight" }, { id: "rose", label: "Blush highlight" }, { id: "sage", label: "Sage highlight" }, { id: "purple", label: "Purple highlight" }, { id: "blue", label: "Blue highlight" }],
+  size: [12, 14, 15, 16, 18, 20, 24, 28].map(id => ({ id, label: String(id) })),
 } as const;
 const tools = [{ slot: "font", label: "Font" }, { slot: "ink", label: "Ink color" }, { slot: "highlight", label: "Highlight" }] as const;
 
-export function JournalTools({ value, onChange, disabled, compact = false }: {
+export function JournalTools({ value, onChange, disabled, onBullets, defaultSize, compact = false }: {
   value: DiaryFormatting;
   onChange: (value: DiaryFormatting, slot: keyof DiaryFormatting) => void;
   disabled: boolean;
+  onBullets: () => void;
+  defaultSize: number;
   compact?: boolean;
 }) {
   const { theme, styles: g } = useAppTheme();
-  const anchors = useRef<Partial<Record<keyof DiaryFormatting, ComponentRef<typeof Pressable> | null>>>({});
-  const [menu, setMenu] = useState<{ slot: keyof DiaryFormatting; anchor: AnchorRect } | null>(null);
+  type MenuSlot = keyof typeof choices;
+  const anchors = useRef<Partial<Record<MenuSlot, ComponentRef<typeof Pressable> | null>>>({});
+  const [menu, setMenu] = useState<{ slot: MenuSlot; anchor: AnchorRect } | null>(null);
+  const open = (slot: MenuSlot) => anchors.current[slot]?.measureInWindow((x, y, width, height) =>
+    setMenu({ slot, anchor: { x, y, width, height } }));
   return <View style={{ flexShrink: 1, minWidth: 0 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10,
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
       {tools.map(({ slot, label }, index) => (
         <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
           {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
           <Pressable ref={node => { anchors.current[slot] = node; }} accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
             accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
-            onPress={() => {
-              anchors.current[slot]?.measureInWindow((x, y, width, height) => setMenu({ slot, anchor: { x, y, width, height } }));
-            }}
+            onPress={() => open(slot)}
             style={{ flexDirection: "row", alignItems: "center", gap: compact ? 1 : 4,
               minHeight: 44, paddingHorizontal: compact ? 3 : 6 }}>
+            {slot !== "ink" && <DetailIcon name={slot === "font" ? "quill" : "highlight"} size={14} color={theme.colors.text} />}
             <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
-            {slot === "font" ? <Text style={{ color: theme.colors.text, fontSize: 14, fontFamily: diaryFont(value.font) }}>Aa</Text>
+            {slot === "font" ? <DetailIcon name="type" size={15} color={theme.colors.text} />
               : <View style={{
                 width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,
                 borderColor: theme.colors.border, backgroundColor: slot === "ink" ? diaryInk[value.ink] : diaryHighlight[value.highlight],
@@ -58,6 +67,20 @@ export function JournalTools({ value, onChange, disabled, compact = false }: {
           </Pressable>
         </View>
       ))}
+      {(["bold", "italic", "underline"] as const).map((slot, index) => <Pressable key={slot}
+        accessibilityRole="button" accessibilityLabel={slot} accessibilityState={{ selected: !!value[slot], disabled }}
+        disabled={disabled} onPress={() => onChange({ ...value, [slot]: !value[slot] }, slot)}
+        style={{ minHeight: 36, minWidth: 28, alignItems: "center", justifyContent: "center", backgroundColor: value[slot] ? theme.colors.roseWash : undefined }}>
+        <Text style={[g.label, { fontWeight: index === 0 ? "bold" : "normal", fontStyle: index === 1 ? "italic" : "normal", textDecorationLine: index === 2 ? "underline" : "none" }]}>{["B", "I", "U"][index]}</Text>
+      </Pressable>)}
+      <Pressable ref={node => { anchors.current.size = node; }} accessibilityRole="button" accessibilityLabel="Font size"
+        disabled={disabled} onPress={() => open("size")} style={{ minHeight: 36, minWidth: 30, alignItems: "center", justifyContent: "center" }}>
+        <Text style={g.label}>{value.size ?? defaultSize}⌄</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Toggle bullet list" disabled={disabled} onPress={onBullets}
+        style={{ minHeight: 36, minWidth: 30, alignItems: "center", justifyContent: "center" }}>
+        <SymbolView name={{ ios: "list.bullet", android: "format_list_bulleted", web: "format_list_bulleted" }} size={16} tintColor={theme.colors.text} />
+      </Pressable>
     </View>
     {menu && <OptionPopover anchor={menu.anchor} onClose={() => setMenu(null)}>
       <ScrollView keyboardShouldPersistTaps="handled">

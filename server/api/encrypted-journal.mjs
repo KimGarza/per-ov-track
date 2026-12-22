@@ -4,7 +4,7 @@ import { scrubSyncReceipts } from './sync-receipt-cleanup.mjs';
 import { setNextJournalPage } from './journal-numbering.mjs';
 
 const dayPattern = '(\\d{4}-\\d{2}-\\d{2})';
-const slotPattern = '([1-9]\\d?)';
+const slotPattern = '([1-9]\\d{0,3})';
 const pagePattern = new RegExp(`^journal:${dayPattern}:${slotPattern}$`);
 const historyPattern = new RegExp(`^journal-history:${dayPattern}:${slotPattern}:([a-zA-Z0-9-]{16,80})$`);
 export const journalVault = 'journal-vault';
@@ -157,9 +157,23 @@ export async function writeEncryptedJournal(db, user, input, state, append) {
     return { status: 409, error: 'JOURNAL_MIGRATION_REQUIRED' };
   }
   if (value) {
-    const number = remote.value?.number ?? Number(state.journal_next_page);
-    if (!remote.value) await setNextJournalPage(db, user, number + 1);
-    value = { ...value, number, ...(remote.value && { modifiedAt: new Date().toISOString() }) };
+    const next = Number(state.journal_next_page);
+    let number = remote.value?.number;
+    if (number == null) {
+      const { rows } = await db.query(
+        `SELECT 1 FROM sync_documents
+          WHERE user_id=$1 AND (
+            (key LIKE 'journal:%' AND value->'number' = to_jsonb($2::integer))
+            OR (key LIKE 'day:%' AND jsonb_path_exists(
+              value, '$.diaryStyle.bookPages.* ? (@.number == $number)', jsonb_build_object('number', $2::integer)
+            ))
+          ) LIMIT 1`,
+        [user, address.slot],
+      );
+      number = rows.length ? next : address.slot;
+      await setNextJournalPage(db, user, Math.max(next, number + 1));
+    }
+    value = { ...value, number, modifiedAt: new Date().toISOString() };
   } else {
     await eraseEncryptedPage(db, user, key, append);
   }

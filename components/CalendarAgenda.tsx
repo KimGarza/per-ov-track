@@ -1,3 +1,5 @@
+import { PregnancyCalendarMarker } from "./PregnancyCalendarMarker";
+import { pregnancyMarkerLabel, type PregnancyMarker } from "@/utils/pregnancyCalendar";
 import { Pressable, View } from "react-native";
 import type { ReactNode } from "react";
 import { SymbolView } from "expo-symbols";
@@ -11,7 +13,7 @@ import { bleedingColor, botanicalPeriodColor, DropMarker, FlowerMarker } from ".
 import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
 import { FlowerMood } from "./EntryControls";
 
-export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, onLongSelect, schedule = cycleSchedule(data, settings, today) }: {
+export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, onLongSelect, pregnancyMarkers = {}, schedule = cycleSchedule(data, settings, today) }: {
   mode: "cycle" | "agenda";
   focus: Date;
   today: string;
@@ -19,6 +21,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   settings: CycleOnboarding;
   onSelect: (day: string) => void;
   onLongSelect?: (day: string, x: number, y: number) => void;
+  pregnancyMarkers?: Record<string, PregnancyMarker[]>;
   schedule?: ReturnType<typeof cycleSchedule>;
 }) {
   const { theme, name, styles: g } = useAppTheme();
@@ -37,7 +40,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   const timelines = new Map<string, ReturnType<typeof cycleTimeline>>();
   // In exceptional multi-year gaps with predictions disabled, show recorded
   // dates and range endpoints rather than mounting thousands of blank rows.
-  const recordedDays = Object.keys({ ...data.days, ...data.observations, ...data.journal, ...settings.pregnancyReports });
+  const recordedDays = Object.keys({ ...data.days, ...data.observations, ...data.journal, ...settings.pregnancyReports, ...pregnancyMarkers });
   const days = paused
     ? [...new Set([...recordedDays, today])].filter(day => day >= from && day <= through).sort()
     : daysBetween(from, through) <= 366
@@ -78,7 +81,9 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       if (entry?.mood) lines.push({ text: "Mood · " + entry.mood, icon: <FlowerMood mood={entry.mood} selected inlineSize={17}/> });
       if (entry?.symptoms) lines.push({ text: "Symptoms · " + entry.symptoms });
       if (entry?.notes) lines.push({ text: "Notes · " + entry.notes, icon: <SymbolView name={{ ios: "note.text", android: "event_note", web: "event_note" }} size={size} tintColor={c.text}/> });
-      for (const label of pregnancyReportLabels(pregnancyReportForDay(settings, day))) lines.push({ text: label });
+      for (const mark of pregnancyMarkers[day] ?? []) lines.push({ text: pregnancyMarkerLabel[mark],
+        icon: <PregnancyCalendarMarker mark={mark} size={size} color={c.text} /> });
+      for (const label of pregnancyReportLabels(pregnancyReportForDay(settings, day))) if (!label.startsWith("Test ·")) lines.push({ text: label });
       const date = parseDate(day), isToday = day === today;
       return <Pressable key={day} accessibilityRole="button"
         accessibilityLabel={[date.toDateString(), isToday && "Today", ...lines.map(line => line.text)].filter(Boolean).join(", ")}

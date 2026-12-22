@@ -1,4 +1,5 @@
-import { createElement, useEffect, useState } from "react";
+import { DetailIcon } from "./DetailIcon";
+import { createElement, type ComponentRef, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
@@ -7,6 +8,7 @@ import type { DiaryFormatting, DiaryPage } from "@/utils/cycle";
 import { JournalField, journalPlaceholderInk } from "./JournalField";
 import { JournalLettering } from "./JournalLettering";
 import { diaryFont, diaryInk } from "./JournalTools";
+import { OptionPopover, type AnchorRect } from "./OptionPopover";
 import { useAppTheme } from "./ThemeProvider";
 
 export type JournalTextField = "title" | "entry";
@@ -36,9 +38,10 @@ export function JournalInputStyles() {
   `) : null;
 }
 
-export function JournalPage({ number, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
-  onChange, onDate, onSelection, onSave, onDiscard, onDelete, exitWarning, warningRevision, onUndoRedo, confirmation, onConfirm, onCancel }: {
+export function JournalPage({ number, displayNumber, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
+  onChange, onDate, onChangeDate, onSelection, onSave, onDiscard, onDelete, exitWarning, warningRevision, onUndoRedo, confirmation }: {
   number: number;
+  displayNumber: number;
   right: boolean;
   page: DiaryPage;
   formatting: DiaryFormatting;
@@ -54,16 +57,21 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   onActivate: (field: JournalTextField) => void;
   onChange: (field: JournalTextField, value: string) => void;
   onDate: () => void;
+  onChangeDate: (date: "today" | "clear") => void;
   onSave: () => void;
   onDiscard: () => void;
   onDelete: () => void;
   confirmation?: "delete" | "discard";
-  onConfirm: () => void;
-  onCancel: () => void;
   onSelection: (value: JournalSelection) => void;
 }) {
-  const { theme } = useAppTheme();
-  const danger = theme.colors.danger;
+  const { styles: g } = useAppTheme();
+  const danger = "#842438";
+  const options = useRef<ComponentRef<typeof Pressable>>(null);
+  const dateButton = useRef<ComponentRef<typeof Pressable>>(null);
+  const [menu, setMenu] = useState<{ type: "entry" | "date"; rect: AnchorRect }>();
+  const openMenu = (type: "entry" | "date") => (type === "entry" ? options : dateButton).current?.measureInWindow(
+    (x, y, width, height) => setMenu({ type, rect: { x, y, width, height } }));
+
   const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     pulse.setValue(0);
@@ -91,27 +99,35 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
-    {confirmation ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
-      <Pressable accessibilityRole="button" disabled={!canEdit} onPress={onConfirm} style={[styles.decisionButton, { borderColor: danger, backgroundColor: danger + "18" }]}>
-        <Svg width={13} height={13} viewBox="0 0 24 24" aria-hidden><Path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7" fill="none" stroke={danger} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"/></Svg>
-        <Text style={[styles.confirmAction, { color: danger }]}>{confirmation === "delete" ? "Delete entry" : "Confirm"}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.decisionButton}>
-        <Svg width={13} height={13} viewBox="0 0 24 24" aria-hidden><Path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM6 6l12 12" fill="none" stroke="#713D43" strokeWidth={1.7}/></Svg>
-        <Text style={styles.confirmAction}>Cancel</Text>
-      </Pressable>
-    </View> : editing ? <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit} onPress={onSave} hitSlop={6}>
-        {glow()}<Text style={[styles.pageAction, exitWarning && { color: danger }]}>✓</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit} onPress={onDiscard} hitSlop={6}>
-        {glow()}<Text style={[styles.pageAction, exitWarning && { color: danger }]}>×</Text>
-      </Pressable>
-    </View> : canEdit && !!(page.title || page.entry) && <View style={[styles.pageActions, right && { alignSelf: "flex-end" }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${location.toLowerCase()} journal entry`} onPress={onDelete} hitSlop={6}>
-        <Text style={styles.pageAction}>×</Text>
-      </Pressable>
-    </View>}
+    <View style={styles.pageActions}>
+      {editing ? <>
+        {exitWarning && !confirmation && <Text accessibilityRole="alert" style={{ color: danger, flexShrink: 1, fontSize: 10, textAlign: "right" }}>Please save or discard changes</Text>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit || !!confirmation}
+          onPress={onSave} style={styles.iconButton} hitSlop={4}>
+          {glow()}
+          <DetailIcon name="save" size={20} color="#35663D" />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit || !!confirmation}
+          onPress={onDiscard} style={styles.iconButton} hitSlop={4}>
+          {glow()}<Text style={[styles.pageAction, { color: danger }]}>×</Text>
+        </Pressable>
+      </> : canEdit && !!(page.title || page.entry) && <Pressable ref={options} accessibilityRole="button" accessibilityLabel="Entry options"
+        onPress={() => openMenu("entry")} style={styles.iconButton} hitSlop={4}>
+        <Text style={styles.pageAction}>⋮</Text>
+      </Pressable>}
+    </View>
+    {menu && <OptionPopover anchor={menu.rect} onClose={() => setMenu(undefined)}>
+      {menu.type === "entry" ? <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onDelete(); }}>
+        <Text style={[g.label, { color: danger }]}>Delete entry</Text>
+      </Pressable> : <>
+        <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onChangeDate("today"); }}>
+          <Text style={g.label}>Change to today</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onChangeDate("clear"); }}>
+          <Text style={g.label}>Clear date</Text>
+        </Pressable>
+      </>}
+    </OptionPopover>}
     <View style={styles.titleRow}>
       {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit && !confirmation}
         maxLength={journalLimits.titleLength} placeholder="Title (optional)" formatting={formatting} runs={page.titleFonts}
@@ -123,7 +139,9 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
             {page.title ? <JournalLettering value={page.title} formatting={formatting} runs={page.titleFonts} /> : "Title (optional)"}
           </Text>
         </Pressable>}
-      {page.dated ? <Text numberOfLines={1} style={styles.date}>{date}</Text>
+      {page.dated ? editing ? <Pressable ref={dateButton} accessibilityRole="button" accessibilityLabel="Edit journal page date"
+        onPress={() => openMenu("date")} hitSlop={4}><Text numberOfLines={1} style={styles.date}>{date}</Text></Pressable>
+        : <Text numberOfLines={1} style={styles.date}>{date}</Text>
         : (canEdit || canAttemptEdit) && <Pressable accessibilityRole="button" accessibilityLabel={`Add date to ${location.toLowerCase()} page`}
           onPress={onDate} style={styles.dateButton} hitSlop={4}>
           <Text style={styles.date}>Add date</Text>
@@ -148,6 +166,7 @@ export function JournalPage({ number, right, page, formatting, editing, focusFie
           </Text>
         </Pressable>
       </ScrollView>}
+    <Text style={styles.pageNumber}>{displayNumber}</Text>
   </View>;
 }
 
@@ -155,10 +174,9 @@ const styles = StyleSheet.create({
   page: { position: "absolute", top: "13%", bottom: "14%", width: "36%", overflow: "hidden" },
   left: { left: "11%" },
   right: { right: "11%" },
-  pageActions: { flexDirection: "row", alignSelf: "flex-start", gap: 5, flexWrap: "wrap" },
-  decisionButton: { borderWidth: 1, borderColor: "#AD8A79", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, minHeight: 24, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 3 },
-  confirmAction: { color: "#713D43", fontSize: 13, paddingVertical: 3 },
-  pageAction: { color: "#713D43", fontSize: 18, minWidth: 20, textAlign: "center" },
+  pageActions: { flexDirection: "row", alignItems: "center", alignSelf: "flex-end", height: 24, gap: 4, maxWidth: "100%" },
+  iconButton: { width: 22, height: 24, alignItems: "center", justifyContent: "center" },
+  pageAction: { color: "#842438", fontSize: 21, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },
   title: { flex: 1, minWidth: 0, height: 23, padding: 0, fontSize: 15, borderWidth: 0 },
@@ -169,5 +187,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 0, paddingHorizontal: 0, textAlignVertical: "top", fontSize: 16 },
   readContent: { flexGrow: 1 },
   writing: { fontSize: 16 },
+  pageNumber: { alignSelf: "center", fontSize: 10, color: "#79544A" },
   placeholder: { color: placeholder },
 });

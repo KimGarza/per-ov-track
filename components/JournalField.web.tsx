@@ -46,7 +46,7 @@ export function JournalField({
   const composing = useRef(false);
   const lastSelection = useRef<OffsetRange | undefined>(undefined);
   const metrics = StyleSheet.flatten(style);
-  const { font, ink, highlight } = formatting;
+  const { font, ink, highlight, bold, italic, underline, size } = formatting;
   const base = letteringStyle(formatting);
 
   useLayoutEffect(() => {
@@ -70,25 +70,25 @@ export function JournalField({
     const focused = document.activeElement === editor;
     const selection = focused ? lastSelection.current ?? readSelection(editor) : undefined;
     const content = document.createDocumentFragment();
-    const defaultPaint = letteringStyle({ font, ink, highlight });
+    const defaultPaint = letteringStyle({ font, ink, highlight, bold, italic, underline, size });
     const append = (text: string, paint = defaultPaint) => {
       if (!text) return;
       const span = document.createElement("span");
-      Object.assign(span.style, paint);
+      Object.assign(span.style, { ...paint, fontSize: paint.fontSize === undefined ? "" : paint.fontSize + "px" });
       span.textContent = text;
       content.append(span);
     };
     let position = 0;
     for (const { start, end, ...mark } of runs ?? []) {
       append(value.slice(position, start));
-      append(value.slice(start, end), letteringStyle({ font, ink, highlight, ...mark }));
+      append(value.slice(start, end), letteringStyle({ font, ink, highlight, bold, italic, underline, size, ...mark }));
       position = end;
     }
     append(value.slice(position));
     editor.replaceChildren(content);
     if (selection) writeSelection(editor, selection);
     // Keep the actual editor DOM stable between edits, including during IME composition.
-  }, [value, runs, font, ink, highlight]);
+  }, [value, runs, font, ink, highlight, bold, italic, underline, size]);
 
   const publishSelection = useEffectEvent(() => {
     const editor = node.current;

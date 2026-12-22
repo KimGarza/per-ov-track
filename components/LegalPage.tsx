@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { router, Stack } from 'expo-router';
-import { Pressable, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LegalContent } from './LegalContent';
 import { PrivacyNotice } from './PrivacyNotices';
-import { Text } from './Themed';
+import { ModalCloseButton } from './ModalCloseButton';
 import { useAppTheme } from './ThemeProvider';
 import { SurfaceHeader } from './SurfacePage';
 import type { TermsDocument } from '@/src/services/publishedTerms';
@@ -21,10 +21,7 @@ export function LegalViewer({ terms, health, document, onBack }: {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <SurfaceHeader onBack={back}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close document" onPress={onBack}
-          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={[g.label, { fontSize: 22 }]}>×</Text>
-        </Pressable>
+        <ModalCloseButton label="Close document" onPress={onBack} />
       </SurfaceHeader>
       <ScrollView contentContainerStyle={g.content}>
         {terms ? <LegalContent terms termsDocument={document} /> :

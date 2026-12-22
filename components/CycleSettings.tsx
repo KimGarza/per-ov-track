@@ -93,25 +93,25 @@ export function CycleSettings() {
         <Text style={g.sectionHeading}>Preferences</Text>
         {!!message && <Text accessibilityRole={message === "Cycle settings saved." ? undefined : "alert"} accessibilityLiveRegion="polite" style={message === "Cycle settings saved." ? g.body : g.errorText}>{message}</Text>}
         <Text style={g.caption}>Cycle length counts from one period start to the next. Menstrual duration counts days of bleeding.</Text>
-        <View style={row}>
-          <Text style={g.label}>Show predicted dates</Text>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel="Show predicted dates"
-            accessibilityState={{ checked: predictions, disabled: toggleDisabled }}
-            disabled={toggleDisabled}
-            onPress={() => {
-              void save(true);
-            }}
-            style={{ minHeight: 44, justifyContent: "center", opacity: toggleDisabled ? 0.5 : 1 }}
-          >
+        {([
+          { label: "Show predicted dates", checked: predictions, change: () => save(true) },
+          { label: "Always show pregnancy option", checked: !!onboarding.alwaysShowPregnancy,
+            change: () => patchCycleSettings({ alwaysShowPregnancy: !onboarding.alwaysShowPregnancy }) },
+          { label: "Show pregnancy weeks on Month", checked: !!onboarding.showPregnancyWeeks,
+            change: () => patchCycleSettings({ showPregnancyWeeks: !onboarding.showPregnancyWeeks }) },
+        ]).map(({ label, checked, change }) => <View key={label} style={row}>
+          <Text style={g.label}>{label}</Text>
+          <Pressable accessibilityRole="switch" accessibilityLabel={label}
+            accessibilityState={{ checked, disabled: toggleDisabled }} disabled={toggleDisabled}
+            onPress={() => { void change().catch(error => setMessage(userError(error))); }}
+            style={{ minHeight: 44, justifyContent: "center", opacity: toggleDisabled ? 0.5 : 1 }}>
             <View style={{ width: 46, height: 26, padding: 3, borderRadius: 13, justifyContent: "center",
-              alignItems: predictions ? "flex-end" : "flex-start",
-              backgroundColor: predictions ? theme.colors.primaryAction : theme.colors.muted }}>
+              alignItems: checked ? "flex-end" : "flex-start",
+              backgroundColor: checked ? theme.colors.primaryAction : theme.colors.muted }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: theme.colors.surface }} />
             </View>
           </Pressable>
-        </View>
+        </View>)}
         {(
           [
             ["cycleLength", "Cycle length · days"],

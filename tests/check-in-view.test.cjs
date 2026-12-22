@@ -36,6 +36,7 @@ function render(day, { data, starts = [] } = {}) {
     return output;
   };
   const dependency = (name) => {
+        if (name === "./DecisionDialog") return { DecisionDialog: () => null };
         if (name === "./ThemedInput") return { ThemedInput: ({ value, accessibilityLabel, editable }) => React.createElement("textarea", { "aria-label": accessibilityLabel, defaultValue: value, disabled: editable === false }) };
         if (name === "@/utils/onboarding") return { pregnancyReportForDay: () => undefined, pregnancyReportLabels: () => [] };
         if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };

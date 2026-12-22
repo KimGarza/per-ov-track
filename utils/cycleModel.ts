@@ -58,15 +58,20 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
     && Number.isInteger(periodLength) && periodLength >= 1 && periodLength <= 20 && periodLength < cycleLength;
   const enabled = settingsValid && mode === "cycle";
   const recorded: Anchor[] = [...context.periods, ...context.ovulationAnchors].sort((a, b) => a.day.localeCompare(b.day));
-  const first = recorded[0], latest = recorded.at(-1);
+  const latestPause = pauses.filter(p => p.through && p.through <= today).at(-1);
+  const recoveryEstimate = !activePause && enabled && latestPause?.status === "ended" && latestPause.returnEstimate && latestPause.outcomeDateKnown && latestPause.through &&
+    !recorded.some(a => a.kind === "menstrual" && a.day > latestPause.through!) ? addDays(latestPause.through, 28) : undefined;
+  const anchors = [...recorded, ...(recoveryEstimate && recoveryEstimate <= today
+    ? [{ day: recoveryEstimate, kind: "menstrual" as const, recorded: false }] : [])].sort((a, b) => a.day.localeCompare(b.day));
+  const first = anchors[0], latest = anchors.at(-1);
   const stale = !!latest && daysBetween(latest.day, today) > cycleLength * 2;
   const events: Anchor[] = [];
   const limitFor = (day: string) => {
     const nextPause = pauses.find(p => p.from > day && p.status !== "resolved");
     return nextPause ? addDays(nextPause.from, -1) : horizon;
   };
-  for (let i = 0; i < recorded.length; i++) {
-    const anchor = recorded[i], next = recorded[i + 1];
+  for (let i = 0; i < anchors.length; i++) {
+    const anchor = anchors[i], next = anchors[i + 1];
     events.push(anchor);
     if (!settingsValid || legacyMode !== "cycle") continue;
     const timing = config;
@@ -86,9 +91,6 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
     }
   }
   const excluded = (day: string, kind?: CycleKind) => (config.predictionExclusions ?? []).some(x => day >= x.from && day <= x.through && (!x.kind || x.kind === kind));
-  const latestPause = pauses.filter(p => p.through && p.through <= today).at(-1);
-  const recoveryEstimate = !activePause && enabled && latestPause?.status === "ended" && latestPause.returnEstimate && latestPause.outcomeDateKnown && latestPause.through &&
-    !recorded.some(a => a.day > latestPause.through!) ? addDays(latestPause.through, 28) : undefined;
   const boundaries = events.filter(e => e.kind === "menstrual");
   if (first?.kind === "ovulation") boundaries.unshift(first);
   for (const event of recorded) {

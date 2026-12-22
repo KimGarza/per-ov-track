@@ -1,3 +1,5 @@
+import { PregnancyCalendarMarker } from "./PregnancyCalendarMarker";
+import { pregnancyMarkerLabel, type PregnancyMarker } from "@/utils/pregnancyCalendar";
 import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Themed";
@@ -131,6 +133,8 @@ export function CalendarGrid({
   phaseDays,
   observations = {},
   lutealProgress = {},
+  pregnancyMarkers = {},
+  pregnancyWeek,
   onSelect,
   maxSelectableDate,
   rowHeight: requestedRowHeight,
@@ -143,6 +147,8 @@ export function CalendarGrid({
   onLongSelect?: (day: string, x: number, y: number) => void;
   observations?: Record<string, CycleObservation>;
   lutealProgress?: Record<string, number>;
+  pregnancyMarkers?: Record<string, PregnancyMarker[]>;
+  pregnancyWeek?: (day: string) => number | undefined;
   maxSelectableDate?: string;
   phaseDays?: Record<string, EstimatedPhase>;
   predictedDays?: Record<string, CycleKind>;
@@ -239,6 +245,8 @@ export function CalendarGrid({
             : kind === "ovulation" ? c.onFertile
             : kind === "menstrual" ? c.onPeriod
             : c.calendarInk;
+          const markers = pregnancyMarkers[key] ?? [];
+          const week = pregnancyWeek?.(key);
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
             isToday && "Today",
@@ -258,6 +266,8 @@ export function CalendarGrid({
             other.discharge && "Discharge recorded",
             inRange && "In selected range",
             holidays[key]?.name,
+            ...markers.map(mark => pregnancyMarkerLabel[mark]),
+            week !== undefined && `Pregnancy week ${week}`,
           ]
             .filter(Boolean)
             .join(", ");
@@ -343,6 +353,12 @@ export function CalendarGrid({
                 >
                   {day}
                 </Text>
+                {(markers.length || week !== undefined) ? <View accessible={false} pointerEvents="none"
+                  style={{ position: "absolute", bottom: 0, flexDirection: "row", alignItems: "center", gap: 1, maxWidth: "100%" }}>
+                  {markers.slice(0, 3).map((mark, index) => <PregnancyCalendarMarker key={index} mark={mark} size={10} color={dateColor} />)}
+                  {markers.length > 3 && <Text style={{ color: dateColor, fontSize: 9 }}>+{markers.length - 3}</Text>}
+                  {!markers.length && week !== undefined && <Text style={{ color: dateColor, fontSize: 8 }}>W{week}</Text>}
+                </View> : null}
                 {other.bleeding && <OtherBleedingMarker bleeding={other.bleeding} red={c.todayPeriod} />}
               </Pressable>
               {isToday && (

@@ -1,7 +1,8 @@
+import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
 import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
-import { isAtypicalEntry } from "@/utils/cycleAnchors";
+import { isAtypicalEntry, resumePregnancyPause } from "@/utils/cycleAnchors";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
@@ -48,9 +49,11 @@ function DayEditorForm({
   onClose,
   predictedKind,
   predictionWindow,
+  onOpenPregnancyTracker,
 }: {
   day: string;
   initialField?: keyof JournalEntry;
+  onOpenPregnancyTracker?: () => void;
   onClose: () => void;
   predictedKind?: CycleKind;
   predictionWindow?: { from: string; through: string };
@@ -182,6 +185,8 @@ function DayEditorForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pregnancyOpen, setPregnancyOpen] = useState(false);
+  const [resumePrompt, setResumePrompt] = useState(false);
+  const [resumeError, setResumeError] = useState("");
   const suspicious = kind && (record.kind !== kind || (record.observation?.kind === "menstrual" && observation?.kind === "menstrual" && record.observation.flow !== observation.flow)) ? isAtypicalEntry(data, onboarding, day, kind) : undefined;
   const needsAnchorChoice = !!suspicious && !!kind && (observation?.kind !== "menstrual" || observation.periodPosition !== "start") &&
     (observation?.kind !== "menstrual" && observation?.kind !== "ovulation" || !observation.anchorDecision);
@@ -230,6 +235,10 @@ function DayEditorForm({
     });
   };
 
+  const afterSave = () => {
+    if (past) { setEditing(false); setSaved(true); }
+    else onClose();
+  };
   const save = async () => {
     if (busy || !ready || !editing || future || needsStartChoice || needsAnchorChoice) return;
     setBusy(true);
@@ -252,10 +261,10 @@ function DayEditorForm({
         draft.value.earlierBleeding,
       );
       draft.markSaved();
-      if (past) {
-        setEditing(false);
-        setSaved(true);
-      } else onClose();
+      const start = kind === "menstrual" && observation?.kind === "menstrual" && observation.periodPosition === "start";
+      const alreadyStart = record.kind === "menstrual" && record.observation?.kind === "menstrual" && record.observation.periodPosition === "start";
+      if (start && !alreadyStart && Object.keys(resumePregnancyPause(onboarding, day)).length) setResumePrompt(true);
+      else afterSave();
     } catch (e) {
       setError(
         userError(
@@ -285,6 +294,9 @@ function DayEditorForm({
           {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
           <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
           <Text style={g.caption}>You can log this day when it arrives.</Text>
+          {onOpenPregnancyTracker && (onboarding.alwaysShowPregnancy || onboarding.pregnant ||
+            Object.values(onboarding.pregnancyReports ?? {}).some(report => !report.resolved)) &&
+            <ActionButton onPress={onOpenPregnancyTracker}>View pregnancy tracker</ActionButton>}
         </View>
       </EditSheet>
     );
@@ -547,7 +559,18 @@ function DayEditorForm({
             </Pressable>
           )}
         </View>
-        {pregnancyOpen && <PregnancyMenu day={day} reportMode onClose={() => setPregnancyOpen(false)} />}
+        {resumePrompt && <DecisionDialog title="Resume cycle tracking?"
+          message="You paused tracking in pregnancy mode. Would you like to resume tracking?"
+          cancelLabel="Stay paused" confirmLabel="Resume tracking" error={resumeError} busy={busy}
+          onCancel={() => { setResumePrompt(false); afterSave(); }}
+          onConfirm={() => {
+            setBusy(true); setResumeError("");
+            void changeTrackingSettings(settings => resumePregnancyPause(settings, day))
+              .then(() => { setResumePrompt(false); afterSave(); })
+              .catch(() => setResumeError("Could not resume tracking. Your menstrual log is saved."))
+              .finally(() => setBusy(false));
+          }} />}
+        {pregnancyOpen && <PregnancyMenu day={day} reportMode onOpenTracker={onOpenPregnancyTracker} onClose={() => setPregnancyOpen(false)} />}
         <View style={g.formSection}>
           <FormSectionHeading title="Symptoms" />
           <View style={g.tagRow}>
@@ -740,6 +763,7 @@ function DayEditorForm({
 export function DayEditor(props: {
   day: string;
   initialField?: keyof JournalEntry;
+  onOpenPregnancyTracker?: () => void;
   onClose: () => void;
   predictedKind?: CycleKind;
   predictionWindow?: { from: string; through: string };

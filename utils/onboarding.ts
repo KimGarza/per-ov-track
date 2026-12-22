@@ -1,4 +1,4 @@
-import { parseDate, type CycleData, type CycleKind } from './cycle';
+import type { CycleData, CycleKind } from './cycle';
 import { cycleTimeline } from './cycleModel';
 export type PregnancyIntent = 'trying' | 'struggling' | 'no' | 'pregnant' | 'unsure';
 export type PredictionExclusion = { from: string; through: string; kind?: CycleKind };
@@ -7,10 +7,14 @@ export type PregnancyReport = {
   reason: "late" | "test" | "notPregnant";
   decision: "keep" | "pause" | "pregnant" | "notYet" | "unsure";
   tests?: PregnancyTest[];
+  lateDays?: string[];
+  expectedPeriod?: string;
+  resolved?: boolean;
+  outcome?: "ended" | "cycleResumed";
 };
 export type TrackingPause = {
   from: string; through?: string; status: "pending" | "pregnant" | "ended" | "postpartum" | "resolved";
-  confirmedOn?: string; conception?: string; dueDate?: string; lastPeriod?: string; birthDate?: string;
+  reportKey?: string; confirmedOn?: string; conception?: string; dueDate?: string; lastPeriod?: string; birthDate?: string;
   tests?: PregnancyTest[]; returnEstimate?: boolean; outcomeDateKnown?: boolean; waitForAnchor?: boolean;
   frozenThrough?: string; frozenSettings?: { cycleLength: number; periodLength: number; ovulationDay?: number };
 };
@@ -45,21 +49,44 @@ export type CycleOnboarding = {
   trackingPauses?: TrackingPause[];
   pregnancyTests?: PregnancyTest[];
   pregnancyReports?: Record<string, PregnancyReport>;
+  alwaysShowPregnancy?: boolean;
+  showPregnancyWeeks?: boolean;
 };
-// Legacy records remain visible without duplicating them into new reports
-// until the user deliberately edits that date.
-export function pregnancyReportForDay(settings: CycleOnboarding, day: string): PregnancyReport | undefined {
-  if (settings.pregnancyReports?.[day]) return settings.pregnancyReports[day];
-  const tests = (settings.pregnancyTests ?? []).filter(t => t.day === day);
-  const pause = settings.trackingPauses?.find(p => p.from === day);
-  if (!tests.length && !pause) return undefined;
-  return { reason: tests.length ? "test" : "late", decision: pause?.status === "pregnant" || pause?.status === "postpartum" ? "pregnant" : pause ? "pause" : "keep", ...(tests.length ? { tests } : {}) };
+export function reportLateDays(report: PregnancyReport, start: string) {
+  return report.lateDays ?? (report.reason === "late" ? [start] : []);
 }
+
+export function pregnancyReportKey(settings: CycleOnboarding, day: string, useOpen = false) {
+  const reports = Object.entries(settings.pregnancyReports ?? {}).sort(([a], [b]) => b.localeCompare(a));
+  return reports.find(([key, report]) =>
+    key === day || reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day))?.[0] ??
+    (useOpen ? reports.find(([, report]) => !report.resolved)?.[0] : undefined);
+}
+
+export function pregnancyReportForDay(settings: CycleOnboarding, day: string): PregnancyReport | undefined {
+  const key = pregnancyReportKey(settings, day);
+  const report = key ? settings.pregnancyReports?.[key] : undefined;
+  const tests = [
+    ...Object.values(settings.pregnancyReports ?? {}).flatMap(report => report.tests?.filter(t => t.day === day) ?? []),
+    ...(settings.pregnancyTests ?? []).filter(t => t.day === day),
+  ];
+  const late = !!(key && report && reportLateDays(report, key).includes(day));
+  const pause = settings.trackingPauses?.find(p => p.from === day);
+  if (!late && !tests.length && !pause && !report?.resolved) return undefined;
+  return {
+    ...report, reason: late || !tests.length ? "late" : "test",
+    decision: report?.decision ?? (pause?.status === "pregnant" || pause?.status === "postpartum" ? "pregnant" : pause ? "pause" : "keep"),
+    ...(late ? { lateDays: [day] } : { lateDays: [] }),
+    tests,
+  };
+}
+
 export function pregnancyReportLabels(report?: PregnancyReport) {
   if (!report) return [];
   const decision = { keep: "Keep tracking", pause: "Predictions paused", pregnant: "Pregnancy tracking", notYet: "Not yet · predictions paused", unsure: "Not sure · predictions paused" }[report.decision];
-  return [...(report.reason === "late" ? ["I'm late"] : report.reason === "notPregnant" ? ["Not pregnant"] : []),
-    ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}${report.tests!.length > 1 ? " (" + parseDate(t.day).toLocaleDateString() + ")" : ""}`), decision];
+  return [...(report.lateDays?.length || report.reason === "late" && report.lateDays === undefined ? ["I'm late"] : []),
+    ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}`),
+    report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? "I'm not pregnant" : decision];
 }
 export const defaultOnboarding = (): CycleOnboarding => ({ completed: false, cycleLength: 28, periodLength: 5, profileVersion: 2 });
 export function predictedCalendar(data: CycleData, config: CycleOnboarding, today: string, month: Date): Record<string, CycleKind> {

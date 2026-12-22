@@ -84,8 +84,14 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
     const anchor: CycleAnchor = { day, kind: "menstrual", recorded: true, inferred: !marked, support: linkedEnd && linkedEnd !== day ? [day, linkedEnd] : [day], episodeEnd: linkedEnd ?? day };
     periods.push(anchor);
   }
+  const wait = trackingPauses(config).filter(p => p.through && p.waitForAnchor).at(-1);
+  const eligibleOvulation = (day: string) => {
+    if (!wait?.through || day <= wait.through) return true;
+    return (wait.returnEstimate && wait.outcomeDateKnown && day >= addDays(wait.through, 28)) ||
+      periods.some(period => period.day > wait.through! && period.day <= day);
+  };
   const ovulationDates = [...new Set([...Object.keys(data.days).filter(day => data.days[day] === "ovulation"),
-    ...(config.lastOvulation && !otherContradiction(data, config.lastOvulation) && data.days[config.lastOvulation] !== "menstrual" ? [config.lastOvulation] : [])])].filter(valid).sort();
+    ...(config.lastOvulation && !otherContradiction(data, config.lastOvulation) && data.days[config.lastOvulation] !== "menstrual" ? [config.lastOvulation] : [])])].filter(day => valid(day) && eligibleOvulation(day)).sort();
   const groups: string[][] = [];
   for (const day of ovulationDates) {
     const current = groups.at(-1);
@@ -111,21 +117,28 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
   return { periods, ovulations, bridges };
 }
 
-// A possible-pregnancy pause can end through evidence, without storing a
-// second independent anchor. Recompute after edits/deletions on every device.
-export function effectiveTrackingSettings(data: CycleData, config: CycleOnboarding, today: string): CycleOnboarding {
-  const pending = trackingPauses(config).find(p => p.status === "pending" && !p.through && p.from <= today);
-  if (!pending) return config;
-  const close = (through: string): CycleOnboarding => ({
-    ...config,
-    trackingPauses: config.trackingPauses!.map(p => p === pending
-      ? { ...p, status: "ended", through, returnEstimate: false, waitForAnchor: true, frozenThrough: undefined, frozenSettings: undefined }
-      : p),
-  });
-  const probe = deriveAnchors(data, close(pending.from), today);
-  const first = [...probe.periods, ...probe.ovulations].filter(a => a.day > pending.from && (a.support ?? [a.day]).some(d => d > pending.from && !!data.days[d] && !data.pendingDays?.[d]))
-    .sort((a,b) => a.day.localeCompare(b.day))[0];
-  return first ? close(addDays(first.day, -1)) : config;
+export function resumePregnancyPause(config: CycleOnboarding, day: string, reuseLastCycle = false): Partial<CycleOnboarding> {
+  const open = trackingPauses(config).find(p => !p.through && p.from <= day && (p.status === "pending" || p.status === "pregnant"));
+  const legacy = !config.trackingPauses?.length && (config.pregnant || config.pregnancyIntent === "pregnant");
+  if (!open && !legacy) return {};
+  const through = addDays(day, -1);
+  const previous = (config.trackingPauses ?? []).filter(p => p !== open);
+  if (open && through >= open.from) {
+    previous.push({ ...open, through, status: reuseLastCycle ? "resolved" : "ended",
+      waitForAnchor: !reuseLastCycle, returnEstimate: false, outcomeDateKnown: false,
+      confirmedOn: open.confirmedOn && open.confirmedOn <= through ? open.confirmedOn : undefined });
+  }
+  const reportKey = open?.reportKey ?? open?.confirmedOn ?? open?.from;
+  const report = reportKey ? config.pregnancyReports?.[reportKey] : undefined;
+  return { trackingPauses: previous, pregnant: false,
+    ...(open?.status === "pregnant" && reportKey && report ? {
+      pregnancyReports: { ...config.pregnancyReports, [reportKey]: { ...report, resolved: true, outcome: "cycleResumed" as const } },
+    } : {}),
+    ...(config.pregnancyIntent === "pregnant" ? { pregnancyIntent: "unsure" as const } : {}) };
+}
+
+export function effectiveTrackingSettings(_data: CycleData, config: CycleOnboarding, _today: string): CycleOnboarding {
+  return config;
 }
 
 export function isAtypicalEntry(data: CycleData, config: CycleOnboarding, day: string, kind: CycleKind) {

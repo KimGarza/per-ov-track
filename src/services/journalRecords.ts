@@ -5,10 +5,10 @@ import type { JournalRecord } from "@/utils/journalFormatting";
 export const pageKey = (day: string, slot: number) => `journal:${day}:${slot}`;
 
 export function pagesIn(record: JournalRecord): Record<number, DiaryPage> {
-  const { title, dated, titleFonts, entryFonts, contentsStyle, font, ink, highlight, pages } = record.format;
+  const { title, dated, displayDate, titleFonts, entryFonts, contentsStyle, font, ink, highlight, pages } = record.format;
   const result: Record<number, DiaryPage> = { ...pages };
   if (record.entry || title || dated) result[1] = {
-    entry: record.entry, title: title ?? "", dated, titleFonts, entryFonts, contentsStyle,
+    entry: record.entry, title: title ?? "", dated, displayDate, titleFonts, entryFonts, contentsStyle,
     style: { font, ink, highlight },
   };
   return result;

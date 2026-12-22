@@ -38,12 +38,16 @@ export function otherSymptoms(observation?: CycleObservation): {
 }
 export type JournalEntry = { mood: string; symptoms: string; notes: string };
 export type DiaryTextRun = { start: number; end: number } & Partial<DiaryFormatting>;
-export type DiaryPageMetadata = { dated?: boolean; contentsStyle?: DiaryFormatting; titleFonts?: DiaryTextRun[]; entryFonts?: DiaryTextRun[] };
+export type DiaryPageMetadata = { dated?: boolean; displayDate?: string; contentsStyle?: DiaryFormatting; titleFonts?: DiaryTextRun[]; entryFonts?: DiaryTextRun[] };
 export type DiaryPage = { entry: string; title: string; style?: DiaryFormatting } & DiaryPageMetadata;
 export type DiaryFormatting = {
-  font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript";
+  font: "theme" | "CormorantGaramond" | "SpaceMono" | "system" | "Kalam" | "DancingScript" | "Allura" | "PatrickHand";
   ink: "text" | "rose" | "olive" | "pink" | "plum" | "violet";
-  highlight: "none" | "rose" | "sage";
+  highlight: "none" | "rose" | "sage" | "purple" | "blue";
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  size?: number;
 };
 export type DiaryStyle = DiaryFormatting & DiaryPageMetadata & {
   title?: string;

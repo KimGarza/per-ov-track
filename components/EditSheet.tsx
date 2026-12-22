@@ -1,3 +1,4 @@
+import { ModalCloseButton } from "./ModalCloseButton";
 import { HistoryModal } from "./HistoryModal";
 import { BackButton } from "./SurfacePage";
 import type { PropsWithChildren, ReactNode } from 'react';
@@ -18,7 +19,7 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
               <Text accessibilityRole="header" style={dateHeader ? g.dateHeading : [g.heading, { fontSize: 30 }]}>{title}</Text>
               {eyebrow && <Text style={[g.eyebrow, { textAlign: dateHeader ? 'center' : 'left' }]}>{eyebrow}</Text>}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close editor" disabled={busy} onPress={onClose} style={{ padding: theme.spacing.sm, minWidth: theme.layout.touchTarget, minHeight: theme.layout.touchTarget, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.text, fontSize: 26 }}>×</Text></Pressable>
+            <ModalCloseButton label="Close editor" disabled={busy} onPress={onClose} />
           </View>
           <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingRight: 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
           {footer && <View style={{ marginTop: theme.spacing.sm }}>{footer}</View>}

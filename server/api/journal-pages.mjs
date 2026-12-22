@@ -1,4 +1,4 @@
-export const journalLimits = { lastPage: 24, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
+export const journalLimits = { lastPage: 1000, pageLength: 3000, titleLength: 80, extraJsonLength: 12000 };
 
 const defaultFormatting = { font: "theme", ink: "text", highlight: "none" };
 
@@ -11,7 +11,7 @@ export function validBookPages(pages) {
   if (pages === undefined) return true;
   if (!pages || typeof pages !== "object" || Array.isArray(pages)) return false;
   return Object.entries(pages).every(([slot, page]) =>
-    /^[1-9]\d?$/.test(slot) && Number(slot) <= journalLimits.lastPage &&
+    /^[1-9]\d{0,3}$/.test(slot) && Number(slot) <= journalLimits.lastPage &&
     page && typeof page === "object" && !Array.isArray(page) &&
     Object.keys(page).every(key => key === "number" || key === "modifiedAt") &&
     Number.isSafeInteger(page.number) && page.number > 0 &&
@@ -73,7 +73,7 @@ export function journalSlots(document) {
   return [
     ...(hasJournal(document?.diary, first) ? [1] : []),
     ...Object.keys(style?.pages ?? {}).filter(slot =>
-      /^[1-9]\d?$/.test(slot) && Number(slot) >= 2 && Number(slot) <= journalLimits.lastPage).map(Number),
+      /^[1-9]\d{0,3}$/.test(slot) && Number(slot) >= 2 && Number(slot) <= journalLimits.lastPage).map(Number),
   ];
 }
 
