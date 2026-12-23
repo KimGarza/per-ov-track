@@ -1,4 +1,7 @@
-import { Link } from 'expo-router';
+import { Link, Redirect } from 'expo-router';
+import { useAuth } from '@/src/providers/AuthProvider';
+import { useSubscription } from '@/src/providers/SubscriptionProvider';
+import { entryRoute } from '@/src/services/entryRoute';
 import { SurfacePage } from '@/components/SurfacePage';
 import { StyleSheet } from 'react-native';
 
@@ -7,6 +10,9 @@ import { Text, View } from '@/components/Themed';
 
 export default function NotFoundScreen() {
   const { theme } = useAppTheme();
+  const destination = entryRoute(useAuth());
+  const { canEnter } = useSubscription();
+  if (destination !== "subscribe" || !canEnter) return <Redirect href={`/${destination}`} />;
   return (
     <SurfacePage>
       <View style={[styles.container, { backgroundColor: theme.colors.surface }]}>

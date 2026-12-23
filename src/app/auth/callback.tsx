@@ -5,17 +5,20 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { defaultStyles, defaultTheme } from '@/constants/Theme';
 import { useAuth } from '@/src/providers/AuthProvider';
+import { entryRoute } from '@/src/services/entryRoute';
 
 if (Platform.OS === 'web') WebBrowser.maybeCompleteAuthSession();
 
 export default function AuthCallback() {
   const router = useRouter();
-  const { ready, session } = useAuth();
+  const auth = useAuth();
+  const { ready, session } = auth;
+  const destination = entryRoute(auth);
   const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
-    if (ready && session) router.replace('/');
-  }, [ready, session, router]);
+    if (ready && session) router.replace(`/${destination}`);
+  }, [ready, session, router, destination]);
 
   useEffect(() => {
     if (!ready || session) return;

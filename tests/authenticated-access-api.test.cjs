@@ -242,10 +242,20 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       ).statusCode,
       402,
     );
-    assert.equal(
-      (await invoke('GET', '/cycle/profile', {}, { active: true })).statusCode,
-      402,
-    );
+    const protectedCycle = await invoke('GET', '/cycle/profile', {}, { active: true });
+    assert.equal(protectedCycle.statusCode, 402);
+    assert.deepEqual(JSON.parse(protectedCycle.body), { error: 'SUBSCRIPTION_REQUIRED' });
+
+    context.verifyAndSaveAccess = async () => ({ active: false, billingVerificationUnavailable: true });
+    try {
+      assert.equal((await invoke('GET', '/cycle/profile')).statusCode, 503);
+      assert.equal((await invoke('POST', '/billing/choose-later')).statusCode, 503);
+      const unavailable = await invoke('GET', '/billing/status');
+      assert.equal(unavailable.statusCode, 200);
+      assert.equal(JSON.parse(unavailable.body).billingVerificationUnavailable, true);
+    } finally {
+      context.verifyAndSaveAccess = access.verifyAndSaveAccess;
+    }
     assert.equal(
       JSON.parse(
         (

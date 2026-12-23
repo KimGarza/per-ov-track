@@ -1,5 +1,6 @@
 import { defaultStyles, defaultTheme } from "@/constants/Theme";
 import { reportError } from "@/src/services/diagnostics";
+import { entryRoute } from "@/src/services/entryRoute";
 import type { ErrorBoundaryProps } from "expo-router";
 import { SyncProvider } from "@/src/providers/SyncProvider";
 import {
@@ -108,6 +109,8 @@ function RootLayoutNav() {
   const textured = name === "grace";
   const { ready, session, termsAccepted, accountPending } = useAuth();
   const { canEnter } = useSubscription();
+  const destination = entryRoute({ session, termsAccepted, accountPending });
+  const accountReady = destination === "subscribe";
   if (!ready)
     return (
       <View style={[defaultStyles.screen, { justifyContent: "center" }]}>
@@ -142,31 +145,31 @@ function RootLayoutNav() {
             name="delete-account"
             options={{ title: "Account deletion" }}
           />
-          <Stack.Protected guard={!!session && termsAccepted && canEnter && !session.namePromptPending}>
+          <Stack.Protected guard={accountReady && canEnter} redirectTo={destination}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen
               name="cloud-check"
               options={{ title: "Cloud connection test" }}
             />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && termsAccepted && !accountPending && !!session.namePromptPending}>
+          <Stack.Protected guard={destination === "preferred-name"} redirectTo={destination}>
             <Stack.Screen name="preferred-name" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && termsAccepted && !session.namePromptPending}>
+          <Stack.Protected guard={accountReady} redirectTo={destination}>
             <Stack.Screen name="cycle-intro" options={{ headerShown: false }} />
             <Stack.Screen name="subscribe" options={{ headerShown: false }} />
             <Stack.Screen name="support" options={{ title: "Help & Support" }} />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && !accountPending}>
+          <Stack.Protected guard={!!session && !accountPending} redirectTo={destination}>
             <Stack.Screen name="account" options={{ title: "My Account" }} />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && !termsAccepted && !accountPending}>
+          <Stack.Protected guard={destination === "terms-consent"} redirectTo={destination}>
             <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={!!session && accountPending}>
+          <Stack.Protected guard={destination === "account-check"} redirectTo={destination}>
             <Stack.Screen name="account-check" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={!session}>
+          <Stack.Protected guard={!session} redirectTo={destination}>
             <Stack.Screen name="sign-in" options={{ headerShown: false }} />
             <Stack.Screen name="sign-up" options={{ headerShown: false }} />
             <Stack.Screen name="verify-email" options={{ headerShown: false }} />
@@ -181,7 +184,7 @@ function RootLayoutNav() {
             <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
           </Stack.Protected>
           <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-          <Stack.Protected guard={!!session && termsAccepted && canEnter && !session.namePromptPending}>
+          <Stack.Protected guard={accountReady && canEnter} redirectTo={destination}>
             <Stack.Screen name="modal" options={{ presentation: "modal" }} />
           </Stack.Protected>
         </Stack>
