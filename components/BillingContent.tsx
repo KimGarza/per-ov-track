@@ -1,6 +1,7 @@
 import { HistoryModal } from "./HistoryModal";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
+import { usesLocalBillingSimulation } from "@/src/services/developmentAccess";
 import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
@@ -22,6 +23,15 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
 import { StoreBillingActions } from "./StoreBillingActions";
+async function submitPreview(token: string, change: { plan: "monthly" | "annual" } | { action: "cancel" | "end" }) {
+  if (!usesLocalBillingSimulation()) return apiPost("/billing/dev-preview", change, { token });
+  const response = await fetch("/dev/billing-preview", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+  if (!response.ok) throw new Error("Developer preview authorization is unavailable.");
+}
+
 export function BillingContent({ paywall = false, trialOption, previewShortcut }: { paywall?: boolean; trialOption?: ReactNode; previewShortcut?: ReturnType<typeof useDevShortcut> }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
@@ -50,7 +60,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
     try {
       const current = await refreshSession(session);
       if (!current) throw new Error("Sign in again to preview a subscription.");
-      await apiPost("/billing/dev-preview", { plan }, { token: current.idToken });
+      await submitPreview(current.idToken, { plan });
       const verified = await refresh(true);
       if (mounted.current) setMessage(verified?.previewPlan === plan
         ? "Thank you! Your subscription is active." : "Could not confirm access. Try again.");
@@ -70,7 +80,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
     try {
       const current = await refreshSession(session);
       if (!current) throw new Error("Sign in again to update your subscription.");
-      await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
+      await submitPreview(current.idToken, { action });
       await refresh(true);
       if (action === "end") {
         shortcut.close();

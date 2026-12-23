@@ -1,0 +1,6 @@
+# Dev billing testing
+
+- Ordinary Android dev and stage store builds disable Google Play purchases. Debug builds can use RevenueCat Test Store. For actual Play checkout, build with `store-development-play-license-test` or `store-staging-play-license-test`. Distribute those builds only to Google Play license testers and verify the purchase sheet shows a test payment method before confirming.
+- The localhost shortcut opens the preview controls. For simulated purchases, configure a matching private `DEV_PREVIEW_BRIDGE_SECRET` in the GitHub dev environment and the local Expo server environment. Use a randomly generated server-only value. Do not add an `EXPO_PUBLIC_` prefix. The local bridge signs a short-lived proof tied to the authenticated request.
+- For mobile dev preview, assign the Cognito group `crimson-dev-billing-testers` in the dev user pool to the testers allowed to mutate previews. A fresh login is needed for a group change to reach the app. Stage and prod cannot use dev previews.
+- Configure `REVENUECAT_TEST_CUSTOMER_ID` for stage and prod with an existing test customer unique to each expected RevenueCat project. Keep a recognized test entitlement active on those fixtures. The deployment checks that the configured project returns the expected fixture and that stage accepts it while prod rejects it. Dev runs the check when a fixture is configured.

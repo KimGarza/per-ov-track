@@ -319,3 +319,27 @@ test("test results are dated history and a manually logged period only resumes a
   assert.equal(cycleTimeline(logs, resumed, today, month).anchor, "2026-10-05");
   assert.equal(resumed.pregnancyReports["2026-09-27"].tests.length, 2);
 });
+
+test("pregnancy visibility does not close an open report; the first new period closes a possible report", () => {
+  const { pregnancyTrackerVisible, applyMenstrualStartToPregnancy } = load("utils/cycleAnchors.ts");
+  const { pregnancyReportKey } = load("utils/onboarding.ts");
+  const key = "2026-09-01";
+  const report = { reason: "test", decision: "keep", tests: [
+    { day: key, result: "negative" }, { day: "2026-09-22", result: "positive" },
+  ] };
+  const settings = { ...config, showPregnancyTracker: false, pregnancyReports: { [key]: report } };
+  assert.equal(pregnancyTrackerVisible(settings, data()), false);
+  assert.equal(pregnancyReportKey(settings, "2026-09-23", true), key);
+  const patch = applyMenstrualStartToPregnancy(settings, "2026-10-01", data());
+  assert.equal(patch.showPregnancyTracker, false);
+  assert.equal(patch.pregnancyReports[key].outcome, "cycleResumed");
+  assert.equal(patch.pregnancyReports[key].tests, report.tests);
+});
+
+test("only the first recorded period after pregnancy loss automatically hides the tracker", () => {
+  const { applyMenstrualStartToPregnancy } = load("utils/cycleAnchors.ts");
+  const settings = { ...config, showPregnancyTracker: true,
+    trackingPauses: [{ from: "2026-05-01", through: "2026-09-01", status: "ended", waitForAnchor: true, outcomeDateKnown: true }] };
+  assert.equal(applyMenstrualStartToPregnancy(settings, "2026-09-29", data()).showPregnancyTracker, false);
+  assert.equal(applyMenstrualStartToPregnancy(settings, "2026-10-27", start(data(), "2026-09-29")).showPregnancyTracker, undefined);
+});

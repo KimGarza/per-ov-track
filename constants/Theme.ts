@@ -196,6 +196,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   authDivider: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
   dividerLine: { flex: 1, height: 1, backgroundColor: theme.colors.border },
   interactionFocus: { outlineColor: theme.colors.primaryAction, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 3 },
+  buttonInteraction: { borderColor: theme.colors.rose, borderWidth: 2 },
   interactionHover: { borderColor: theme.colors.rose },
   authButton: { minHeight: theme.auth.buttonHeight, borderRadius: theme.auth.buttonRadius, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, justifyContent: 'center', paddingHorizontal: theme.spacing.md },
   authButtonPrimary: { backgroundColor: theme === themes.sanctuary ? theme.colors.primaryAction : theme.colors.rose, borderColor: theme.colors.rose },

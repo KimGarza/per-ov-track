@@ -1,3 +1,4 @@
+import { pregnancyTrackerVisible } from "@/utils/cycleAnchors";
 import { ThemedInput } from "./ThemedInput";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -95,8 +96,8 @@ export function CycleSettings() {
         <Text style={g.caption}>Cycle length counts from one period start to the next. Menstrual duration counts days of bleeding.</Text>
         {([
           { label: "Show predicted dates", checked: predictions, change: () => save(true) },
-          { label: "Always show pregnancy option", checked: !!onboarding.alwaysShowPregnancy,
-            change: () => patchCycleSettings({ alwaysShowPregnancy: !onboarding.alwaysShowPregnancy }) },
+          { label: "Show pregnancy tracker", checked: pregnancyTrackerVisible(onboarding, data),
+            change: () => patchCycleSettings({ showPregnancyTracker: !pregnancyTrackerVisible(onboarding, data) }) },
           { label: "Show pregnancy weeks on Month", checked: !!onboarding.showPregnancyWeeks,
             change: () => patchCycleSettings({ showPregnancyWeeks: !onboarding.showPregnancyWeeks }) },
         ]).map(({ label, checked, change }) => <View key={label} style={row}>

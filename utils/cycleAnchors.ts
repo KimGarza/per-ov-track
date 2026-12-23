@@ -137,6 +137,51 @@ export function resumePregnancyPause(config: CycleOnboarding, day: string, reuse
     ...(config.pregnancyIntent === "pregnant" ? { pregnancyIntent: "unsure" as const } : {}) };
 }
 
+export function pregnancyTrackerVisible(settings: CycleOnboarding, data: CycleData) {
+  if (settings.showPregnancyTracker !== undefined) return settings.showPregnancyTracker;
+  const latest = settings.trackingPauses?.at(-1);
+  return Boolean(settings.alwaysShowPregnancy || settings.pregnant || settings.postpartum ||
+    settings.pregnancyIntent === "pregnant" || (latest && !latest.through) ||
+    (latest?.status === "ended" && latest.outcomeDateKnown && latest.through &&
+      !Object.entries(data.observations ?? {}).some(([day, value]) =>
+        day > latest.through! && value.kind === "menstrual" && value.periodPosition === "start")) ||
+    Object.values(settings.pregnancyReports ?? {}).some(report => !report.resolved));
+}
+
+export function applyMenstrualStartToPregnancy(settings: CycleOnboarding, day: string, before: CycleData): Partial<CycleOnboarding> {
+  const pauses = trackingPauses(settings);
+  const open = pauses.find(pause => !pause.through);
+  if (open?.status === "pregnant" ||
+      (!pauses.length && (settings.pregnant || settings.postpartum || settings.pregnancyIntent === "pregnant"))) return {};
+  const reports = { ...settings.pregnancyReports };
+  const closed = Object.entries(reports).filter(([key, report]) =>
+    !report.resolved && report.decision !== "pregnant" && day > key &&
+    (report.tests ?? []).every(test => test.day < day) &&
+    (report.lateDays ?? []).every(lateDay => lateDay < day));
+  const latest = pauses.at(-1);
+  const outcomeDay = latest?.status === "postpartum"
+    ? latest.birthDate ?? latest.outcomeRecordedOn
+    : latest?.status === "ended" && (latest.outcomeRecordedOn || latest.outcomeDateKnown) ? latest.through : undefined;
+  const afterEnding = outcomeDay && day > outcomeDay &&
+    !Object.entries(before.observations ?? {}).some(([date, value]) => date > outcomeDay &&
+      value.kind === "menstrual" && value.periodPosition === "start" && value.bleedingType !== "spotting" && !before.pendingDays?.[date]);
+  if (open?.status === "postpartum" && !afterEnding) return {};
+  if (!closed.length && !afterEnding && !(open?.status === "pending" && day > open.from)) return {};
+  for (const [key, report] of closed) reports[key] = { ...report, resolved: true, outcome: "cycleResumed" };
+  const resumed = open?.status === "pending" && day > open.from ? resumePregnancyPause(settings, day) : {};
+  return {
+    ...resumed,
+    ...(afterEnding && open?.status === "postpartum" ? {
+      trackingPauses: pauses.map(pause => pause === open
+        ? { ...pause, status: "ended" as const, through: addDays(day, -1), waitForAnchor: true }
+        : pause),
+      postpartum: false, breastfeeding: false,
+    } : {}),
+    ...(closed.length ? { pregnancyReports: reports } : {}),
+    showPregnancyTracker: false,
+  };
+}
+
 export function effectiveTrackingSettings(_data: CycleData, config: CycleOnboarding, _today: string): CycleOnboarding {
   return config;
 }

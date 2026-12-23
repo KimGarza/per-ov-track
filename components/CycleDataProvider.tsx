@@ -5,6 +5,7 @@ import {
   useCallback,
   type PropsWithChildren,
 } from "react";
+import { applyMenstrualStartToPregnancy } from "@/utils/cycleAnchors";
 import { blockedCalendarReviews, blockedCycleKeys, type DraftCommit, type Store } from "@/src/services/sync/engine";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import {
@@ -89,6 +90,12 @@ function useCycleState() {
         const patched = { ...oldSettings, ...(typeof settingsPatch === "function" ? settingsPatch(oldSettings, before) : settingsPatch) };
         for (const day of changedDates(before, next)) {
           const o = next.observations?.[day];
+          const previous = before.observations?.[day];
+          if (next.days[day] === "menstrual" && !next.pendingDays?.[day] &&
+              o?.kind === "menstrual" && o.periodPosition === "start" && o.bleedingType !== "spotting" &&
+              (previous?.kind !== "menstrual" || previous.periodPosition !== "start" || before.pendingDays?.[day])) {
+            Object.assign(patched, applyMenstrualStartToPregnancy(patched, day, before));
+          }
           if (patched.lastPeriodStart === day && before.days[day] === "menstrual" &&
               (next.days[day] !== "menstrual" || o?.kind !== "menstrual" || o.periodPosition !== "start")) {
             delete patched.lastPeriodStart; delete patched.lastPeriodApproximate;
@@ -312,7 +319,7 @@ function useCycleState() {
       past(day);
       if (!next.days[day] && !next.observations?.[day]) {
         next = applyLoggedRange(next, kind, day, day, dateKey(new Date()), kind === "menstrual"
-          ? { kind, bleedingType: "period" } : { kind });
+          ? { kind, bleedingType: "period", ...(day === dates[0] ? { periodPosition: "start" as const } : {}) } : { kind });
       }
     }
     return next;

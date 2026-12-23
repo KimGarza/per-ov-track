@@ -11,7 +11,9 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 export function billingTestMode() {
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
   const nonProduction = environment === 'dev' || environment === 'stage';
-  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true') return 'store-sandbox';
+  const dedicatedPlayTest = process.env.EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST === 'true';
+  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true' &&
+      (Platform.OS !== 'android' || dedicatedPlayTest)) return 'store-sandbox';
   return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
 }
 function billingKey() {

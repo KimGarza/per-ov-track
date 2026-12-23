@@ -58,7 +58,7 @@ async function setPermanentPassword(client, username, password) {
 }
 export async function handler(event) {
   if (event.requestContext) throw new Error('IAM invocation required');
-  if (event.operation === 'billing' || event.operation === 'billing-deletion') {
+  if (['billing', 'billing-deletion', 'billing-health'].includes(event.operation)) {
     if (event.operation === 'billing-deletion' && process.env.APP_ENV !== 'prod')
       throw new Error('Real subscription cancellation is unavailable outside production');
     if (typeof event.billingId !== 'string' || event.billingId.length > 200)
@@ -68,6 +68,14 @@ export async function handler(event) {
         SecretId: process.env.REVENUECAT_SECRET_ARN,
       }),
     );
+    if (event.operation === 'billing-health') {
+      const options = { userId: event.billingId, apiKey: JSON.parse(secret.SecretString).apiKey };
+      const test = await fetchBillingStatus({ ...options, testOnly: true });
+      const environment = await fetchBillingStatus({
+        ...options, testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
+      });
+      return { test: test.active && test.sandbox === true, active: environment.active };
+    }
     return (event.operation === 'billing-deletion' ? cancelDeletedAccountRenewals : fetchBillingStatus)({
       userId: event.billingId,
       apiKey: JSON.parse(secret.SecretString).apiKey,
