@@ -19,7 +19,7 @@ async function server() {
     [uid],
   );
   await db.query(
-    "UPDATE subscription_access SET active=true,expires_at=NOW()+INTERVAL '1 day',verified_until=NOW()+INTERVAL '1 day' WHERE user_id=$1",
+    "UPDATE subscription_access SET active=true,is_sandbox=true,expires_at=NOW()+INTERVAL '1 day',verified_until=NOW()+INTERVAL '1 day' WHERE user_id=$1",
     [uid],
   );
   const adapter = {
