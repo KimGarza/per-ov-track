@@ -1,4 +1,5 @@
 import { notificationDelivery } from './notification-delivery.mjs';
+import { allowsDevPreviewWrite } from "./dev-preview-proof.mjs";
 import { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
 import { deliverAccountNotifications } from './account-notifications.mjs';
 import { savePreferredName } from './account-profile.mjs';
@@ -157,6 +158,21 @@ export async function handler(event) {
       headers: { 'cache-control': 'no-store' },
       body: '',
     };
+  }
+  if (event?.internalOperation === 'billing-health' && !event.requestContext) {
+    const environment = process.env.APP_ENV;
+    if (!['dev', 'stage', 'prod'].includes(environment) ||
+        typeof event.fixtureId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(event.fixtureId))
+      return json(400, { error: 'Invalid billing test fixture' });
+    try {
+      const result = await relay('billing-health', { billingId: event.fixtureId });
+      if (!result.test || result.active !== (environment !== 'prod'))
+        return json(503, { error: 'Billing fixture or environment mismatch' });
+      return json(200, { status: 'ok' });
+    } catch (error) {
+      console.error('Billing configuration check failed', { name: error?.name });
+      return json(503, { error: 'Billing configuration unavailable' });
+    }
   }
   if (event?.internalOperation === 'dev-account-reset' && !event.requestContext) {
     if (process.env.APP_ENV !== 'dev' || process.env.DB_NAME !== 'crimrhyth_dev' ||
@@ -428,6 +444,8 @@ export async function handler(event) {
       const consent = await termsStatus(db, userId);
       if (!consent.termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
       if (method === 'GET') return json(200, await readPreview());
+      if (!allowsDevPreviewWrite(event, claims['cognito:groups'], process.env.DEV_PREVIEW_BRIDGE_SECRET))
+        return json(403, { error: 'Developer preview authorization required' });
       let input;
       try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid plan' }); }
       if (input.action === 'cancel' || input.action === 'end') {

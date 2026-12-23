@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
-function fixture(platform = 'android', key = 'public-test-key', environment = 'prod', debug = false, storeSandbox = false) {
+function fixture(platform = 'android', key = 'public-test-key', environment = 'prod', debug = false, storeSandbox = false, licenseTest = false) {
   let configured = false, identity;
   const calls = [];
   const sdk = {
@@ -23,7 +23,7 @@ function fixture(platform = 'android', key = 'public-test-key', environment = 'p
   const exports = {};
   const source = fs.readFileSync(require('node:path').join(__dirname, '../src/services/billing.ts'), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
-    exports, __DEV__: debug, process: { env: { EXPO_PUBLIC_APP_ENV: environment, EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: key, EXPO_PUBLIC_REVENUECAT_IOS_KEY: key, EXPO_PUBLIC_REVENUECAT_TEST_KEY: key, EXPO_PUBLIC_BILLING_STORE_SANDBOX: String(storeSandbox) } },
+    exports, __DEV__: debug, process: { env: { EXPO_PUBLIC_APP_ENV: environment, EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: key, EXPO_PUBLIC_REVENUECAT_IOS_KEY: key, EXPO_PUBLIC_REVENUECAT_TEST_KEY: key, EXPO_PUBLIC_BILLING_STORE_SANDBOX: String(storeSandbox), EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST: String(licenseTest) } },
     require: name => name === 'react-native' ? { Platform: { OS: platform } } : name === 'expo-constants' ? { default: { executionEnvironment: 'standalone' }, ExecutionEnvironment: { StoreClient: 'storeClient' } } : { __esModule: true, default: sdk },
   });
   return { billing: exports, calls };
@@ -75,10 +75,18 @@ test('debug builds use Test Store and release builds reject Test Store keys', as
   }
 });
 
+test('ordinary Android test builds cannot initiate Google Play checkout', async () => {
+  for (const env of ['dev', 'stage']) {
+    const { billing, calls } = fixture('android', 'goog_key', env, false, true);
+    await assert.rejects(billing.buyPackage('tester', { identifier: 'monthly' }));
+    assert.equal(calls.length, 0);
+  }
+});
+
 test('dev and stage store builds purchase with their platform SDK key', async () => {
   for (const env of ['dev', 'stage']) {
     for (const [platform, key] of [['android', 'goog_key'], ['ios', 'appl_key']]) {
-      const { billing, calls } = fixture(platform, key, env, false, true);
+      const { billing, calls } = fixture(platform, key, env, false, true, platform === "android");
       assert.equal(billing.billingTestMode(), 'store-sandbox');
       await billing.buyPackage('user-a', { identifier: 'monthly' });
       assert.equal(calls.key, key);

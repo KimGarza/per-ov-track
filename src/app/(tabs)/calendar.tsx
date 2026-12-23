@@ -1,3 +1,4 @@
+import { pregnancyTrackerVisible } from "@/utils/cycleAnchors";
 import { pregnancyCalendar, pregnancyWeek } from "@/utils/pregnancyCalendar";
 import { useOverlayHistory } from "@/hooks/useOverlayHistory";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -139,13 +140,7 @@ export default function HomeScreen() {
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
   const pregnancyDatesByDay = useMemo(() => pregnancyCalendar(onboarding), [onboarding]);
-  const latestPregnancy = onboarding.trackingPauses?.at(-1);
-  const showPregnancy = onboarding.alwaysShowPregnancy || onboarding.pregnant || onboarding.postpartum ||
-    onboarding.pregnancyIntent === "pregnant" || (latestPregnancy && !latestPregnancy.through) ||
-    (latestPregnancy?.status === "ended" && latestPregnancy.outcomeDateKnown &&
-      !Object.entries(data.observations ?? {}).some(([day, value]) => day > latestPregnancy.through! &&
-        value.kind === "menstrual" && value.periodPosition === "start")) ||
-    Object.values(onboarding.pregnancyReports ?? {}).some(report => !report.resolved);
+  const showPregnancy = pregnancyTrackerVisible(onboarding, data);
   const schedule = useMemo(() => cycleSchedule(data, onboarding, today), [data, onboarding, today]);
   const historyStart = useMemo(() => calendarHistoryStart(profile?.accountCreatedAt, data, today), [profile?.accountCreatedAt, data, today]);
   const currentCycle = schedule.ranges.find(range => range.start <= today && range.through >= today);

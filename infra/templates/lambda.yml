@@ -10,6 +10,10 @@ Parameters:
     Default: ''
     NoEcho: true
     Description: Optional verified test recipient for dev account notifications.
+  DevPreviewBridgeSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
   RevenueCatSecretArn:
     Type: String
     Default: ''
@@ -151,6 +155,7 @@ Resources:
         Variables:
           APP_ENV: !Ref env
           EXTERNAL_RELAY_NAME: !Ref ExternalRelay
+          DEV_PREVIEW_BRIDGE_SECRET: !If [IsDevelopment, !Ref DevPreviewBridgeSecret, '']
           FREE_ACCESS_SECRET_ARN: !Ref FreeAccessIdentityKey
           REVENUECAT_MONTHLY_PRODUCT_ID: !Ref RevenueCatMonthlyProductId
           REVENUECAT_ANNUAL_PRODUCT_ID: !Ref RevenueCatAnnualProductId

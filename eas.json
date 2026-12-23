@@ -96,6 +96,18 @@
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
       }
+    },
+    "store-development-play-license-test": {
+      "extends": "store-development",
+      "env": {
+        "EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST": "true"
+      }
+    },
+    "store-staging-play-license-test": {
+      "extends": "store-staging",
+      "env": {
+        "EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST": "true"
+      }
     }
   },
   "submit": {
@@ -118,6 +130,12 @@
     },
     "store-staging": {
       "extends": "store-development"
+    },
+    "store-development-play-license-test": {
+      "extends": "store-development"
+    },
+    "store-staging-play-license-test": {
+      "extends": "store-staging"
     }
   }
 }

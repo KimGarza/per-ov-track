@@ -1,5 +1,5 @@
 import { DecisionDialog } from "./DecisionDialog";
-import { resumePregnancyPause } from "@/utils/cycleAnchors";
+import { applyMenstrualStartToPregnancy, resumePregnancyPause } from "@/utils/cycleAnchors";
 import { DatePickerDialog, DatePickerField } from "./DatePickerDialog";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
@@ -100,7 +100,7 @@ export function CycleEditor({
             ? { kind, mucus }
             : undefined,
       );
-      if (kind === "menstrual" && position === "start" && Object.keys(resumePregnancyPause(onboarding, range.start)).length) setResumeDate(range.start);
+      if (kind === "menstrual" && position === "start" && !Object.keys(applyMenstrualStartToPregnancy(onboarding, range.start, data)).length && Object.keys(resumePregnancyPause(onboarding, range.start)).length) setResumeDate(range.start);
       setMessage(
         `${dates.length} ${dates.length === 1 ? "day" : "days"} ${kind ? "saved" : "cleared"}. Choose another range or switch to the other marking.`,
       );

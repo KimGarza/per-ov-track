@@ -612,6 +612,7 @@ jobs:
           ARTIFACT_KEY: ${{ steps.api_artifact.outputs.key }}
           REVENUECAT_SECRET_ARN: ${{ vars.REVENUECAT_SECRET_ARN }}
           DEV_NOTIFICATION_INBOX: ${{ secrets.DEV_NOTIFICATION_INBOX }}
+          DEV_PREVIEW_BRIDGE_SECRET: ${{ secrets.DEV_PREVIEW_BRIDGE_SECRET }}
         run: |
           set -euo pipefail
           STACK="crimrhyth-$TARGET_ENV-lambda"
@@ -651,7 +652,7 @@ jobs:
           done
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/lambda-params.json")
           if [[ "$TARGET_ENV" == "dev" ]]; then
-            parameters+=("DevNotificationInbox=$DEV_NOTIFICATION_INBOX")
+            parameters+=("DevNotificationInbox=$DEV_NOTIFICATION_INBOX" "DevPreviewBridgeSecret=$DEV_PREVIEW_BRIDGE_SECRET")
           fi
           echo "Deploying $STACK using infra/templates/lambda.yml"
           aws cloudformation deploy \
@@ -695,6 +696,25 @@ jobs:
             echo "::warning::RDS has not applied TLS enforcement. Check the DB parameter group for pending reboot."
           fi
           echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
+
+      - name: Verify RevenueCat environment and test fixture
+        if: matrix.environment != 'dev' || vars.REVENUECAT_TEST_CUSTOMER_ID != ''
+        shell: bash
+        env:
+          TARGET_ENV: ${{ matrix.environment }}
+          BILLING_FIXTURE: ${{ vars.REVENUECAT_TEST_CUSTOMER_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BILLING_FIXTURE" ]]; then
+            echo "::error::Configure REVENUECAT_TEST_CUSTOMER_ID for this environment."
+            exit 1
+          fi
+          jq -n --arg fixture "$BILLING_FIXTURE" '{internalOperation:"billing-health",fixtureId:$fixture}' > "$RUNNER_TEMP/billing-health-request.json"
+          aws lambda invoke --function-name "crimrhyth-$TARGET_ENV-api-handler" --region us-east-1 \
+            --payload "fileb://$RUNNER_TEMP/billing-health-request.json" \
+            "$RUNNER_TEMP/billing-health-response.json" > "$RUNNER_TEMP/billing-health-metadata.json"
+          jq -e '.FunctionError == null' "$RUNNER_TEMP/billing-health-metadata.json" > /dev/null
+          jq -e '.statusCode == 200 and (.body | fromjson | .status == "ok")' "$RUNNER_TEMP/billing-health-response.json" > /dev/null
 
       - name: Reconcile and verify API routing
         shell: bash

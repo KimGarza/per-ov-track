@@ -2,7 +2,7 @@ import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
 import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
-import { isAtypicalEntry, resumePregnancyPause } from "@/utils/cycleAnchors";
+import { applyMenstrualStartToPregnancy, isAtypicalEntry, pregnancyTrackerVisible, resumePregnancyPause } from "@/utils/cycleAnchors";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
@@ -263,7 +263,7 @@ function DayEditorForm({
       draft.markSaved();
       const start = kind === "menstrual" && observation?.kind === "menstrual" && observation.periodPosition === "start";
       const alreadyStart = record.kind === "menstrual" && record.observation?.kind === "menstrual" && record.observation.periodPosition === "start";
-      if (start && !alreadyStart && Object.keys(resumePregnancyPause(onboarding, day)).length) setResumePrompt(true);
+      if (start && !alreadyStart && !Object.keys(applyMenstrualStartToPregnancy(onboarding, day, data)).length && Object.keys(resumePregnancyPause(onboarding, day)).length) setResumePrompt(true);
       else afterSave();
     } catch (e) {
       setError(
@@ -294,8 +294,7 @@ function DayEditorForm({
           {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
           <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
           <Text style={g.caption}>You can log this day when it arrives.</Text>
-          {onOpenPregnancyTracker && (onboarding.alwaysShowPregnancy || onboarding.pregnant ||
-            Object.values(onboarding.pregnancyReports ?? {}).some(report => !report.resolved)) &&
+          {onOpenPregnancyTracker && pregnancyTrackerVisible(onboarding, data) &&
             <ActionButton onPress={onOpenPregnancyTracker}>View pregnancy tracker</ActionButton>}
         </View>
       </EditSheet>
