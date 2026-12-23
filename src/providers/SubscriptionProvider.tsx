@@ -21,7 +21,6 @@ import {
 } from "../services/billing";
 import { AppState } from "react-native";
 import { useAuth } from "./AuthProvider";
-import { canDismissAndroidDevPaywall } from "@/src/services/developmentAccess";
 import { ApiError, apiGet, apiPost } from "@/src/services/api";
 import {
   resolveSubscriptionAccess,
@@ -35,7 +34,6 @@ const Context = createContext<{
   canEnter: boolean;
   refresh: (fresh?: boolean) => Promise<AccessStatus | null>;
   chooseLater: () => Promise<void>;
-  dismissDevPaywall?: () => void;
 } | null>(null);
 export function useSubscription() {
   const context = useContext(Context);
@@ -48,11 +46,6 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [access, setAccess] = useState<AccessStatus | null>(null);
   const [previewFamily, setPreviewFamily] = useState<string>();
-  const [dismissedForLogin, setDismissedForLogin] = useState<string>();
-  const devLogin = canDismissAndroidDevPaywall() && termsAccepted ? session?.journalLogin : undefined;
-  useEffect(() => {
-    setDismissedForLogin(previous => previous === devLogin ? previous : undefined);
-  }, [devLogin]);
   const request = useRef(0);
   const expiryVersion = useRef(0);
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -230,12 +223,12 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const stalePreview = !!access?.previewPlan && (!sessionFamily || sessionFamily !== previewFamily);
   const visibleAccess = stalePreview ? null : access;
   const visibleStatus = stalePreview ? "loading" : status;
-  const canEnter = (!!devLogin && dismissedForLogin === devLogin) ||
-    (visibleStatus === "active" && !(visibleAccess?.accessKind === "free" && !visibleAccess.planPromptSeen));
-  const dismissDevPaywall = devLogin ? () => setDismissedForLogin(devLogin) : undefined;
+  const canEnter =
+    visibleStatus === "active" &&
+    !(visibleAccess?.accessKind === "free" && !visibleAccess.planPromptSeen);
   return (
     <Context.Provider
-      value={{ status: visibleStatus, access: visibleAccess, canEnter, refresh, chooseLater, dismissDevPaywall }}
+      value={{ status: visibleStatus, access: visibleAccess, canEnter, refresh, chooseLater }}
     >
       {children}
     </Context.Provider>

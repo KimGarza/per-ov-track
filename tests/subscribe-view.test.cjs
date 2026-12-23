@@ -9,7 +9,7 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const code = ts.transpileModule(fs.readFileSync("src/app/subscribe.tsx", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-function render(status, access, dismissDevPaywall) {
+function render(status, access) {
   const exports = {};
   const Container = ({ children }) => React.createElement("div", null, children);
   const Button = ({ children }) => React.createElement("button", null, children);
@@ -22,13 +22,12 @@ function render(status, access, dismissDevPaywall) {
     if (name.endsWith("/useToday")) return { useToday: () => "2026-12-19" };
     if (name.endsWith("/cycle")) return { parseDate: value => new Date(value) };
     if (name.endsWith("/Themed")) return { Text: Container };
-    if (name.endsWith("/ModalCloseButton")) return { ModalCloseButton: ({ label }) => React.createElement("button", { "aria-label": label }, "×") };
     if (name.endsWith("/ActionButton")) return { ActionButton: Button };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ signOut() {} }) };
     if (name.endsWith("/useSubscriptionPreviewShortcut")) return { useSubscriptionPreviewShortcut: () => ({ armed: false, clear() {} }) };
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
-    if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {}, dismissDevPaywall }) };
+    if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };
     throw Error(name);
   } });
   return renderToStaticMarkup(React.createElement(exports.default));
@@ -47,9 +46,4 @@ test("the existing free period offers a third card; expired or unverified access
   assert.ok(trial.indexOf("Help &amp; Support") < trial.indexOf("Sign out"));
   assert.ok(trial.indexOf("Sign out") < trial.indexOf("Terms of Service"));
   assert.ok(trial.indexOf("Terms of Service") < trial.indexOf("Privacy Policy"));
-});
-
-test("only the development paywall receives a close action during an access error", () => {
-  assert.match(render("error", null, () => {}), /aria-label="Close paywall"/);
-  assert.doesNotMatch(render("error", null), /Close paywall/);
 });
