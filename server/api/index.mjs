@@ -1,5 +1,4 @@
 import { notificationDelivery } from './notification-delivery.mjs';
-import { allowsDevPreviewWrite } from "./dev-preview-proof.mjs";
 import { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
 import { deliverAccountNotifications } from './account-notifications.mjs';
 import { savePreferredName } from './account-profile.mjs';
@@ -444,8 +443,6 @@ export async function handler(event) {
       const consent = await termsStatus(db, userId);
       if (!consent.termsAccepted) return json(403, { error: 'TERMS_REQUIRED' });
       if (method === 'GET') return json(200, await readPreview());
-      if (!allowsDevPreviewWrite(event, claims['cognito:groups'], process.env.DEV_PREVIEW_BRIDGE_SECRET))
-        return json(403, { error: 'Developer preview authorization required' });
       let input;
       try { input = recoveryBody(event); } catch { return json(400, { error: 'Invalid plan' }); }
       if (input.action === 'cancel' || input.action === 'end') {

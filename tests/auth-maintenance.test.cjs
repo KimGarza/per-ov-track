@@ -47,7 +47,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
     exports, URL, moduleUrl: 'file:///test/index.mjs', process: { env: {} },
     require(name) {
       if (Object.hasOwn(services, name)) return services[name];
-      if (unused.has(name) || name === './dev-preview-proof.mjs') return {};
+      if (unused.has(name)) return {};
       throw Error(`Unexpected module ${name}`);
     },
   });
