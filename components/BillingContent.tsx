@@ -1,4 +1,5 @@
 import { HistoryModal } from "./HistoryModal";
+import { useIsFocused } from "expo-router";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
 import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
@@ -22,7 +23,7 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
 import { StoreBillingActions } from "./StoreBillingActions";
-export function BillingContent({ paywall = false, trialOption, paywallPreview }: { paywall?: boolean; trialOption?: ReactNode; paywallPreview?: { armed: boolean; clear: () => void } }) {
+export function BillingContent({ paywall = false, trialOption }: { paywall?: boolean; trialOption?: ReactNode }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -33,13 +34,13 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
   const mounted = useRef(true);
   const locked = useRef(false);
   const userId = access?.billingId ?? "";
-  const paid = access?.subscriptionActive === true;
+  const paid = status === "active" && access?.subscriptionActive === true;
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const panelPreview = useSubscriptionPreviewShortcut(session?.journalLogin, !paywall);
-  const shortcut = paywall ? paywallPreview : panelPreview;
-  const previewMode = shortcut?.armed === true;
+  const focused = useIsFocused();
+  const shortcut = useSubscriptionPreviewShortcut(session?.journalLogin, focused);
+  const previewMode = shortcut.armed;
   const [managePreview, setManagePreview] = useState(false);
   const previewing = previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
@@ -73,7 +74,7 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
       await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
       await refresh(true);
       if (action === "end") {
-        shortcut?.clear();
+        shortcut.clear();
         setManagePreview(false);
       }
     } catch (error) {
@@ -158,12 +159,12 @@ export function BillingContent({ paywall = false, trialOption, paywallPreview }:
   useEffect(() => {
     mounted.current = true;
     void Promise.resolve().then(() => {
-      if (mounted.current && !previewing) return run("load");
+      if (mounted.current && !previewing && !unavailable) return run("load");
     });
     return () => {
       mounted.current = false;
     };
-  }, [run, previewing]);
+  }, [run, previewing, unavailable]);
   return (
     <View style={g.stack}>
       {!previewing && testMode === "test-store" && !unavailable && (

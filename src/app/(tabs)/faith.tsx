@@ -5,5 +5,5 @@ import { BibleGuidance } from '@/components/BibleGuidance';
 import { useAppTheme } from '@/components/ThemeProvider';
 export default function BibleGuidanceScreen() {
   const { styles } = useAppTheme();
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><ActionButton onPress={() => router.replace('/(tabs)')}>Back to calendar</ActionButton><BibleGuidance /></ScrollView>;
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><ActionButton onPress={() => router.replace('/(tabs)/calendar')}>Back to calendar</ActionButton><BibleGuidance /></ScrollView>;
 }

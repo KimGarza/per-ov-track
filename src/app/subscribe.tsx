@@ -7,19 +7,32 @@ import { ActionButton } from '@/components/ActionButton';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
-import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
+import { ApiError } from "@/src/services/api";
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
-  const { signOut, session } = useAuth();
-  const paywallPreview = useSubscriptionPreviewShortcut(session?.journalLogin);
+  const { signOut } = useAuth();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
+  if (canEnter && plans !== '1') return <Redirect href="/(tabs)/calendar" />;
   const free = status === 'active' && access?.active === true && access.accessKind === 'free';
   const blocked = status === 'locked' || status === 'error';
+  const continueTrial = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await chooseLater();
+      router.replace('/(tabs)/calendar');
+    } catch (failure) {
+      if (!(failure instanceof ApiError && failure.status === 402)) {
+        setError('Could not confirm access. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <SafeAreaView style={g.screen}>
       <ScrollView contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
@@ -36,9 +49,11 @@ export default function SubscribeScreen() {
                   ? 'We couldn’t check your access. Try again to continue.'
                   : free
                     ? 'You have 72 hours of free access. You won’t be charged unless you choose a plan.'
-                    : access?.subscriptionActive
+                    : status === 'active' && access?.subscriptionActive
                       ? 'Your subscription includes full access to Crimson Rhythm.'
-                      : 'An active subscription is needed to continue using Crimson Rhythm.'}
+                      : access?.freeAccessEndsAt
+                        ? 'Your free access has ended. Choose a plan to continue tracking.'
+                        : 'Choose a plan to continue tracking with Crimson Rhythm.'}
               </Text>
               {free && access?.freeAccessEndsAt && (
                 <Text style={g.caption}>
@@ -46,17 +61,12 @@ export default function SubscribeScreen() {
                   {new Date(access.freeAccessEndsAt).toLocaleString()}.
                 </Text>
               )}
-              <BillingContent paywall paywallPreview={paywallPreview} trialOption={free ? (
+              <BillingContent paywall trialOption={free ? (
                 <View style={g.planOption}>
                   <Text style={g.sectionHeading}>Free 3-Day Trial</Text>
-                  <ActionButton variant="primary" disabled={busy} onPress={() => {
-                    setBusy(true);
-                    setError('');
-                    void chooseLater()
-                      .then(() => router.replace('/(tabs)'))
-                      .catch(() => setError('Could not confirm access. Please try again.'))
-                      .finally(() => setBusy(false));
-                  }}>Continue to app</ActionButton>
+                  <ActionButton variant="primary" disabled={busy} onPress={() => { void continueTrial(); }}>
+                    Continue to app
+                  </ActionButton>
                 </View>
               ) : undefined} />
               {status === 'error' && (
@@ -68,7 +78,7 @@ export default function SubscribeScreen() {
                   Try again
                 </ActionButton>
               )}
-              {!!error && (
+              {free && !!error && (
                 <Text accessibilityRole="alert" style={g.errorText}>
                   {error}
                 </Text>

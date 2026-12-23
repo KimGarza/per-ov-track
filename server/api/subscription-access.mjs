@@ -3,6 +3,8 @@ import { emailAccessKey, provisionAccount, accountForSubject, accountForEmail, f
 import { refundPolicy } from './refund-policy.mjs';
 import { fetchBillingStatus } from './billing.mjs';
 
+export class AccessVerificationSuperseded extends Error {}
+
 export const isPaidRoute = (path) =>
   !path.endsWith('/users/me/sync') && /\/(?:cycle|sync)(?:\/|$)/.test(path);
 export async function verifyAndSaveAccess({
@@ -124,7 +126,7 @@ export async function verifyAndSaveAccess({
         status.store ?? null,
       ],
     );
-    if (!saved.rows.length) throw new Error('Access verification was superseded');
+    if (!saved.rows.length) throw new AccessVerificationSuperseded('Access verification was superseded');
     if (subscriptionActive && status.sandbox === false && free && !free.paid_started_at) {
       await client.query(
         `UPDATE free_access_windows w SET paid_started_at=statement_timestamp()

@@ -12,6 +12,7 @@ import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, emailAccessKey, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
 import {
+  AccessVerificationSuperseded,
   entitledPool,
   isPaidRoute,
   verifyAndSaveAccess,
@@ -387,7 +388,7 @@ export async function handler(event) {
             });
           }
         : undefined;
-    return verifyAndSaveAccess({
+    const options = {
       db: await rawPool(),
       userId: authSubject,
       email: claims.email,
@@ -397,7 +398,15 @@ export async function handler(event) {
       environment: process.env.APP_ENV,
       freeAccessKey: await freeAccessKey(),
       billingVerifier,
-    });
+    };
+    try {
+      return await verifyAndSaveAccess(options);
+    } catch (error) {
+      // Another request committed a newer result. Recheck once so overlapping
+      // reads do not fail an otherwise valid access check or return stale access.
+      if (!(error instanceof AccessVerificationSuperseded)) throw error;
+      return verifyAndSaveAccess(options);
+    }
   };
   const previewFamily = allowsSubscriptionPreview(process.env.APP_ENV, process.env.DB_NAME, tokenClaims.origin_jti)
     ? tokenClaims.origin_jti : null;

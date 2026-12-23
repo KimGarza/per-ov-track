@@ -20,7 +20,7 @@ export default function AccountScreen() {
   const [section, setSection] = useState<
     "account" | "account-options" | "password" | "delete-account" | "privacy" | "terms"
   >("account");
-  if (termsAccepted && canEnter) return <Redirect href="/(tabs)?panel=account" />;
+  if (termsAccepted && canEnter) return <Redirect href="/(tabs)/calendar?panel=account" />;
   if (section === "privacy" || section === "terms") return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
