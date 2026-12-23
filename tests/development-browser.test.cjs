@@ -17,6 +17,12 @@ test('only local dev browsers simulate billing; dev native builds can open the t
   assert.equal(access.canUseDevShortcuts(),local||(platform!=='web'&&debug&&environment==='dev'));
  }
 });
+test('a localhost dev build can infer dev billing from the configured API stage',()=>{
+ for(const environment of [undefined,'stage','prod']) for(const stage of ['dev','stage','prod']){
+  const access=load('src/services/developmentAccess.ts',{__DEV__:true,process:{env:{EXPO_PUBLIC_APP_ENV:environment,EXPO_PUBLIC_API_URL:'https://api.example.test/'+stage}},window:{location:{hostname:'localhost'}},require:()=>({Platform:{OS:'web'}})});
+  assert.equal(access.usesLocalBillingSimulation(),!environment&&stage==='dev');
+ }
+});
 test('all signed-in builds consult the server; missing tokens never grant access',async()=>{
  const {resolveSubscriptionAccess}=load('src/services/subscriptionAccess.ts',{});
  let requests=0;
