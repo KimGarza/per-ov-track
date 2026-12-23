@@ -434,6 +434,7 @@ export async function handler(event) {
   if (method === 'POST' && path.endsWith('/billing/choose-later')) {
     try {
       const access = await verifyAccess();
+      if (access.billingVerificationUnavailable) throw new Error('Billing verification unavailable');
       if (!access.active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
       await (
         await rawPool()
@@ -508,8 +509,11 @@ export async function handler(event) {
         [userId, environment],
       );
       const preview = await readPreview();
-      if (!preview && !cached.rows.length && !(await verifyAccess()).active)
-        return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
+      if (!preview && !cached.rows.length) {
+        const access = await verifyAccess();
+        if (access.billingVerificationUnavailable) throw new Error('Billing verification unavailable');
+        if (!access.active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
+      }
       paidDb = entitledPool(db, userId, environment, preview ? previewFamily : null);
     } catch {
       return json(503, {

@@ -23,6 +23,7 @@ function load(file, dependencies, append = "") {
       exports,
       require(name) {
         if (name.endsWith("/diagnostics")) return { reportError() {} };
+        if (name === "@/src/services/entryRoute") return load("src/services/entryRoute.ts", {});
         if (Object.hasOwn(dependencies, name)) return dependencies[name];
         if (name === "react" || name === "react/jsx-runtime")
           return require(name);
@@ -86,42 +87,72 @@ function layout(
   const stack = children.flatMap(child => React.Children.toArray(child.props.children))
     .find(child => child.type === Stack);
   const names = [];
+  const redirects = new Map();
   function visit(children) {
     React.Children.forEach(children, (child) => {
       if (child.type === Stack.Protected) {
         if (child.props.guard) visit(child.props.children);
+        else React.Children.forEach(child.props.children, screen => {
+          redirects.set(screen.props.name, child.props.redirectTo);
+        });
       } else if (child.type === Stack.Screen) names.push(child.props.name);
     });
   }
   visit(stack.props.children);
-  return { names, initialRouteName: module.unstable_settings.anchor };
+  return { names, redirects, initialRouteName: module.unstable_settings.anchor };
 }
 
-test("signing in removes the welcome route and falls back through entry, never privacy", () => {
-  for (const canEnter of [false, true]) {
-    const before = layout(null, false);
-    const after = layout({ idToken: "test" }, canEnter);
-    const options = (names) => ({
-      routeNames: names,
-      routeParamList: {},
-      routeGetIdList: {},
-    });
+test("signing in sends the removed sign-in route directly to the first eligible screen", () => {
+  const before = layout(null, false);
+  for (const [session, canEnter, consent, destination] of [
+    [{}, false, { termsAccepted: true, accountPending: true }, "account-check"],
+    [{}, false, { termsAccepted: false, accountPending: false }, "terms-consent"],
+    [{ namePromptPending: true }, false, { termsAccepted: true, accountPending: false }, "preferred-name"],
+    [{}, false, undefined, "subscribe"],
+    [{}, true, undefined, "subscribe"],
+  ]) {
+    const after = layout(session, canEnter, consent);
     const router = StackRouter({ initialRouteName: after.initialRouteName });
-    let state = router.getStateForDeclaredRoutes({
+    const state = router.getStateForDeclaredRoutes({
       key: "root", routeKeySeq: 0, index: -1, routeNames: [],
       routes: [], type: "stack", stale: false,
     }, before.names);
-    state = router.getStateForAction(
+    const signedOut = router.getStateForAction(
       state,
-      { type: "REPLACE", payload: { name: "welcome" } },
-      options(before.names),
+      { type: "REPLACE", payload: { name: "sign-in" } },
+      { routeNames: before.names, routeParamList: {}, routeGetIdList: {} },
     ).state;
-    assert.equal(state.routes[state.index].name, "welcome");
-    state = router.getStateForDeclaredRoutes(state, after.names);
-    assert.equal(state.routes[state.index].name, "index");
-    assert.equal(after.names[0], "index");
-    assert.equal(after.names.includes("(tabs)"), canEnter);
-    assert.ok(after.names.includes("subscribe"));
+    assert.equal(after.redirects.get("sign-in"), destination);
+    const signedIn = router.getStateForDeclaredRoutes(signedOut, after.names, {
+      name: after.redirects.get("sign-in"),
+      redirect: true,
+    });
+    assert.equal(signedIn.routes[signedIn.index].name, destination);
+  }
+});
+
+test("protected content routes send signed-out users to welcome and locked users to the paywall", () => {
+  const signedOut = layout(null, false);
+  const locked = layout({ idToken: "test" }, false);
+  for (const name of ["(tabs)", "modal", "cloud-check"]) {
+    assert.equal(signedOut.redirects.get(name), "welcome");
+    assert.equal(locked.redirects.get(name), "subscribe");
+    assert.ok(!locked.names.includes(name));
+  }
+});
+
+test("unknown routes keep signed-out and locked users in the access flow", () => {
+  for (const session of [null, { idToken: "test" }]) {
+    const { default: NotFound } = load("src/app/+not-found.tsx", {
+      "expo-router": { Redirect: () => null },
+      "@/components/SurfacePage": {},
+      "react-native": { StyleSheet: { create: styles => styles } },
+      "@/components/ThemeProvider": { useAppTheme: () => ({ theme: {} }) },
+      "@/components/Themed": {},
+      "@/src/providers/SubscriptionProvider": { useSubscription: () => ({ canEnter: false }) },
+      "@/src/providers/AuthProvider": { useAuth: () => ({ session, termsAccepted: !!session }) },
+    });
+    assert.equal(NotFound().props.href, session ? "/subscribe" : "/welcome");
   }
 });
 
