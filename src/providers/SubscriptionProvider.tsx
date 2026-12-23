@@ -22,6 +22,7 @@ import {
 import { AppState } from "react-native";
 import { useAuth } from "./AuthProvider";
 import { ApiError, apiGet, apiPost } from "@/src/services/api";
+import { usesLocalBillingSimulation } from "@/src/services/developmentAccess";
 import {
   resolveSubscriptionAccess,
   type AccessStatus,
@@ -61,8 +62,9 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const currentSession = await refreshSession(session);
       if (!currentSession)
         throw new ApiError(401, "http", "Sign in again to check access.");
+      const billingStatus = usesLocalBillingSimulation() ? "/billing/dev-trial" : "/billing/status";
       let result = await resolveSubscriptionAccess(currentSession.idToken, () =>
-        apiGet<AccessStatus>("/billing/status?device=" + device, {
+        apiGet<AccessStatus>(billingStatus + "?device=" + device, {
           token: currentSession.idToken,
         }),
       );
@@ -187,7 +189,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const chooseLater = useCallback(async () => {
     if (!session) throw new Error("Sign in to continue.");
     try {
-      await apiPost("/billing/choose-later", {}, { token: session.idToken });
+      const path = usesLocalBillingSimulation() ? "/billing/dev-trial" : "/billing/choose-later";
+      await apiPost(path, {}, { token: session.idToken });
     } catch (error) {
       if (error instanceof ApiError && error.status === 402) await refresh(true);
       throw error;

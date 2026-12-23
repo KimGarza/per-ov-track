@@ -9,12 +9,18 @@ function load(file,context){
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,...context});
  return exports;
 }
-test('only dev web can activate the deliberate subscription preview',()=>{
- for(const platform of ['web','android','ios']) for(const environment of ['dev','stage','prod',undefined]) for(const debug of [true,false]) {
-  const access=load('src/services/developmentAccess.ts',{__DEV__:debug,process:{env:{EXPO_PUBLIC_APP_ENV:environment}},window:{},require:()=>({Platform:{OS:platform}})});
-  assert.equal(access.canTrySubscriptionPreview(),platform==='web'&&environment==='dev');
-  assert.equal(access.developmentBrowserHeaders,undefined);
-  assert.equal(access.isDevelopmentBrowser,undefined);
+test('only local dev browsers simulate billing; dev native builds can open the tools',()=>{
+ for(const platform of ['web','android','ios']) for(const environment of ['dev','stage','prod',undefined]) for(const debug of [true,false]) for(const hostname of ['localhost','127.0.0.1','hosted.example']) {
+  const access=load('src/services/developmentAccess.ts',{__DEV__:debug,process:{env:{EXPO_PUBLIC_APP_ENV:environment}},window:{location:{hostname}},require:()=>({Platform:{OS:platform}})});
+  const local=platform==='web'&&debug&&environment==='dev'&&hostname!=='hosted.example';
+  assert.equal(access.usesLocalBillingSimulation(),local);
+  assert.equal(access.canUseDevShortcuts(),local||(platform!=='web'&&debug&&environment==='dev'));
+ }
+});
+test('a localhost dev build can infer dev billing from the configured API stage',()=>{
+ for(const environment of [undefined,'stage','prod']) for(const stage of ['dev','stage','prod']){
+  const access=load('src/services/developmentAccess.ts',{__DEV__:true,process:{env:{EXPO_PUBLIC_APP_ENV:environment,EXPO_PUBLIC_API_URL:'https://api.example.test/'+stage}},window:{location:{hostname:'localhost'}},require:()=>({Platform:{OS:'web'}})});
+  assert.equal(access.usesLocalBillingSimulation(),!environment&&stage==='dev');
  }
 });
 test('all signed-in builds consult the server; missing tokens never grant access',async()=>{

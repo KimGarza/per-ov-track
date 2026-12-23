@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Themed';
 import { ActionButton } from '@/components/ActionButton';
 import { useAuth } from '@/src/providers/AuthProvider';
+import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { ApiError } from "@/src/services/api";
@@ -12,6 +13,7 @@ import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
   const { signOut } = useAuth();
+  const previewShortcut = useDevShortcut();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const [busy, setBusy] = useState(false);
@@ -34,9 +36,9 @@ export default function SubscribeScreen() {
     }
   };
   return (
-    <SafeAreaView style={g.screen}>
-      <ScrollView contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
-        <View style={[g.card, g.stack]}>
+    <SafeAreaView style={g.screen} {...previewShortcut.tapProps}>
+      <ScrollView {...previewShortcut.tapProps} contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
+        <View style={[g.card, g.stack]} {...previewShortcut.tapProps}>
           <Text accessibilityRole="header" style={g.heading}>
             Choose your plan
           </Text>
@@ -61,7 +63,7 @@ export default function SubscribeScreen() {
                   {new Date(access.freeAccessEndsAt).toLocaleString()}.
                 </Text>
               )}
-              <BillingContent paywall trialOption={free ? (
+              <BillingContent paywall previewShortcut={previewShortcut} trialOption={free ? (
                 <View style={g.planOption}>
                   <Text style={g.sectionHeading}>Free 3-Day Trial</Text>
                   <ActionButton variant="primary" disabled={busy} onPress={() => { void continueTrial(); }}>

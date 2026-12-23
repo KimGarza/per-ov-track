@@ -1,8 +1,7 @@
 import { HistoryModal } from "./HistoryModal";
-import { useIsFocused } from "expo-router";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { apiPost } from "@/src/services/api";
-import { useSubscriptionPreviewShortcut } from "@/hooks/useSubscriptionPreviewShortcut";
+import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
@@ -23,7 +22,7 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
 import { StoreBillingActions } from "./StoreBillingActions";
-export function BillingContent({ paywall = false, trialOption }: { paywall?: boolean; trialOption?: ReactNode }) {
+export function BillingContent({ paywall = false, trialOption, previewShortcut }: { paywall?: boolean; trialOption?: ReactNode; previewShortcut?: ReturnType<typeof useDevShortcut> }) {
   const { session } = useAuth();
   const { status, access, refresh } = useSubscription();
   const { theme, styles: g } = useAppTheme();
@@ -38,9 +37,9 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
   const unavailable = billingUnavailableReason();
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const focused = useIsFocused();
-  const shortcut = useSubscriptionPreviewShortcut(session?.journalLogin, focused);
-  const previewMode = shortcut.armed;
+  const panelShortcut = useDevShortcut(!previewShortcut);
+  const shortcut = previewShortcut ?? panelShortcut;
+  const previewMode = shortcut.open;
   const [managePreview, setManagePreview] = useState(false);
   const previewing = previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
@@ -74,7 +73,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
       await apiPost("/billing/dev-preview", { action }, { token: current.idToken });
       await refresh(true);
       if (action === "end") {
-        shortcut.clear();
+        shortcut.close();
         setManagePreview(false);
       }
     } catch (error) {
@@ -166,7 +165,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
     };
   }, [run, previewing, unavailable]);
   return (
-    <View style={g.stack}>
+    <View style={g.stack} {...shortcut.tapProps}>
       {!previewing && testMode === "test-store" && !unavailable && (
         <Text style={g.eyebrow}>RevenueCat Test Store · No real charges</Text>
       )}
@@ -182,7 +181,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
           {subscriptionPlans.map((plan) => {
             const item = packageForPlan(packages, plan);
             return (
-              <View key={plan.id} style={g.planOption}>
+              <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>
                 <Text style={g.sectionHeading}>{plan.title}</Text>
                 <Text style={g.heading}>
                   {item?.product.priceString ?? plan.price}
@@ -191,7 +190,7 @@ export function BillingContent({ paywall = false, trialOption }: { paywall?: boo
                 <ActionButton
                   variant="primary"
                   disabled={
-                    busy || status === "loading" || (!previewing && (!userId || !!unavailable || !item || storeActive))
+                    busy || status === "loading" || (previewing ? !session : (!userId || !!unavailable || !item || storeActive))
                   }
                   onPress={() => {
                     if (previewing) void previewPurchase(plan.id);

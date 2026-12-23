@@ -22,13 +22,15 @@ test('PostgreSQL RLS enforces subscription, account ownership, expiration, test 
     }
     assert.equal((await asPaid('sub-a','dev',()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,0);
     await assert.rejects(asPaid('sub-a','dev',()=>db.query('INSERT INTO cycle_sync_accounts(user_id) VALUES($1)',[a])),/row-level security/);
-    await db.query("UPDATE subscription_access SET active=true,expires_at=NOW()+INTERVAL '1 hour',verified_until=NOW()+INTERVAL '5 minutes' WHERE user_id=$1",[a]);
+    await db.query("UPDATE subscription_access SET active=true,access_kind='subscription',expires_at=NOW()+INTERVAL '1 hour',verified_until=NOW()+INTERVAL '5 minutes' WHERE user_id=$1",[a]);
     assert.deepEqual((await asPaid('sub-a','prod',()=>db.query('SELECT user_id FROM cycle_profiles'))).rows.map(row=>row.user_id),[a]);
     await asPaid('sub-a','prod',()=>db.query("UPDATE cycle_profiles SET cycle_length_days=30,period_length_days=4,ovulation_day=16,prediction_start='2026-12-01',use_custom_lengths=true,predictions_enabled=true WHERE user_id=$1",[a]));
     const preferences=(await asPaid('sub-a','prod',()=>db.query('SELECT ovulation_day,use_custom_lengths,predictions_enabled FROM cycle_profiles'))).rows[0];
     assert.equal(preferences.ovulation_day,16);assert.equal(preferences.use_custom_lengths,true);assert.equal(preferences.predictions_enabled,true);
     await assert.rejects(asPaid('sub-a','prod',()=>db.query('INSERT INTO cycle_sync_accounts(user_id) VALUES($1)',[b])),/row-level security/);
     await assert.rejects(asPaid('sub-a','dev',()=>db.query('UPDATE subscription_access SET active=true')),/permission denied/);
+    for (const environment of ['dev','stage'])
+      assert.equal((await asPaid('sub-a',environment,()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,0);
     await db.query('UPDATE subscription_access SET is_sandbox=true WHERE user_id=$1',[a]);
     assert.equal((await asPaid('sub-a','prod',()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,0);
     assert.equal((await asPaid('sub-a','dev',()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,1);
@@ -110,9 +112,9 @@ test("a real paid subscription retires the 72-hour free window, and sandbox acce
       active: true, sandbox, store: "app_store", productId: "crimson_monthly",
       expiresAt: new Date(Date.now() + 86400000).toISOString(),
     });
-    const verify = status => verifyAndSaveAccess({
+    const verify = (status, environment = "dev") => verifyAndSaveAccess({
       db: adapter, userId: "buyer", email: "buyer@example.test", emailVerified: true,
-      environment: "dev", apiKey: "fixture-api-key", freeAccessKey: "fixture-free-access-key-of-sufficient-length",
+      environment, apiKey: "fixture-api-key", freeAccessKey: "fixture-free-access-key-of-sufficient-length",
       billingVerifier: async () => status,
     });
     assert.equal((await verify({ active: false })).accessKind, "free");
@@ -130,12 +132,24 @@ test("a real paid subscription retires the 72-hour free window, and sandbox acce
     assert.equal(unavailable.accessKind, "none");
     assert.equal(unavailable.billingVerificationUnavailable, true);
     assert.equal(unavailable.billingId, expired.billingId);
+    const localTrial = () => verifyAndSaveAccess({
+      db: adapter, userId: "buyer", email: "buyer@example.test", emailVerified: true,
+      environment: "dev", freeAccessKey: "fixture-free-access-key-of-sufficient-length", freeOnly: true,
+      billingVerifier: async () => { throw new Error("Must not call the provider in local mode"); },
+    });
+    const localExpired = await localTrial();
+    assert.equal(localExpired.accessKind, "none");
+    assert.equal(localExpired.billingVerificationUnavailable, undefined);
     await db.query("UPDATE free_access_windows SET started_at=NOW(),expires_at=NOW()+INTERVAL '72 hours'");
     assert.equal((await verify(paid(true))).accessKind, "subscription");
+    assert.equal((await localTrial()).accessKind, "free");
+    assert.equal((await db.query("SELECT access_kind FROM subscription_access")).rows[0].access_kind, "subscription");
     assert.equal((await verify({ active: false })).accessKind, "free");
     const original = (await db.query("SELECT expires_at FROM free_access_windows")).rows[0].expires_at;
-    assert.equal((await verify(paid(false))).freeAccessEndsAt, null);
-    assert.equal((await verify({ active: false })).accessKind, "none");
+    assert.equal((await verify(paid(false))).accessKind, "free");
+    assert.equal((await verify(paid(false), "stage")).accessKind, "free");
+    assert.equal((await verify(paid(false), "prod")).freeAccessEndsAt, null);
+    assert.equal((await verify({ active: false }, "prod")).accessKind, "none");
     const window = (await db.query("SELECT expires_at,paid_started_at FROM free_access_windows")).rows[0];
     assert.ok(window.paid_started_at);
     assert.deepEqual(window.expires_at, original);

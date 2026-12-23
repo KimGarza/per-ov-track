@@ -28,6 +28,7 @@ import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
 import { JournalHeader, journalPaperWidth } from "./JournalHeader";
 import { JournalCover, JournalTesting } from "./JournalCover";
+import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { DecisionDialog } from "./DecisionDialog";
 import { OptionPopover, type AnchorRect } from "./OptionPopover";
 
@@ -145,6 +146,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   journal: ReturnType<typeof useEncryptedJournal>;
 }) {
   const { name, theme, styles: g } = useAppTheme();
+  const testing = useDevShortcut();
   const data = journal.data;
   const today = useToday();
   const firstDay = initialDay ?? today;
@@ -507,7 +509,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     />;
 
   return (
-    <View onLayout={({ nativeEvent: { layout: { width, height } } }) =>
+    <View {...testing.tapProps} onLayout={({ nativeEvent: { layout: { width, height } } }) =>
       setViewport(current => current.width === width && current.height === height ? current : { width, height })}
       style={[g.screen, { backgroundColor: theme.colors.background }]}>
       <FaithBackdrop />
@@ -516,9 +518,9 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
         busy={busy} onCancel={cancelConfirmation} onConfirm={confirm} />}
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <View style={[spread.surface, { maxWidth: paperWidth + 24 }]}>
+          <View {...testing.tapProps} style={[spread.surface, { maxWidth: paperWidth + 24 }]} >
             <JournalHeader width={paperWidth} inset={coverLeft} onClose={closeJournal} busy={busy} />
-            <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
+            <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
               {journal.rememberFailed && <Text style={g.caption}>This device couldn’t save your key. Unlock again next time.</Text>}
               {journal.syncPending && <Text style={g.caption}>Saved on this device. Sync pending.</Text>}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>
@@ -600,7 +602,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               {securityAnchor && <OptionPopover anchor={securityAnchor} align="left" onClose={() => setSecurityAnchor(null)}>
                 <Text style={g.body}>Your journal is designed for private writing. Its contents are encrypted, and your journal password helps protect access to your entries. Keep account passwords, recovery codes and other sign-in secrets in a password manager.</Text>
               </OptionPopover>}
-              <JournalTesting journal={journal} />
+              {testing.open && <JournalTesting journal={journal} onClose={testing.close} />}
             </ScrollView>
           </View>
         </KeyboardAvoidingView>

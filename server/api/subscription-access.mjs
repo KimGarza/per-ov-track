@@ -19,9 +19,11 @@ export async function verifyAndSaveAccess({
   identities,
   username,
   billingVerifier,
+  freeOnly = false,
 }) {
   if (!['dev', 'stage', 'prod'].includes(environment))
     throw new Error('Billing environment not configured');
+  if (freeOnly && environment !== 'dev') throw new Error('Dev trial access only');
   const claims = { sub: userId, email, email_verified: emailVerified, identities, 'cognito:username': username };
   const setup = await db.connect();
   let billingId;
@@ -40,14 +42,14 @@ export async function verifyAndSaveAccess({
   // No connection or account lock is held while waiting for the billing provider.
   let status;
   let billingVerificationUnavailable = false;
-  if (apiKey || billingVerifier) {
+  if (!freeOnly && (apiKey || billingVerifier)) {
     try {
       status = billingVerifier
         ? await billingVerifier(billingId)
         : await fetchBillingStatus({
             userId: billingId,
             apiKey,
-            allowSandbox: environment !== 'prod',
+            testOnly: environment !== 'prod',
             fetchImpl,
           });
     } catch (error) {
@@ -67,7 +69,8 @@ export async function verifyAndSaveAccess({
     if (created) await flagRepeatedSignup(client, signupEmailKey);
     const clock = await client.query('SELECT clock_timestamp() AS server_now');
     const serverNow = clock.rows[0].server_now;
-    if (status?.active && !(Date.parse(status.expiresAt) > Date.parse(serverNow))) {
+    if (status?.active && (!(Date.parse(status.expiresAt) > Date.parse(serverNow)) ||
+        (environment !== 'prod' && status.sandbox !== true))) {
       status = { ...status, active: false };
     }
     if (billingVerificationUnavailable && !free?.active) {
@@ -108,25 +111,32 @@ export async function verifyAndSaveAccess({
         sandbox: false,
         productId: null,
       };
-    const saved = await client.query(
-      `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind,verification_order,billing_store)
-      VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6,$7,$8)
-      ON CONFLICT(user_id) DO UPDATE SET active=EXCLUDED.active,expires_at=EXCLUDED.expires_at,
-        verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,billing_store=EXCLUDED.billing_store,updated_at=NOW()
-      WHERE subscription_access.verification_order < EXCLUDED.verification_order
-      RETURNING user_id`,
-      [
-        user.id,
-        status.active,
-        status.expiresAt,
-        status.sandbox ?? false,
-        status.productId ?? null,
-        accessKind,
-        verificationOrder,
-        status.store ?? null,
-      ],
-    );
-    if (!saved.rows.length) throw new AccessVerificationSuperseded('Access verification was superseded');
+    // The local trial check may refresh free access but never replace current paid access.
+    if (!freeOnly || accessKind === 'free') {
+      const saved = await client.query(
+        `INSERT INTO subscription_access(user_id,active,expires_at,verified_until,is_sandbox,product_id,access_kind,verification_order,billing_store)
+        VALUES($1,$2,$3,LEAST(NOW()+INTERVAL '5 minutes',COALESCE($3::timestamptz,NOW())),$4,$5,$6,$7,$8)
+        ON CONFLICT(user_id) DO UPDATE SET active=EXCLUDED.active,expires_at=EXCLUDED.expires_at,
+          verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,billing_store=EXCLUDED.billing_store,updated_at=NOW()
+        WHERE subscription_access.verification_order < EXCLUDED.verification_order
+          AND (NOT $9::boolean OR subscription_access.access_kind <> 'subscription'
+            OR NOT subscription_access.active OR NOT subscription_access.is_sandbox
+            OR subscription_access.expires_at <= NOW())
+        RETURNING user_id`,
+        [
+          user.id,
+          status.active,
+          status.expiresAt,
+          status.sandbox ?? false,
+          status.productId ?? null,
+          accessKind,
+          verificationOrder,
+          status.store ?? null,
+          freeOnly,
+        ],
+      );
+      if (!freeOnly && !saved.rows.length) throw new AccessVerificationSuperseded('Access verification was superseded');
+    }
     if (subscriptionActive && status.sandbox === false && free && !free.paid_started_at) {
       await client.query(
         `UPDATE free_access_windows w SET paid_started_at=statement_timestamp()

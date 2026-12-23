@@ -67,7 +67,9 @@ function harness(file, modules, { native = {}, env = {} } = {}) {
     Promise,
     console,
     require: (name) =>
-      name.endsWith("/diagnostics")
+      name.endsWith("/useDevShortcut") ? { useDevShortcut: () => ({ open: false, tapProps: {} }) }
+      : name.endsWith("/developmentAccess") ? { usesLocalBillingSimulation: () => false }
+      : name.endsWith("/diagnostics")
         ? { reportError() {} }
         : name === "react"
           ? react

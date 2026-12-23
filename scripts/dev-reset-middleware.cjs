@@ -11,10 +11,15 @@ function respond(response, status, data) {
 }
 
 async function devResetMiddleware(request, response, next) {
-  if (process.env.NODE_ENV === 'production' || request.url !== '/dev/reset-accounts') return next();
+  if (request.url !== '/dev/reset-accounts') return next();
+  const environment = process.env.EXPO_PUBLIC_APP_ENV;
+  const devApi = /\/dev\/?$/.test(process.env.EXPO_PUBLIC_API_URL?.trim() ?? '');
+  const dev = environment === 'dev' || (!environment && devApi);
+  if (process.env.NODE_ENV === 'production' || !dev)
+    return respond(response, 404, { error: 'Not found' });
   const host = request.headers.host ?? '';
   const fromLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress);
-  if (!fromLoopback || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+  if (!fromLoopback || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) ||
       request.headers.origin !== `http://${host}` ||
       (request.headers['sec-fetch-site'] && request.headers['sec-fetch-site'] !== 'same-origin')) {
     return respond(response, 403, { error: 'Dev reset is available only to the local Expo app.' });

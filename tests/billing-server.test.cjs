@@ -27,7 +27,11 @@ test('billing handles grace periods, cancellation through paid expiry, and missi
 });
 test('sandbox subscriptions cannot unlock production; malformed responses and outages fail closed', async () => {
   assert.equal((await status(response({ is_sandbox: true }))).active, false);
-  assert.equal((await status(response({ is_sandbox: true }), { allowSandbox: true })).active, true);
+  assert.equal((await status(response({ is_sandbox: true }), { testOnly: true })).active, true);
+  assert.equal((await status(response(), { testOnly: true })).active, false);
+  const testStore = await status(response({ store: 'test_store', is_sandbox: false }), { testOnly: true });
+  assert.equal(testStore.active, true);
+  assert.equal(testStore.sandbox, true);
   await assert.rejects(status({}));
   await assert.rejects(status(response(), { fetchImpl: async () => ({ ok: false }) }));
 });
