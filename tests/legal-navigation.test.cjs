@@ -138,7 +138,7 @@ test("entry retains the signed-in access check; legal pages stay accessible sign
         useAuth: () => ({ session, termsAccepted: !!session }),
       },
     });
-    assert.equal(Entry().props.href, session ? "/cycle-intro" : "/welcome");
+    assert.equal(Entry().props.href, session ? "/subscribe" : "/welcome");
   }
 });
 

@@ -8,6 +8,7 @@ export type AccessStatus = {
   active: boolean;
   expiresAt: string | null;
   subscriptionActive?: boolean;
+  billingVerificationUnavailable?: boolean;
   accessKind?: 'subscription' | 'free' | 'none';
   freeAccessEndsAt?: string | null;
   serverNow?: string;

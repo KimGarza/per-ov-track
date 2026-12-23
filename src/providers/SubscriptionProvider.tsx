@@ -94,7 +94,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         Date.parse(result.serverNow ?? new Date().toISOString()) -
         (performance.now() - start);
       const active =
-        result.active === true && Number.isFinite(remaining) && remaining > 0;
+        result.active === true && !result.billingVerificationUnavailable &&
+        Number.isFinite(remaining) && remaining > 0;
       const verified = { ...result, active };
       const deadline = performance.now() + remaining;
       // Cache failure must not turn a verified online result into an access failure.
@@ -110,7 +111,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
       setPreviewFamily(verified.previewPlan ? sessionFamily : undefined);
       setAccess(verified);
-      setStatus(stillActive ? "active" : "locked");
+      setStatus(stillActive ? "active" : verified.billingVerificationUnavailable ? "error" : "locked");
       if (stillActive) {
         const validity = ++expiryVersion.current;
         const expire = () => {
@@ -137,13 +138,13 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       reportError("subscription-verification", error);
       if (id !== request.current) return null;
-      const network =
-        error instanceof ApiError &&
-        (error.reason === "network" ||
-          error.reason === "timeout" ||
-          error.reason === "invalid-response" ||
-          (error.status ?? 0) >= 500);
-      const cached = network ? await readOffline(sub) : null;
+      const offline = error instanceof ApiError && error.reason === "network";
+      const cached = offline
+        ? await readOffline(sub).catch((failure) => {
+            reportError("offline-authorization-cache", failure);
+            return null;
+          })
+        : null;
       if (id !== request.current) return null;
       if (cached) {
         setAccess(cached);
@@ -162,7 +163,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       }
       expiryVersion.current++;
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
-      if (!network) await clearOffline(sub).catch(() => {});
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403))
+        void clearOffline(sub).catch(() => {});
       setStatus("error");
       setAccess(null);
       return null;

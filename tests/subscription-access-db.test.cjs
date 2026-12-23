@@ -67,8 +67,12 @@ test('server-verified purchase persists access; failed verification never grants
   refunded=true;assert.equal((await verify()).active,false);
   assert.equal((await paid.query('SELECT * FROM cycle_profiles')).rows.length,0);
   assert.equal((await db.query('SELECT * FROM cycle_day_entries')).rows.length,1); // Expiry/refund locks, never erases saved records.
-  await assert.rejects(verifyAndSaveAccess({db:adapter,userId:'failed-user',environment:'dev',apiKey:'key',fetchImpl:async()=>({ok:false})}));
-  assert.equal((await db.query("SELECT * FROM users WHERE cognito_sub='failed-user'")).rows.length,0);
+  const unavailable = await verifyAndSaveAccess({db:adapter,userId:'failed-user',environment:'dev',apiKey:'key',fetchImpl:async()=>({ok:false})});
+  assert.equal(unavailable.active,false);
+  assert.equal(unavailable.accessKind,'none');
+  assert.equal(unavailable.billingVerificationUnavailable,true);
+  assert.equal((await db.query("SELECT billing_id FROM users WHERE cognito_sub='failed-user'")).rows[0].billing_id,unavailable.billingId);
+  assert.equal((await entitledPool(adapter,'failed-user','dev').query('SELECT * FROM cycle_profiles')).rows.length,0);
   let usedConnections = 0;
   const trackedAdapter = { connect: async () => {
     usedConnections++;
@@ -112,6 +116,21 @@ test("a real paid subscription retires the 72-hour free window, and sandbox acce
       billingVerifier: async () => status,
     });
     assert.equal((await verify({ active: false })).accessKind, "free");
+    await db.query("UPDATE free_access_windows SET started_at=NOW()-INTERVAL '4 days',expires_at=NOW()-INTERVAL '1 day'");
+    const expired = await verify({ active: false });
+    assert.equal(expired.active, false);
+    assert.equal(expired.accessKind, "none");
+    assert.equal(expired.billingVerificationUnavailable, undefined);
+    const unavailable = await verifyAndSaveAccess({
+      db: adapter, userId: "buyer", email: "buyer@example.test", emailVerified: true,
+      environment: "dev", freeAccessKey: "fixture-free-access-key-of-sufficient-length",
+      billingVerifier: async () => { throw new Error("Provider unavailable"); },
+    });
+    assert.equal(unavailable.active, false);
+    assert.equal(unavailable.accessKind, "none");
+    assert.equal(unavailable.billingVerificationUnavailable, true);
+    assert.equal(unavailable.billingId, expired.billingId);
+    await db.query("UPDATE free_access_windows SET started_at=NOW(),expires_at=NOW()+INTERVAL '72 hours'");
     assert.equal((await verify(paid(true))).accessKind, "subscription");
     assert.equal((await verify({ active: false })).accessKind, "free");
     const original = (await db.query("SELECT expires_at FROM free_access_windows")).rows[0].expires_at;

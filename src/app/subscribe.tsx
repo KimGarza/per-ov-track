@@ -1,6 +1,3 @@
-import { CalendarGrid } from "@/components/CalendarGrid";
-import { useToday } from "@/components/useToday";
-import { parseDate } from "@/utils/cycle";
 import { useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
@@ -18,23 +15,14 @@ export default function SubscribeScreen() {
   const paywallPreview = useSubscriptionPreviewShortcut(session?.journalLogin);
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
-  const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.active === true && access.accessKind === 'free';
-  const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
+  const blocked = status === 'locked' || status === 'error';
   return (
     <SafeAreaView style={g.screen}>
-      {blocked && (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ pointerEvents: "none", position: "absolute", inset: 0, padding: 18 }}>
-          <View style={g.card}>
-            <Text style={g.heading}>{parseDate(today).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
-            <CalendarGrid month={parseDate(today)} today={today} days={{}} onSelect={() => {}} />
-          </View>
-        </View>
-      )}
-      <ScrollView style={blocked ? { backgroundColor: theme.colors.overlay } : undefined} contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
+      <ScrollView contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
         <View style={[g.card, g.stack]}>
           <Text accessibilityRole="header" style={g.heading}>
             Choose your plan
