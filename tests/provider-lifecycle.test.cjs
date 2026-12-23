@@ -180,7 +180,8 @@ const session = {
   accessToken: "access",
   expiresAt: 9999999999,
 };
-function subscriptionFixture() {
+function subscriptionFixture({ dev = false } = {}) {
+  let currentSession = dev ? { ...session, journalLogin: "dev-login" } : session;
   let reply = async () => ({
     active: true,
     subscriptionActive: true,
@@ -208,7 +209,8 @@ function subscriptionFixture() {
       };
     if (name.endsWith("/billing"))
       return { billingUnavailableReason: () => true };
-    if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session }) };
+    if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session: currentSession, termsAccepted: true }) };
+    if (name.endsWith("/developmentAccess")) return { canDismissAndroidDevPaywall: () => dev };
     if (name.endsWith("/api")) return { ApiError, apiGet: () => reply() };
     if (name.includes("subscriptionAccess"))
       return { resolveSubscriptionAccess: (_, f) => f() };
@@ -218,6 +220,7 @@ function subscriptionFixture() {
     ...h,
     setReply: (f) => (reply = f),
     failCache: () => (cacheFails = true),
+    setSession: value => { currentSession = value; },
   };
 }
 test("foreground verification preserves active navigation until the result arrives; confirmed expiry locks it", async () => {
@@ -774,4 +777,20 @@ test("sign-out removes the canonical journal key even for a linked login", async
   await h.flush();
   assert.deepEqual(removed, ["canonical"]);
   assert.equal(h.render("AuthProvider").session, null);
+});
+
+test("Android dev paywall close allows entry for the current login without granting billing access", async () => {
+  const h = subscriptionFixture({ dev: true });
+  h.setReply(async () => { throw Error("503"); });
+  h.render("SubscriptionProvider");
+  await h.flush();
+  const blocked = h.render("SubscriptionProvider");
+  assert.equal(blocked.status, "error");
+  assert.equal(blocked.canEnter, false);
+  blocked.dismissDevPaywall();
+  const dismissed = h.render("SubscriptionProvider");
+  assert.equal(dismissed.canEnter, true);
+  assert.equal(dismissed.access, null);
+  h.setSession({ ...session, journalLogin: "another-login" });
+  assert.equal(h.render("SubscriptionProvider").canEnter, false);
 });

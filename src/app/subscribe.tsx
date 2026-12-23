@@ -7,6 +7,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Themed';
 import { ActionButton } from '@/components/ActionButton';
+import { ModalCloseButton } from '@/components/ModalCloseButton';
 import { useAuth } from '@/src/providers/AuthProvider';
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
@@ -16,12 +17,13 @@ export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
   const { signOut, session } = useAuth();
   const paywallPreview = useSubscriptionPreviewShortcut(session?.journalLogin);
-  const { status, access, canEnter, chooseLater, refresh } = useSubscription();
+  const { status, access, canEnter, chooseLater, refresh, dismissDevPaywall } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const today = useToday();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (canEnter && plans !== '1') return <Redirect href="/(tabs)" />;
+  const [exitRequested, setExitRequested] = useState(false);
+  if (canEnter && (plans !== '1' || exitRequested)) return <Redirect href="/(tabs)" />;
   const free = status === 'active' && access?.active === true && access.accessKind === 'free';
   const blocked = status === 'locked' || (status === 'active' && !free && !canEnter);
   return (
@@ -36,9 +38,13 @@ export default function SubscribeScreen() {
       )}
       <ScrollView style={blocked ? { backgroundColor: theme.colors.overlay } : undefined} contentContainerStyle={[g.content, { maxWidth: 520, flexGrow: blocked ? 1 : undefined, justifyContent: blocked ? "center" : undefined }]} >
         <View style={[g.card, g.stack]}>
-          <Text accessibilityRole="header" style={g.heading}>
-            Choose your plan
-          </Text>
+          {dismissDevPaywall ? <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+            <Text accessibilityRole="header" style={[g.heading, { flex: 1 }]}>Choose your plan</Text>
+            <ModalCloseButton label="Close paywall" onPress={() => {
+              dismissDevPaywall();
+              setExitRequested(true);
+            }} />
+          </View> : <Text accessibilityRole="header" style={g.heading}>Choose your plan</Text>}
           {status === 'loading' ? (
             <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Checking access" />
           ) : (
