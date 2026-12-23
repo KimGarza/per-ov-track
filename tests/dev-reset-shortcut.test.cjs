@@ -5,59 +5,88 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 const source = ts.transpileModule(
-  readFileSync('components/DevAccountReset.web.tsx', 'utf8'),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
+  readFileSync('hooks/useDevShortcut.ts', 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS } },
 ).outputText;
 
-function renderShortcut(dev, hostname) {
+function renderShortcut(platform, { allowed = true, focused = true } = {}) {
   const listeners = new Map();
   const state = [];
-  let index = 0;
+  let cursor = 0;
+  let effectRan = false;
+  let now = 1000;
   const exports = {};
   vm.runInNewContext(source, {
     exports,
-    __DEV__: dev,
+    Date: { now: () => now },
+    HTMLElement: class {},
     window: {
-      location: { hostname },
       addEventListener: (name, callback) => listeners.set(name, callback),
       removeEventListener: name => listeners.delete(name),
     },
     require(name) {
       if (name === 'react') return {
-        useEffect: callback => { if (index === state.length) callback(); },
+        useCallback: callback => callback,
+        useEffect: callback => { if (!effectRan) { effectRan = true; callback(); } },
+        useRef(initial) { return state[cursor++] ??= { current: initial }; },
         useState(initial) {
-          const slot = index++;
-          if (slot === state.length) state.push(initial);
+          const slot = cursor++;
+          if (!(slot in state)) state[slot] = initial;
           return [state[slot], value => {
             state[slot] = typeof value === 'function' ? value(state[slot]) : value;
           }];
         },
       };
-      if (name === './ThemeProvider') return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
-      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-      return {};
+      if (name === 'react-native') return { Platform: { OS: platform } };
+      if (name === 'expo-router') return { useIsFocused: () => focused };
+      if (name.endsWith('/developmentAccess')) return { canUseDevShortcuts: () => allowed };
+      throw Error(name);
     },
   });
   function render() {
-    index = 0;
-    return exports.DevAccountReset();
+    cursor = 0;
+    return exports.useDevShortcut();
   }
-  assert.equal(render(), null);
-  return { listeners, render };
+  assert.equal(render().open, false);
+  return { listeners, render, advance: millis => { now += millis; } };
 }
 
-test('only localhost dev builds reveal the reset after three distinct Ctrl+Shift+Space presses', () => {
-  assert.equal(renderShortcut(false, 'localhost').listeners.size, 0);
-  assert.equal(renderShortcut(true, 'example.test').listeners.size, 0);
-  const app = renderShortcut(true, 'localhost');
+test('the shared dev shortcut counts three keypresses only on an eligible focused screen', () => {
+  assert.equal(renderShortcut('web', { allowed: false }).listeners.size, 0);
+  assert.equal(renderShortcut('web', { focused: false }).listeners.size, 0);
+  const app = renderShortcut('web');
   const keydown = app.listeners.get('keydown');
   const press = { ctrlKey: true, shiftKey: true, code: 'Space', repeat: false, preventDefault() {} };
   keydown(press);
+  app.advance(1600);
+  keydown(press);
   keydown({ ...press, repeat: true });
   keydown(press);
-  assert.equal(app.render(), null);
+  assert.equal(app.render().open, false);
   keydown(press);
-  assert.match(JSON.stringify(app.render()), /Delete all users/);
+  assert.equal(app.render().open, true);
+});
+
+test('mobile counts three taps on whitespace and ignores controls and swipes', () => {
+  for (const platform of ['ios', 'android']) {
+    const app = renderShortcut(platform);
+    const { onTouchStart, onTouchEnd } = app.render().tapProps;
+    const event = (target = 1, pageX = 120) => ({
+      target, currentTarget: 1, nativeEvent: { touches: [{}], identifier: 0, pageX, pageY: 200, timestamp: 100 },
+    });
+    onTouchStart(event(2));
+    onTouchEnd(event(2));
+    onTouchStart(event());
+    onTouchEnd(event(1, 150));
+    for (let i = 0; i < 2; i++) {
+      onTouchStart(event());
+      onTouchEnd(event());
+    }
+    assert.equal(app.render().open, false);
+    onTouchStart(event());
+    onTouchEnd(event());
+    assert.equal(app.render().open, true);
+  }
 });
 
 test('same-origin reset only invokes AWS for a verified local request and exact confirmation', async () => {
@@ -67,7 +96,7 @@ test('same-origin reset only invokes AWS for a verified local request and exact 
   vm.runInNewContext(readFileSync('scripts/dev-reset-middleware.cjs', 'utf8'), {
     __dirname: '/project/scripts',
     module,
-    process: { env: {}, execPath: '/bin/node' },
+    process: { env: { EXPO_PUBLIC_APP_ENV: 'dev' }, execPath: '/bin/node' },
     require(name) {
       if (name !== 'node:child_process') return require(name);
       return {

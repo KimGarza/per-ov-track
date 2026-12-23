@@ -71,7 +71,7 @@ export async function handler(event) {
     return (event.operation === 'billing-deletion' ? cancelDeletedAccountRenewals : fetchBillingStatus)({
       userId: event.billingId,
       apiKey: JSON.parse(secret.SecretString).apiKey,
-      allowSandbox: process.env.APP_ENV !== 'prod',
+      testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
     });
   }
   if (event.operation === 'account-notification') {

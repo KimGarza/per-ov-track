@@ -14,7 +14,7 @@ async function subscriber({ userId, apiKey, fetchImpl = fetch }) {
   return data.subscriber;
 }
 
-export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, now = Date.now(), allowSandbox = false }) {
+export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, now = Date.now(), testOnly = false }) {
   const data = await subscriber({ userId, apiKey, fetchImpl });
   // Only actual store-reported refunds of paid, known products count. Ordinary
   // cancellation, a failed payment, a trial, or a sandbox event is not a strike.
@@ -31,8 +31,11 @@ export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, no
     (Date.parse(b[1].purchase_date ?? '') || 0) - (Date.parse(a[1].purchase_date ?? '') || 0))[0]?.[1];
   const subscription = entitlement && approved(entitlement.product_identifier)
     ? data.subscriptions[entitlement.product_identifier] : undefined;
-  const eligibleSubscription = subscription && (allowSandbox || (subscription.is_sandbox === false && stores.includes(subscription.store)));
-  const visibleStore = eligibleSubscription && stores.includes(subscription.store) ? subscription : fallback;
+  const testSubscription = subscription?.is_sandbox === true || subscription?.store === 'test_store';
+  const eligibleSubscription = subscription && (testOnly
+    ? testSubscription
+    : subscription.is_sandbox === false && stores.includes(subscription.store));
+  const visibleStore = eligibleSubscription && stores.includes(subscription.store) ? subscription : testOnly ? undefined : fallback;
   const purchaseAt = visibleStore && visibleStore.period_type !== 'trial' &&
     Number.isFinite(Date.parse(visibleStore.purchase_date ?? '')) && Date.parse(visibleStore.purchase_date) <= now
     ? visibleStore.purchase_date : null;
@@ -45,7 +48,7 @@ export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, no
   const expiration = Date.parse(expiry ?? ''), graceExpiration = Date.parse(grace ?? '');
   const active = Number.isFinite(expiration) && expiration > now || Number.isFinite(graceExpiration) && graceExpiration > now;
   return { active, expiresAt: active && graceExpiration > now && (!Number.isFinite(expiration) || graceExpiration > expiration)
-    ? grace : expiry ?? null, sandbox: subscription.is_sandbox === true, store: subscription.store,
+    ? grace : expiry ?? null, sandbox: testSubscription, store: subscription.store,
     productId: entitlement.product_identifier, ...policy };
 }
 

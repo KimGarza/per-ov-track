@@ -371,10 +371,10 @@ export async function handler(event) {
   let paidDb;
   const pool = async () => paidDb ?? (await rawPool());
   const claims = event.requestContext.authorizer.jwt.claims;
-  const verifyAccess = async () => {
+  const verifyAccess = async ({ freeOnly = false } = {}) => {
     if (!verifiedEmail(claims.email_verified))
       throw new Error('Verified email required');
-    const billingVerifier = process.env.EXTERNAL_RELAY_NAME
+    const billingVerifier = freeOnly ? undefined : process.env.EXTERNAL_RELAY_NAME
       ? (billingId) => relay('billing', { billingId })
       : process.env.REVENUECAT_SECRET_ARN
         ? async (billingId) => {
@@ -384,7 +384,7 @@ export async function handler(event) {
             return fetchBillingStatus({
               userId: billingId,
               apiKey: JSON.parse(secret.SecretString).apiKey,
-              allowSandbox: process.env.APP_ENV !== 'prod',
+              testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
             });
           }
         : undefined;
@@ -398,6 +398,7 @@ export async function handler(event) {
       environment: process.env.APP_ENV,
       freeAccessKey: await freeAccessKey(),
       billingVerifier,
+      freeOnly,
     };
     try {
       return await verifyAndSaveAccess(options);
@@ -440,9 +441,14 @@ export async function handler(event) {
       return json(503, { error: 'Preview unavailable' });
     }
   }
-  if (method === 'POST' && path.endsWith('/billing/choose-later')) {
+  // This dev projection only confirms a verified account's existing trial.
+  // It cannot issue paid access or change the regular billing endpoint's mode.
+  const devTrialStatus = path.endsWith('/billing/dev-trial');
+  if (devTrialStatus && (process.env.APP_ENV !== 'dev' || process.env.DB_NAME !== 'crimrhyth_dev'))
+    return json(404, { error: 'Not found' });
+  if (method === 'POST' && (devTrialStatus || path.endsWith('/billing/choose-later'))) {
     try {
-      const access = await verifyAccess();
+      const access = await verifyAccess({ freeOnly: devTrialStatus });
       if (access.billingVerificationUnavailable) throw new Error('Billing verification unavailable');
       if (!access.active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
       await (
@@ -455,12 +461,12 @@ export async function handler(event) {
       return json(503, { error: 'Unable to check access. Please try again.' });
     }
   }
-  if (method === 'GET' && path.endsWith('/billing/status')) {
+  if (method === 'GET' && (devTrialStatus || path.endsWith('/billing/status'))) {
     try {
       const preview = await readPreview();
-      const access = preview ?? await verifyAccess();
+      const access = preview ?? await verifyAccess({ freeOnly: devTrialStatus });
       Object.assign(access, await termsStatus(await rawPool(), userId));
-      if (preview || !access.active) return json(200, access);
+      if (devTrialStatus || preview || !access.active) return json(200, access);
       return json(200, {
         ...access,
         ...issueOfflineAccess(
@@ -511,7 +517,7 @@ export async function handler(event) {
         `SELECT 1 FROM subscription_access a JOIN users u ON u.id=a.user_id
          WHERE u.cognito_sub=$1 AND a.active AND a.verified_until>NOW() AND a.expires_at>NOW()
            AND (NOT a.is_sandbox OR $2 IN ('dev','stage'))
-           AND (a.access_kind='subscription' OR (a.access_kind='free' AND EXISTS (
+           AND ((a.access_kind='subscription' AND ($2 NOT IN ('dev','stage') OR a.is_sandbox)) OR (a.access_kind='free' AND EXISTS (
              SELECT 1 FROM user_free_access x JOIN free_access_windows w USING(email_key)
              WHERE x.user_id=u.id AND w.paid_started_at IS NULL AND w.expires_at>NOW()
            )))`,

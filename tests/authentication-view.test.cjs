@@ -64,6 +64,7 @@ function render(mode, params = mode === "reset" ? { email: "test@example.test" }
             HealthPrivacyLink: () => React.createElement(native.Text, null, "Consumer Health Data Privacy Policy"),
           };
           if (name === "./DevAccountReset") return { DevAccountReset: () => null };
+          if (name.endsWith("/useDevShortcut")) return { useDevShortcut: () => ({ open: false, tapProps: {} }) };
           if (name.endsWith("/ThemeProvider"))
             return {
               useAppTheme: () => ({

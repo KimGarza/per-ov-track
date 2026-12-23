@@ -1,5 +1,6 @@
 import { HistoryModal } from "./HistoryModal";
 import { DevAccountReset } from "./DevAccountReset";
+import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { createRecoveryAttempt, requestRecoveryCode } from "@/src/services/passwordRecovery";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
@@ -53,6 +54,8 @@ const titles = {
 };
 export function AuthForm({ mode }: { mode: Mode }) {
   const { session, signIn, signInWithEmail, signInVerifiedEmail } = useAuth();
+  const social = mode === "signin" || mode === "signup";
+  const resetShortcut = useDevShortcut(social && !session);
   const { styles: g, theme } = useAppTheme();
   const params = useLocalSearchParams<{ email?: string; notice?: string; request?: string; purpose?: string; resendAfter?: string }>();
   const inFlight = useRef(false);
@@ -258,9 +261,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
     emailError, passwordError, confirmError, codeError,
     mode === "signup" && submitted && !agreed ? "Agree above before creating an account." : undefined,
   ].filter(Boolean).join(" ");
-  const social = mode === "signin" || mode === "signup";
   return (
-    <SafeAreaView style={g.screen}>
+    <SafeAreaView style={g.screen} {...resetShortcut.tapProps}>
       {legal && <HistoryModal visible animationType="none" onRequestClose={() => setLegal(null)}>
         <LegalViewer terms={legal === "terms"} document={legal === "terms" ? document ?? undefined : undefined}
           onBack={() => setLegal(null)} />
@@ -271,10 +273,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
+          {...resetShortcut.tapProps}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={g.authPage}
         >
-          <View style={g.authContainer}>
+          <View style={g.authContainer} {...resetShortcut.tapProps}>
             {mode !== "signin" && (
             <Pressable
               accessibilityRole="button"
@@ -533,7 +536,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   )}
                 </>
               )}
-              {social && <DevAccountReset />}
+              {resetShortcut.open && <DevAccountReset />}
               {social && <View style={{ gap: 8 }}>
                 <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
                 <Text accessibilityRole="link" style={g.linkText} onPress={() => router.push("/terms")}>Terms of Service</Text>

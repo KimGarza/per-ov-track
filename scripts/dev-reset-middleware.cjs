@@ -11,7 +11,9 @@ function respond(response, status, data) {
 }
 
 async function devResetMiddleware(request, response, next) {
-  if (process.env.NODE_ENV === 'production' || request.url !== '/dev/reset-accounts') return next();
+  if (request.url !== '/dev/reset-accounts') return next();
+  if (process.env.NODE_ENV === 'production' || process.env.EXPO_PUBLIC_APP_ENV !== 'dev')
+    return respond(response, 404, { error: 'Not found' });
   const host = request.headers.host ?? '';
   const fromLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress);
   if (!fromLoopback || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||

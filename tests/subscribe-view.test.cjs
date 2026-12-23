@@ -14,6 +14,7 @@ function render(status, access) {
   const Container = ({ children }) => React.createElement("div", null, children);
   const Button = ({ children }) => React.createElement("button", null, children);
   vm.runInNewContext(code, { exports, require(name) {
+    if (name.endsWith("/useDevShortcut")) return { useDevShortcut: () => ({ open: false, tapProps: {}, close() {} }) };
     if (name === "react" || name === "react/jsx-runtime") return require(name);
     if (name === "react-native") return { ScrollView: Container, View: Container, ActivityIndicator: Container };
     if (name === "react-native-safe-area-context") return { SafeAreaView: Container };

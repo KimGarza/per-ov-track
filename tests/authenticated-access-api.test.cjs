@@ -46,6 +46,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const recoveryEmails = [];
     const context = {
       relayFixture: async (operation, { sub, username, email, code }) => {
+        if (operation === 'billing') throw new Error('Fixture billing provider unavailable');
         if (operation === 'list-dev-reset-subjects') return { subjects: [...poolSubjects], next: null };
         if (operation === 'delete-identity') {
           if (deferDeleteIdentity) throw new Error('Identity provider temporarily unavailable');
@@ -255,6 +256,19 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       assert.equal(attempts, 2);
     } finally {
       context.verifyAndSaveAccess = access.verifyAndSaveAccess;
+    }
+    assert.equal((await invoke('GET', '/billing/dev-trial')).statusCode, 404);
+    const originalEnvironment = context.process.env;
+    context.process.env = { ...originalEnvironment, APP_ENV: 'dev', DB_NAME: 'crimrhyth_dev', EXTERNAL_RELAY_NAME: 'fixture-relay' };
+    try {
+      const local = await invoke('GET', '/billing/dev-trial');
+      assert.equal(local.statusCode, 200);
+      assert.equal(JSON.parse(local.body).accessKind, 'none');
+      assert.equal(JSON.parse(local.body).billingVerificationUnavailable, undefined);
+      assert.equal((await invoke('POST', '/billing/dev-trial')).statusCode, 402);
+      assert.equal(JSON.parse((await invoke('GET', '/billing/status')).body).billingVerificationUnavailable, true);
+    } finally {
+      context.process.env = originalEnvironment;
     }
     const protectedCycle = await invoke('GET', '/cycle/profile', {}, { active: true });
     assert.equal(protectedCycle.statusCode, 402);

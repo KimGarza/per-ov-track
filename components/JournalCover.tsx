@@ -1,4 +1,5 @@
 import { setStringAsync } from "expo-clipboard";
+import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -44,6 +45,7 @@ function Eye({ shown, onPress, compact = false, height = 44 }: { shown: boolean;
 export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed, animating }: {
   journal: Journal; onClose: () => void; onUnlockAttempt: () => void; onUnlockFailed: () => void; animating: boolean;
 }) {
+  const testing = useDevShortcut();
   const { styles: g, theme, name } = useAppTheme();
   const window = useWindowDimensions();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height });
@@ -139,14 +141,14 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
     } finally { setBusy(false); }
   }
 
-  return <View onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}
+  return <View {...testing.tapProps} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}
     style={[g.screen, { backgroundColor: theme.colors.background }]}>
     <FaithBackdrop />
     <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={{ width: "100%", maxWidth: width + 24, alignSelf: "center", flex: 1 }}>
+        <View {...testing.tapProps} style={{ width: "100%", maxWidth: width + 24, alignSelf: "center", flex: 1 }}>
           <JournalHeader width={width} inset={width * bookLeftInset(name)} onClose={onClose} busy={busy || animating} />
-          <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 }}>
+          <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 }}>
             <Animated.View style={{ alignSelf: "center", width: coverWidth, height: coverHeight,
               marginTop: openHeight * bookTopInset(name) - coverHeight * 0.026,
               opacity: opening.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
@@ -233,7 +235,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                 {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
               </>}
             </View>}
-            <JournalTesting journal={journal} />
+            {testing.open && <JournalTesting journal={journal} onClose={testing.close} />}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -241,27 +243,11 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   </View>;
 }
 
-export function JournalTesting({ journal }: { journal: Journal }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!__DEV__ || Platform.OS !== "web") return;
-    let count = 0, last = 0;
-    const shortcut = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat || event.code !== "Space") return;
-      event.preventDefault();
-      const now = Date.now();
-      count = now - last > 1500 ? 1 : count + 1;
-      last = now;
-      if (count === 3) { setOpen(value => !value); count = 0; }
-    };
-    window.addEventListener("keydown", shortcut, true);
-    return () => window.removeEventListener("keydown", shortcut, true);
-  }, []);
+export function JournalTesting({ journal, onClose }: { journal: Journal; onClose: () => void }) {
   const [message, setMessage] = useState("");
   const { store, retry, status } = useSync();
   const { requireTerms } = useAuth();
   const { styles: g } = useAppTheme();
-  if (!__DEV__ || !open) return null;
   const buttons: [string, JournalFault | "resume"][] = [
     ["Simulate missing key on next open", "missing"], ["Mismatched key on next open", "mismatch"],
     ["Simulate unreadable page on next open", "corrupt"], ["Conflict on next saved page", "conflict"],
@@ -271,8 +257,8 @@ export function JournalTesting({ journal }: { journal: Journal }) {
     ["Interrupt next migration", "migration"],
   ];
   return <View>
-    <ActionButton variant="quiet" onPress={() => setOpen(false)}>Close journal testing</ActionButton>
-    {open && <View style={g.card}>
+    <ActionButton variant="quiet" onPress={onClose}>Close journal testing</ActionButton>
+    <View style={g.card}>
       <Text style={g.caption}>{journal.ready ? "Unlocked" : "Locked"} · {String(store?.documents["journal-vault"]?.value?.scheme ?? "No device vault")} · Last sync {store?.lastSync ?? "pending"}</Text>
       <Text style={g.caption}>{status} · {store?.pending.filter(p => p.key.startsWith("journal:")).length ?? 0} pending · {message}</Text>
       {buttons.map(([label, fault]) => <ActionButton key={fault} variant="quiet" onPress={() => {
@@ -286,6 +272,6 @@ export function JournalTesting({ journal }: { journal: Journal }) {
       }}>{label}</ActionButton>)}
       <ActionButton variant="quiet" onPress={() => requireTerms(true)}>Require updated Terms</ActionButton>
       <ActionButton variant="quiet" onPress={() => { void journal.lock(); }}>Remove saved key and lock</ActionButton>
-    </View>}
+    </View>
   </View>;
 }
