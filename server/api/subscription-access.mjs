@@ -37,7 +37,7 @@ export async function verifyAndSaveAccess({
 
   // No connection or account lock is held while waiting for the billing provider.
   let status;
-  let billingError;
+  let billingVerificationUnavailable = false;
   if (apiKey || billingVerifier) {
     try {
       status = billingVerifier
@@ -49,7 +49,8 @@ export async function verifyAndSaveAccess({
             fetchImpl,
           });
     } catch (error) {
-      billingError = error;
+      billingVerificationUnavailable = true;
+      console.error('Billing provider verification unavailable', { name: error?.name });
     }
   }
 
@@ -67,6 +68,21 @@ export async function verifyAndSaveAccess({
     if (status?.active && !(Date.parse(status.expiresAt) > Date.parse(serverNow))) {
       status = { ...status, active: false };
     }
+    if (billingVerificationUnavailable && !free?.active) {
+      // Preserve the billing identity for checkout. A provider outage does not
+      // supply a new verified entitlement or replace an existing one.
+      await client.query('COMMIT');
+      return {
+        active: false,
+        expiresAt: null,
+        subscriptionActive: false,
+        accessKind: 'none',
+        billingVerificationUnavailable: true,
+        serverNow,
+        planPromptSeen: user.plan_prompt_seen,
+        billingId: user.billing_id,
+      };
+    }
     const subscriptionActive = status?.active === true;
     const billingPolicy = environment === 'prod' ? await refundPolicy(client, {
       emailKey: freeAccessKey && user.email && verifiedEmail(user.email_verified) ? emailAccessKey(user.email, freeAccessKey) : signupEmailKey, secret: freeAccessKey, status, now: serverNow,
@@ -76,7 +92,6 @@ export async function verifyAndSaveAccess({
         : free?.active
           ? 'free'
           : 'none';
-    if (accessKind === 'none' && billingError) throw billingError;
     if (accessKind === 'free')
       status = {
         active: true,

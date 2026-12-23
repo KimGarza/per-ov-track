@@ -40,7 +40,11 @@ test("the existing free period offers a third card; expired or unverified access
   assert.ok(trial.indexOf("Annual") < trial.indexOf("Free 3-Day Trial"));
   for (const status of ["locked", "error"]) {
     const blocked = render(status, { active: false, accessKind: "free" });
+    assert.match(blocked, /Choose your plan/);
+    assert.match(blocked, /Monthly/);
+    assert.match(blocked, /Annual/);
     assert.doesNotMatch(blocked, /Free 3-Day Trial|Continue to app|Back to app|I already subscribed/);
+    if (status === "error") assert.match(blocked, /Try again/);
   }
   assert.ok(trial.indexOf("My Account &amp; Privacy") < trial.indexOf("Help &amp; Support"));
   assert.ok(trial.indexOf("Help &amp; Support") < trial.indexOf("Sign out"));

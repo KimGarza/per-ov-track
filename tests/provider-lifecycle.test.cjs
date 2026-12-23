@@ -180,7 +180,7 @@ const session = {
   accessToken: "access",
   expiresAt: 9999999999,
 };
-function subscriptionFixture() {
+function subscriptionFixture(offlineGrant = null) {
   let reply = async () => ({
     active: true,
     subscriptionActive: true,
@@ -190,7 +190,13 @@ function subscriptionFixture() {
     serverNow: new Date().toISOString(),
   });
   let cacheFails = false;
-  class ApiError extends Error {}
+  class ApiError extends Error {
+    constructor(status, reason, message) {
+      super(message);
+      this.status = status;
+      this.reason = reason;
+    }
+  }
   const h = harness("src/providers/SubscriptionProvider.tsx", (name) => {
     if (name.includes("offlineAccess"))
       return {
@@ -199,7 +205,7 @@ function subscriptionFixture() {
           if (cacheFails) throw Error("disk");
         },
         clearOffline: async () => {},
-        readOffline: async () => null,
+        readOffline: async () => offlineGrant,
       };
     if (name.endsWith("/auth"))
       return {
@@ -216,6 +222,7 @@ function subscriptionFixture() {
   });
   return {
     ...h,
+    ApiError,
     setReply: (f) => (reply = f),
     failCache: () => (cacheFails = true),
   };
@@ -248,6 +255,36 @@ test("offline-cache write failure cannot invalidate an online entitlement and lo
   assert.ok(timer);
   timer.fn();
   assert.equal(h.render("SubscriptionProvider").canEnter, true);
+});
+test("unavailable billing locks access and retains the server-provided billing identity for checkout", async () => {
+  const h = subscriptionFixture();
+  h.setReply(async () => ({
+    active: false,
+    accessKind: "none",
+    expiresAt: null,
+    billingVerificationUnavailable: true,
+    billingId: "billing-account",
+  }));
+  h.render("SubscriptionProvider");
+  await h.flush();
+  const result = h.render("SubscriptionProvider");
+  assert.equal(result.canEnter, false);
+  assert.equal(result.status, "error");
+  assert.equal(result.access.billingId, "billing-account");
+});
+test("a billing HTTP 503 shows the locked error state even with a cached offline grant", async () => {
+  const h = subscriptionFixture({
+    active: true,
+    expiresAt: "2099-01-01T00:00:00Z",
+    subscriptionActive: true,
+  });
+  h.setReply(async () => { throw new h.ApiError(503, "http", "Unavailable"); });
+  h.render("SubscriptionProvider");
+  await h.flush();
+  const result = h.render("SubscriptionProvider");
+  assert.equal(result.canEnter, false);
+  assert.equal(result.status, "error");
+  assert.equal(result.access, null);
 });
 function authFixture({ forget = async () => {}, lookup, grant, refresh = async () => session, save = async () => {}, emailSignIn, stored = session, recordTermsAcceptance }) {
   return harness("src/providers/AuthProvider.tsx", (name) => {

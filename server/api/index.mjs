@@ -34,7 +34,7 @@ import { handleUnifiedSync } from './unified-sync.mjs';
 import { accountJournalKeyService } from './journal-account-key.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
 import { handleAccountSecurityRoutes } from './account-security-routes.mjs';
-import { cancelDeletedAccountRenewals } from './billing.mjs';
+import { cancelDeletedAccountRenewals, fetchBillingStatus } from './billing.mjs';
 import { consumeDeletionGrant } from './account-deletion-verification.mjs';
 import { cleanPasswordRecovery, handlePasswordRecovery } from './password-recovery.mjs';
 
@@ -373,19 +373,20 @@ export async function handler(event) {
   const verifyAccess = async () => {
     if (!verifiedEmail(claims.email_verified))
       throw new Error('Verified email required');
-    let apiKey;
-    if (process.env.REVENUECAT_SECRET_ARN) {
-      try {
-        const secret = await secrets.send(
-          new GetSecretValueCommand({
-            SecretId: process.env.REVENUECAT_SECRET_ARN,
-          }),
-        );
-        apiKey = JSON.parse(secret.SecretString).apiKey;
-      } catch {
-        /* Free-access deadline is still authoritative if billing is temporarily unavailable. */
-      }
-    }
+    const billingVerifier = process.env.EXTERNAL_RELAY_NAME
+      ? (billingId) => relay('billing', { billingId })
+      : process.env.REVENUECAT_SECRET_ARN
+        ? async (billingId) => {
+            const secret = await secrets.send(new GetSecretValueCommand({
+              SecretId: process.env.REVENUECAT_SECRET_ARN,
+            }));
+            return fetchBillingStatus({
+              userId: billingId,
+              apiKey: JSON.parse(secret.SecretString).apiKey,
+              allowSandbox: process.env.APP_ENV !== 'prod',
+            });
+          }
+        : undefined;
     return verifyAndSaveAccess({
       db: await rawPool(),
       userId: authSubject,
@@ -393,12 +394,9 @@ export async function handler(event) {
       username: claims['cognito:username'],
       emailVerified: claims.email_verified,
       identities: claims.identities,
-      apiKey,
       environment: process.env.APP_ENV,
       freeAccessKey: await freeAccessKey(),
-      billingVerifier: process.env.EXTERNAL_RELAY_NAME
-        ? (billingId) => relay('billing', { billingId })
-        : undefined,
+      billingVerifier,
     });
   };
   const previewFamily = allowsSubscriptionPreview(process.env.APP_ENV, process.env.DB_NAME, tokenClaims.origin_jti)
@@ -452,7 +450,7 @@ export async function handler(event) {
       const preview = await readPreview();
       const access = preview ?? await verifyAccess();
       Object.assign(access, await termsStatus(await rawPool(), userId));
-      if (preview) return json(200, access);
+      if (preview || !access.active) return json(200, access);
       return json(200, {
         ...access,
         ...issueOfflineAccess(
@@ -462,7 +460,12 @@ export async function handler(event) {
           await freeAccessKey(),
         ),
       });
-    } catch {
+    } catch (error) {
+      console.error('Billing status unavailable', {
+        requestId: event.requestContext?.requestId,
+        name: error?.name,
+        code: error?.code,
+      });
       return json(503, {
         error: 'Unable to verify subscription. Please try again.',
       });
