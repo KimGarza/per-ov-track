@@ -612,7 +612,6 @@ jobs:
           ARTIFACT_KEY: ${{ steps.api_artifact.outputs.key }}
           REVENUECAT_SECRET_ARN: ${{ vars.REVENUECAT_SECRET_ARN }}
           DEV_NOTIFICATION_INBOX: ${{ secrets.DEV_NOTIFICATION_INBOX }}
-          DEV_PREVIEW_BRIDGE_SECRET: ${{ secrets.DEV_PREVIEW_BRIDGE_SECRET }}
         run: |
           set -euo pipefail
           STACK="crimrhyth-$TARGET_ENV-lambda"
@@ -652,7 +651,7 @@ jobs:
           done
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/lambda-params.json")
           if [[ "$TARGET_ENV" == "dev" ]]; then
-            parameters+=("DevNotificationInbox=$DEV_NOTIFICATION_INBOX" "DevPreviewBridgeSecret=$DEV_PREVIEW_BRIDGE_SECRET")
+            parameters+=("DevNotificationInbox=$DEV_NOTIFICATION_INBOX")
           fi
           echo "Deploying $STACK using infra/templates/lambda.yml"
           aws cloudformation deploy \
