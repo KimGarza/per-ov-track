@@ -186,7 +186,12 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   );
   const chooseLater = useCallback(async () => {
     if (!session) throw new Error("Sign in to continue.");
-    await apiPost("/billing/choose-later", {}, { token: session.idToken });
+    try {
+      await apiPost("/billing/choose-later", {}, { token: session.idToken });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 402) await refresh(true);
+      throw error;
+    }
     const result = await refresh(true);
     if (!result?.active || !result.planPromptSeen)
       throw new Error("Free access could not be confirmed. Please try again.");

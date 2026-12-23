@@ -18,13 +18,10 @@ function render(status, access) {
     if (name === "react-native") return { ScrollView: Container, View: Container, ActivityIndicator: Container };
     if (name === "react-native-safe-area-context") return { SafeAreaView: Container };
     if (name === "expo-router") return { useLocalSearchParams: () => ({}), router: {}, Redirect: Container };
-    if (name.endsWith("/CalendarGrid")) return { CalendarGrid: () => null };
-    if (name.endsWith("/useToday")) return { useToday: () => "2026-12-19" };
-    if (name.endsWith("/cycle")) return { parseDate: value => new Date(value) };
+    if (name.endsWith("/api")) return { ApiError: class extends Error {} };
     if (name.endsWith("/Themed")) return { Text: Container };
     if (name.endsWith("/ActionButton")) return { ActionButton: Button };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ signOut() {} }) };
-    if (name.endsWith("/useSubscriptionPreviewShortcut")) return { useSubscriptionPreviewShortcut: () => ({ armed: false, clear() {} }) };
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };
@@ -39,12 +36,16 @@ test("the existing free period offers a third card; expired or unverified access
   assert.match(trial, /Continue to app/);
   assert.ok(trial.indexOf("Annual") < trial.indexOf("Free 3-Day Trial"));
   for (const status of ["locked", "error"]) {
-    const blocked = render(status, { active: false, accessKind: "free" });
+    const blocked = render(status, { active: false, accessKind: "none", freeAccessEndsAt: "2026-12-22T12:00:00Z" });
     assert.match(blocked, /Choose your plan/);
     assert.match(blocked, /Monthly/);
     assert.match(blocked, /Annual/);
     assert.doesNotMatch(blocked, /Free 3-Day Trial|Continue to app|Back to app|I already subscribed/);
     if (status === "error") assert.match(blocked, /Try again/);
+    else {
+      assert.doesNotMatch(blocked, /Try again/);
+      assert.match(blocked, /Your free access has ended/);
+    }
   }
   assert.ok(trial.indexOf("My Account &amp; Privacy") < trial.indexOf("Help &amp; Support"));
   assert.ok(trial.indexOf("Help &amp; Support") < trial.indexOf("Sign out"));

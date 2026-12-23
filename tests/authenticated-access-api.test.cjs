@@ -242,6 +242,20 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       ).statusCode,
       402,
     );
+    let attempts = 0;
+    context.verifyAndSaveAccess = async (options) => {
+      if (++attempts === 1) throw new access.AccessVerificationSuperseded();
+      return access.verifyAndSaveAccess(options);
+    };
+    try {
+      const expired = await invoke('GET', '/billing/status');
+      assert.equal(expired.statusCode, 200);
+      assert.equal(JSON.parse(expired.body).accessKind, 'none');
+      assert.equal(JSON.parse(expired.body).active, false);
+      assert.equal(attempts, 2);
+    } finally {
+      context.verifyAndSaveAccess = access.verifyAndSaveAccess;
+    }
     const protectedCycle = await invoke('GET', '/cycle/profile', {}, { active: true });
     assert.equal(protectedCycle.statusCode, 402);
     assert.deepEqual(JSON.parse(protectedCycle.body), { error: 'SUBSCRIPTION_REQUIRED' });

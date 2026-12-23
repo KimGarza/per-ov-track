@@ -5,6 +5,6 @@ export default function JournalScreen() {
   return <JournalBook initialDay={day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined}
     openForReview={review === "1"} onClose={() => {
       if (router.canGoBack()) router.back();
-      else router.replace("/(tabs)");
+      else router.replace("/(tabs)/calendar");
     }} />;
 }
