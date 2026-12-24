@@ -81,8 +81,11 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       if (entry?.mood) lines.push({ text: "Mood · " + entry.mood, icon: <FlowerMood mood={entry.mood} selected inlineSize={17}/> });
       if (entry?.symptoms) lines.push({ text: "Symptoms · " + entry.symptoms });
       if (entry?.notes) lines.push({ text: "Notes · " + entry.notes, icon: <SymbolView name={{ ios: "note.text", android: "event_note", web: "event_note" }} size={size} tintColor={c.text}/> });
-      for (const mark of pregnancyMarkers[day] ?? []) lines.push({ text: pregnancyMarkerLabel[mark],
+      for (const mark of pregnancyMarkers[day] ?? []) {
+        if (mark === "missed" && (day > today || data.days[day] && !data.pendingDays?.[day])) continue;
+        lines.push({ text: pregnancyMarkerLabel[mark],
         icon: <PregnancyCalendarMarker mark={mark} size={size} color={c.text} /> });
+      }
       for (const label of pregnancyReportLabels(pregnancyReportForDay(settings, day))) if (!label.startsWith("Test ·")) lines.push({ text: label });
       const date = parseDate(day), isToday = day === today;
       return <Pressable key={day} accessibilityRole="button"

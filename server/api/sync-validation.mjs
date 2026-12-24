@@ -39,6 +39,11 @@ function validDiaryStyle(style, diary) {
     ));
 }
 const reportDate = d => date(d) && d <= new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+function validPregnancyTest(t) {
+  return object(t) && Object.keys(t).every(key => ["day", "result", "type"].includes(key)) &&
+    reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result) &&
+    (t.type === undefined || ["analog", "digital", "blood", "doctor"].includes(t.type));
+}
 function validTrackingPause(p) {
   return object(p) && Object.keys(p).every(k => ["from", "through", "status", "reportKey", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "outcomeRecordedOn", "tests", "returnEstimate", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
     reportDate(p.from) && (p.reportKey == null || reportDate(p.reportKey)) && ["pending", "pregnant", "ended", "postpartum", "resolved"].includes(p.status) &&
@@ -50,7 +55,7 @@ function validTrackingPause(p) {
     (p.conception == null || p.dueDate == null || p.conception <= p.dueDate) &&
     (p.lastPeriod == null || p.conception == null || p.lastPeriod <= p.conception) &&
     ["returnEstimate", "outcomeDateKnown", "waitForAnchor"].every(k => p[k] == null || typeof p[k] === "boolean") &&
-    (p.tests == null || (Array.isArray(p.tests) && p.tests.length <= 100 && p.tests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
+    (p.tests == null || (Array.isArray(p.tests) && p.tests.length <= 100 && p.tests.every(t => validPregnancyTest(t)))) &&
     (p.frozenSettings == null || (object(p.frozenSettings) && Object.keys(p.frozenSettings).every(k => ["cycleLength", "periodLength", "ovulationDay"].includes(k)) &&
       Number.isInteger(p.frozenSettings.cycleLength) && p.frozenSettings.cycleLength >= 15 && p.frozenSettings.cycleLength <= 90 &&
       Number.isInteger(p.frozenSettings.periodLength) && p.frozenSettings.periodLength >= 1 && p.frozenSettings.periodLength < p.frozenSettings.cycleLength &&
@@ -200,12 +205,12 @@ export function validateDocument(key, v) {
       ) &&
       (v.predictionExclusions == null || (Array.isArray(v.predictionExclusions) && v.predictionExclusions.length <= 500 && v.predictionExclusions.every(x => object(x) && Object.keys(x).every(k => ["from", "through", "kind"].includes(k)) && date(x.from) && date(x.through) && x.from <= x.through && (x.kind == null || ["menstrual", "ovulation"].includes(x.kind))))) &&
       (v.predictionRefresh == null || (typeof v.predictionRefresh === "string" && /^[a-f0-9]{1,16}$/.test(v.predictionRefresh))) &&
-      (v.pregnancyTests == null || (Array.isArray(v.pregnancyTests) && v.pregnancyTests.length <= 100 && v.pregnancyTests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
+      (v.pregnancyTests == null || (Array.isArray(v.pregnancyTests) && v.pregnancyTests.length <= 100 && v.pregnancyTests.every(t => validPregnancyTest(t)))) &&
       ["alwaysShowPregnancy", "showPregnancyTracker", "showPregnancyWeeks"].every(k => v[k] == null || typeof v[k] === "boolean") &&
       (v.pregnancyReports == null || (object(v.pregnancyReports) && Object.entries(v.pregnancyReports).every(([day, r]) =>
         reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "expectedPeriodsByDay", "resolved", "outcome"].includes(k)) &&
         ["late", "test", "notPregnant"].includes(r.reason) && ["keep", "pause", "pregnant", "notYet", "unsure"].includes(r.decision) &&
-        (r.tests == null || (Array.isArray(r.tests) && r.tests.length <= 100 && r.tests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
+        (r.tests == null || (Array.isArray(r.tests) && r.tests.length <= 100 && r.tests.every(t => validPregnancyTest(t)))) &&
         (r.reason !== "test" || (r.tests?.length > 0 || Array.isArray(r.tests))) &&
         (r.lateDays == null || (Array.isArray(r.lateDays) && r.lateDays.length <= 100 && r.lateDays.every(reportDate))) &&
         (r.expectedPeriod == null || reportDate(r.expectedPeriod)) &&

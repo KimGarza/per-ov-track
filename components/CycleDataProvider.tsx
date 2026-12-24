@@ -175,6 +175,7 @@ function useCycleState() {
       draft?: DraftCommit,
       earlierBleeding?: string,
       pregnancyConsent?: string,
+      checkInSettings?: (settings: CycleOnboarding) => Partial<CycleOnboarding>,
     ) => {
       const key = past(day);
       if (observation?.kind === "menstrual" && observation.periodStart) {
@@ -239,14 +240,20 @@ function useCycleState() {
             next.pendingDays = { ...next.pendingDays, [key]: true };
           return { ...next, journal: { ...p.journal, [key]: entry } };
         },
-        (settings, before) => ({
-          ...(kind === "menstrual" && confirmed && observation?.kind === "menstrual" &&
+        (settings, before) => {
+          const patch = checkInSettings?.(settings);
+          const updated = { ...settings, ...patch };
+          const ending = kind === "menstrual" && confirmed && observation?.kind === "menstrual" &&
             observation.bleedingType !== "spotting" && observation.flow !== "spotting" &&
             (pregnancyConsent || before.days[key] !== "menstrual" || before.pendingDays?.[key])
-            ? confirmedMenstrualPregnancyEnding(settings, key, pregnancyConsent) : {}),
-          ...(replacesStart && settings.lastPeriodStart === replacesStart ? { lastPeriodStart: undefined, lastPeriodApproximate: undefined } : {}),
-          ...(!kind && before.days[key] ? { predictionExclusions: addPredictionExclusion(settings, { from: key, through: key, kind: before.days[key] }) } : {}),
-        }),
+            ? confirmedMenstrualPregnancyEnding(updated, key, pregnancyConsent) : {};
+          return {
+            ...patch,
+            ...ending,
+            ...(replacesStart && updated.lastPeriodStart === replacesStart ? { lastPeriodStart: undefined, lastPeriodApproximate: undefined } : {}),
+            ...(!kind && before.days[key] ? { predictionExclusions: addPredictionExclusion(updated, { from: key, through: key, kind: before.days[key] }) } : {}),
+          };
+        },
         draft,
       );
     },

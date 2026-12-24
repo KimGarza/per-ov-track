@@ -389,8 +389,8 @@ test("late entry removal and re-add keep one calendar marker and one dated owner
   const legacy = { reason: "late", decision: "keep", resolved: true, expectedPeriod: expected };
   const settings = { ...config, pregnancyReports: { [day]: legacy, [key]: active } };
   assert.equal(pregnancyReportKey(settings, day, true), key);
-  assert.equal(pregnancyCalendar(settings)[day].length, 1);
-  assert.equal(pregnancyCalendar(settings)[expected], undefined);
+  assert.equal(pregnancyCalendar(settings, today)[day].length, 1);
+  assert.equal(pregnancyCalendar(settings, today)[expected].length, 1);
   const removed = removeDuplicateLateDays({
     ...settings.pregnancyReports, [key]: editLateReport(active, key, day, undefined, ""),
   }, key, [day]);
@@ -398,6 +398,42 @@ test("late entry removal and re-add keep one calendar marker and one dated owner
   const restored = editLateReport(removed[key], key, undefined, day, expected);
   const repeated = editLateReport(restored, key, day, day, expected);
   const updated = { ...settings, pregnancyReports: { ...removed, [key]: repeated } };
-  assert.equal(pregnancyCalendar(updated)[day].length, 1);
+  assert.equal(pregnancyCalendar(updated, today)[day].length, 1);
   assert.equal(pregnancyReportForDay(updated, day).expectedPeriodsByDay[day], expected);
+});
+
+test("a shared pregnancy edit stages late and test changes without mutating saved settings", () => {
+  const { applyPregnancyEdit } = load("utils/pregnancyEdits.ts");
+  const { pregnancyReportForDay } = load("utils/onboarding.ts");
+  const key = "2026-10-05";
+  const initial = { ...config };
+  const late = { day: key, expected: "2026-10-04" };
+  const test = { day: key, result: "positive", type: "digital" };
+  const edit = { key, today, late, removedLateDays: [], tests: { before: [], after: [test] },
+    tracking: "keep", resumeLastCycle: false };
+  const stage = applyPregnancyEdit(initial, edit);
+  assert.equal(initial.pregnancyReports, undefined);
+  const preview = { ...initial, ...stage };
+  assert.equal(pregnancyReportForDay(preview, key).tests[0].type, "digital");
+  assert.equal(preview.pregnant, undefined);
+  assert.equal(pregnancyReportForDay(preview, key).expectedPeriodsByDay[key], late.expected);
+  const confirmed = applyPregnancyEdit(preview, { key, today, removedLateDays: [], status: "pregnant", resumeLastCycle: false });
+  assert.equal(confirmed.pregnant, true);
+  assert.equal(confirmed.pregnancyReports[key].decision, "pregnant");
+  assert.throws(() => applyPregnancyEdit(preview, edit), /another device/);
+});
+
+test("a missed-period window follows the expected start, stops at today and preserves older missed windows", () => {
+  const { pregnancyCalendar } = load("utils/pregnancyCalendar.ts");
+  const ledger = { ...config, pregnancyReports: {
+    "2026-09-04": { reason: "late", decision: "keep", expectedPeriod: "2026-09-01", resolved: true },
+    "2026-10-07": { reason: "late", decision: "keep", expectedPeriodsByDay: { "2026-10-07": "2026-10-06" } },
+  } };
+  const marks = pregnancyCalendar(ledger, today);
+  assert.equal(marks["2026-09-01"][0], "missed");
+  assert.equal(marks["2026-09-05"][0], "missed");
+  assert.equal(marks["2026-09-06"], undefined);
+  assert.equal(marks["2026-10-06"][0], "missed");
+  assert.equal(marks["2026-10-07"][0], "missed");
+  assert.equal(marks["2026-10-08"], undefined);
 });
