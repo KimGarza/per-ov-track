@@ -1,3 +1,4 @@
+import { PregnancyStatusIcon, PregnancyTestIcon } from "./PregnancyIcons";
 import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
@@ -279,7 +280,8 @@ function DayEditorForm({
     }
   };
   const pregnancyReport = pregnancyReportForDay(onboarding, day);
-  const pregnancyLabels = pregnancyReportLabels(pregnancyReport);
+  const pregnancyLabels = pregnancyReportLabels(pregnancyReport).filter(label => label !== "I'm late");
+  const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
   const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
   if (future)
     return (
@@ -483,11 +485,21 @@ function DayEditorForm({
                   <Text style={[g.caption, { textAlign: "center" }]}>Possible pregnancy</Text>
                 </Pressable>
               </View>
-              {pregnancyReport?.lateDays?.includes(day) && <Text style={g.caption}>
-                Late period · Reported {parseDate(day).toLocaleDateString()}{(pregnancyReport.expectedPeriodsByDay?.[day] ?? pregnancyReport.expectedPeriod)
-                  ? " · Expected " + parseDate((pregnancyReport.expectedPeriodsByDay?.[day] ?? pregnancyReport.expectedPeriod)!).toLocaleDateString() : ""}
-              </Text>}
-              {pregnancyLabels.length > 0 && <View style={g.tagRow}>{pregnancyLabels.map((label, i) => <Text key={i} style={g.tagText}>{label}</Text>)}</View>}
+              {pregnancyReport?.lateDays?.includes(day) && <View style={[g.tagRow, { justifyContent: "center" }]}>
+                <Text style={[g.body, { textAlign: "center", fontStyle: "italic", fontSize: 17 }]}>
+                  Late period · Reported {parseDate(day).toLocaleDateString()}{expectedPeriod ? " · Expected " + parseDate(expectedPeriod).toLocaleDateString() : ""}
+                </Text>
+                <PregnancyStatusIcon name="late" color={theme.colors.text} />
+              </View>}
+              {pregnancyLabels.length > 0 && <View style={g.tagRow}>{pregnancyLabels.map((label, i) => {
+                const icon = label.toLowerCase().includes("paused") ? "pause" : label === "Cycle tracking resumed" ? "resume" : undefined;
+                return <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 4,
+                  borderRadius: theme.radius.sm, borderWidth: 1, borderColor: theme.colors.border, paddingHorizontal: 8, paddingVertical: 4 }}>
+                  {label.startsWith("Test ·") && <PregnancyTestIcon size={22} />}
+                  <Text style={g.tagText}>{label}</Text>
+                  {icon && <PregnancyStatusIcon name={icon} color={theme.colors.text} />}
+                </View>;
+              })}</View>}
               {bleeding && (
                 <View style={g.stack}>
                   <Text style={g.label}>Bleeding amount</Text>

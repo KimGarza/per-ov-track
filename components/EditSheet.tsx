@@ -7,7 +7,7 @@ import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from './ThemeProvider';
 
-export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number }>) {
+export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth, titleSuffix, headerAction }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number; titleSuffix?: ReactNode; headerAction?: ReactNode }>) {
   const { theme, styles: g } = useAppTheme();
   const content = <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.overlay }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.sm }}>
@@ -16,9 +16,10 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
           {onBack && <View style={{ alignSelf: "flex-start" }}><BackButton onPress={() => { if (!busy) onBack(); }} /></View>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
             <View style={{ flex: 1, gap: theme.spacing.xs }}>
-              <Text accessibilityRole="header" style={dateHeader ? g.dateHeading : [g.heading, { fontSize: 30 }]}>{title}</Text>
+              <Text accessibilityRole="header" style={dateHeader ? g.dateHeading : [g.heading, { fontSize: 30 }]}>{title}{titleSuffix}</Text>
               {eyebrow && <Text style={[g.eyebrow, { textAlign: dateHeader ? 'center' : 'left' }]}>{eyebrow}</Text>}
             </View>
+            {headerAction}
             <ModalCloseButton label="Close editor" disabled={busy} onPress={onClose} />
           </View>
           <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingRight: 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
