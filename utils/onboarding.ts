@@ -55,14 +55,18 @@ export type CycleOnboarding = {
   showPregnancyWeeks?: boolean;
 };
 export function reportLateDays(report: PregnancyReport, start: string) {
-  return report.lateDays ?? (report.reason === "late" ? [start] : []);
+  return report.lateDays ? [...new Set(report.lateDays)] : report.reason === "late" ? [start] : [];
 }
 
 export function pregnancyReportKey(settings: CycleOnboarding, day: string, useOpen = false) {
   const reports = Object.entries(settings.pregnancyReports ?? {}).sort(([a], [b]) => b.localeCompare(a));
-  return reports.find(([key, report]) =>
-    key === day || reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day))?.[0] ??
-    (useOpen ? reports.find(([, report]) => !report.resolved)?.[0] : undefined);
+  const matches = ([key, report]: [string, PregnancyReport]) =>
+    reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day);
+  return reports.find(entry => !entry[1].resolved && matches(entry))?.[0] ??
+    reports.find(entry => reportLateDays(entry[1], entry[0]).includes(day))?.[0] ??
+    reports.find(matches)?.[0] ??
+    (useOpen ? reports.find(([key, report]) => key === day && !report.resolved)?.[0] ??
+      reports.find(([, report]) => !report.resolved)?.[0] : undefined);
 }
 
 export function pregnancyReportForDay(settings: CycleOnboarding, day: string): PregnancyReport | undefined {

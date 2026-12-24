@@ -254,6 +254,7 @@ export function CalendarGrid({
             : kind === "menstrual" ? c.onPeriod
             : c.calendarInk;
           const markers = pregnancyMarkers[key] ?? [];
+          const detailMarkers = markers.filter(mark => mark !== "missed");
           const week = pregnancyWeek?.(key);
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
@@ -362,11 +363,15 @@ export function CalendarGrid({
                 >
                   {day}{datePicker && (inRange || key === selected) ? " ✓" : ""}
                 </Text>
-                {(markers.length || week !== undefined) ? <View accessible={false} pointerEvents="none"
+                {markers.includes("missed") && <View accessible={false} pointerEvents="none"
+                  style={{ position: "absolute", right: "54%", bottom: rowHeight < 44 ? 4 : 7 }}>
+                  <PregnancyCalendarMarker mark="missed" size={rowHeight < 44 ? 12 : 15} color={kind ? dateColor : c.rose} />
+                </View>}
+                {(detailMarkers.length || week !== undefined) ? <View accessible={false} pointerEvents="none"
                   style={{ position: "absolute", bottom: 0, flexDirection: "row", alignItems: "center", gap: 1, maxWidth: "100%" }}>
-                  {markers.slice(0, 3).map((mark, index) => <PregnancyCalendarMarker key={index} mark={mark} size={10} color={dateColor} />)}
-                  {markers.length > 3 && <Text style={{ color: dateColor, fontSize: 9 }}>+{markers.length - 3}</Text>}
-                  {!markers.length && week !== undefined && <Text style={{ color: dateColor, fontSize: 8 }}>W{week}</Text>}
+                  {detailMarkers.slice(0, 3).map((mark, index) => <PregnancyCalendarMarker key={index} mark={mark} size={10} color={dateColor} />)}
+                  {detailMarkers.length > 3 && <Text style={{ color: dateColor, fontSize: 9 }}>+{detailMarkers.length - 3}</Text>}
+                  {!detailMarkers.length && week !== undefined && <Text style={{ color: dateColor, fontSize: 8 }}>W{week}</Text>}
                 </View> : null}
                 {other.bleeding && <OtherBleedingMarker bleeding={other.bleeding} red={c.todayPeriod} />}
               </Pressable>

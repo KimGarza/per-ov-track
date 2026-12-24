@@ -20,14 +20,13 @@ export function pregnancyDates(pause: TrackingPause) {
 export function pregnancyCalendar(settings: CycleOnboarding) {
   const days: Record<string, PregnancyMarker[]> = {};
   const add = (day: string | undefined, mark: PregnancyMarker) => {
-    if (day) (days[day] ??= []).push(mark);
+    if (!day) return;
+    const entries = days[day] ??= [];
+    if (mark !== "missed" || !entries.includes(mark)) entries.push(mark);
   };
   for (const test of settings.pregnancyTests ?? []) add(test.day, test.result);
   for (const [key, report] of Object.entries(settings.pregnancyReports ?? {})) {
-    const late = reportLateDays(report, key);
-    if (report.expectedPeriodsByDay) {
-      for (const day of late) add(day, "missed");
-    } else if (late.length) add(report.expectedPeriod ?? late[0], "missed");
+    for (const day of reportLateDays(report, key)) add(day, "missed");
     for (const test of report.tests ?? []) add(test.day, test.result);
   }
   for (const pause of settings.trackingPauses ?? []) {

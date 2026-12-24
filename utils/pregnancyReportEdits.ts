@@ -26,7 +26,7 @@ export function editLateReport(report: PregnancyReport, key: string, previousDay
     const value = day === nextDay ? expected : expectedForLateDay(report, day);
     if (value) expectedPeriodsByDay[day] = value <= day ? value : day;
   }
-  return { ...report, reason: lateDays.length ? "late" as const : "test" as const, lateDays,
+  return { ...report, reason: lateDays.length ? "late" as const : report.tests?.length ? "test" as const : report.reason, lateDays,
     expectedPeriod: undefined, expectedPeriodsByDay };
 }
 
@@ -57,4 +57,20 @@ export function finishPregnancyReport(settings: CycleOnboarding, key: string, ac
           : interval),
       pregnancyTests: (settings.pregnancyTests ?? []).filter(test => test.day !== key),
     } : {}) };
+}
+
+
+/** A reported day has one owner across the tracker and daily log. */
+export function removeDuplicateLateDays(reports: Record<string, PregnancyReport>, key: string, days: string[]) {
+  const next = { ...reports };
+  for (const [otherKey, report] of Object.entries(reports)) {
+    if (otherKey === key) continue;
+    let updated = report;
+    for (const day of days) {
+      if (reportLateDays(updated, otherKey).includes(day))
+        updated = editLateReport(updated, otherKey, day, undefined, "");
+    }
+    if (updated !== report) next[otherKey] = updated;
+  }
+  return next;
 }

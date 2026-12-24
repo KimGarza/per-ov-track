@@ -379,3 +379,25 @@ test("a new menstrual log requires consent tied to the active confirmed pregnanc
   assert.equal(patch.showPregnancyTracker, false);
   assert.equal(menstrualPregnancyConfirmation({ ...pregnancy, ...patch }, today), undefined);
 });
+
+test("late entry removal and re-add keep one calendar marker and one dated owner", () => {
+  const { editLateReport, removeDuplicateLateDays } = load("utils/pregnancyReportEdits.ts");
+  const { pregnancyCalendar } = load("utils/pregnancyCalendar.ts");
+  const { pregnancyReportKey, pregnancyReportForDay } = load("utils/onboarding.ts");
+  const key = "2026-09-28", day = "2026-10-03", expected = "2026-09-30";
+  const active = { reason: "late", decision: "keep", lateDays: [day, day], expectedPeriodsByDay: { [day]: expected } };
+  const legacy = { reason: "late", decision: "keep", resolved: true, expectedPeriod: expected };
+  const settings = { ...config, pregnancyReports: { [day]: legacy, [key]: active } };
+  assert.equal(pregnancyReportKey(settings, day, true), key);
+  assert.equal(pregnancyCalendar(settings)[day].length, 1);
+  assert.equal(pregnancyCalendar(settings)[expected], undefined);
+  const removed = removeDuplicateLateDays({
+    ...settings.pregnancyReports, [key]: editLateReport(active, key, day, undefined, ""),
+  }, key, [day]);
+  assert.equal(pregnancyReportForDay({ ...settings, pregnancyReports: removed }, day), undefined);
+  const restored = editLateReport(removed[key], key, undefined, day, expected);
+  const repeated = editLateReport(restored, key, day, day, expected);
+  const updated = { ...settings, pregnancyReports: { ...removed, [key]: repeated } };
+  assert.equal(pregnancyCalendar(updated)[day].length, 1);
+  assert.equal(pregnancyReportForDay(updated, day).expectedPeriodsByDay[day], expected);
+});
