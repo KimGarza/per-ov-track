@@ -199,3 +199,27 @@ export function isAtypicalEntry(data: CycleData, config: CycleOnboarding, day: s
   }
   return last && last.kind !== kind && daysBetween(last.day, day) <= 7 ? last : undefined;
 }
+
+/** A confirmation applies to the pregnancy visible when the user began saving. */
+export function menstrualPregnancyConfirmation(settings: CycleOnboarding, day: string): string | undefined {
+  const pause = trackingPauses(settings).find(item => !item.through && item.status === "pregnant");
+  if (pause) return day >= (pause.confirmedOn ?? pause.from) ? pause.reportKey ?? pause.from : undefined;
+  return !settings.trackingPauses?.length && (settings.pregnant || settings.pregnancyIntent === "pregnant")
+    ? Object.keys(settings.pregnancyReports ?? {}).sort().reverse().find(key =>
+        key <= day && !settings.pregnancyReports?.[key].resolved && settings.pregnancyReports?.[key].decision === "pregnant") ?? "legacy"
+    : undefined;
+}
+
+export function confirmedMenstrualPregnancyEnding(settings: CycleOnboarding, day: string, consent: string | undefined): Partial<CycleOnboarding> {
+  const required = menstrualPregnancyConfirmation(settings, day);
+  if (!required && !consent) return {};
+  if (!required || consent !== required) throw new Error("Pregnancy tracking changed. Review the entry before saving.");
+  const patch = resumePregnancyPause(settings, day);
+  const report = settings.pregnancyReports?.[required];
+  return {
+    ...patch,
+    ...(report && !patch.pregnancyReports ? { pregnancyReports: { ...settings.pregnancyReports,
+      [required]: { ...report, resolved: true, outcome: "cycleResumed" } } } : {}),
+    showPregnancyTracker: false,
+  };
+}

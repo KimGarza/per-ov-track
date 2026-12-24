@@ -1,5 +1,5 @@
 import { DecisionDialog } from "./DecisionDialog";
-import { applyMenstrualStartToPregnancy, resumePregnancyPause } from "@/utils/cycleAnchors";
+import { menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
 import { DatePickerDialog, DatePickerField } from "./DatePickerDialog";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
@@ -34,7 +34,7 @@ export function CycleEditor({
   onJournal: (day: string) => void;
 }) {
   const { theme, styles: g } = useAppTheme();
-  const { data, ready, saveRange, onboarding, changeTrackingSettings } = useCycleData();
+  const { data, ready, saveRange, onboarding } = useCycleData();
   const initial = parseDate(initialDate);
   const [screen, setScreen] = useState<"choice" | "calendar">(
     calendarFirst ? "calendar" : "choice",
@@ -54,8 +54,7 @@ export function CycleEditor({
   const [gridChoice, setGridChoice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [resumeDate, setResumeDate] = useState<string>();
-  const [resumeError, setResumeError] = useState("");
+  const [pregnancyConsent, setPregnancyConsent] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const changeMonth = (value: Date) => setMonth(value);
   const chooseKind = (value: CycleKind | null) => {
@@ -74,8 +73,11 @@ export function CycleEditor({
     setError(null);
     setMessage(null);
   };
-  const save = async () => {
+  const save = async (consent?: string) => {
     if (!range.start || busy) return;
+    const required = kind === "menstrual" && flow !== "spotting" ? menstrualPregnancyConfirmation(onboarding, range.start) : undefined;
+    if (required && consent !== required) { setPregnancyConsent(required); return; }
+    setPregnancyConsent(undefined);
     setError(null);
     setBusy(true);
     try {
@@ -99,8 +101,8 @@ export function CycleEditor({
           : kind === "ovulation"
             ? { kind, mucus }
             : undefined,
+        consent,
       );
-      if (kind === "menstrual" && position === "start" && !Object.keys(applyMenstrualStartToPregnancy(onboarding, range.start, data)).length && Object.keys(resumePregnancyPause(onboarding, range.start)).length) setResumeDate(range.start);
       setMessage(
         `${dates.length} ${dates.length === 1 ? "day" : "days"} ${kind ? "saved" : "cleared"}. Choose another range or switch to the other marking.`,
       );
@@ -141,17 +143,10 @@ export function CycleEditor({
         ) : null
       }
     >
-      {resumeDate && <DecisionDialog title="Resume cycle tracking?"
-        message="You paused tracking in pregnancy mode. Would you like to resume tracking?"
-        cancelLabel="Stay paused" confirmLabel="Resume tracking" error={resumeError} busy={busy}
-        onCancel={() => setResumeDate(undefined)}
-        onConfirm={() => {
-          setBusy(true); setResumeError("");
-          void changeTrackingSettings(settings => resumePregnancyPause(settings, resumeDate))
-            .then(() => setResumeDate(undefined))
-            .catch(() => setResumeError("Could not resume tracking. Your menstrual log is saved."))
-            .finally(() => setBusy(false));
-        }} />}
+      {pregnancyConsent && <DecisionDialog title="End pregnancy tracking?"
+        message="Saving this range as a menstrual period will end pregnancy tracking. If this is irregular bleeding, cancel and change the entry."
+        confirmLabel="Save period and end tracking" busy={busy}
+        onCancel={() => setPregnancyConsent(undefined)} onConfirm={() => void save(pregnancyConsent)} />}
       {screen === "choice" ? (
         <View style={{ gap: theme.spacing.md }}>
           <Text style={g.body}>

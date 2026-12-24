@@ -5,7 +5,7 @@ import {
   useCallback,
   type PropsWithChildren,
 } from "react";
-import { applyMenstrualStartToPregnancy } from "@/utils/cycleAnchors";
+import { applyMenstrualStartToPregnancy, confirmedMenstrualPregnancyEnding } from "@/utils/cycleAnchors";
 import { blockedCalendarReviews, blockedCycleKeys, type DraftCommit, type Store } from "@/src/services/sync/engine";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import {
@@ -120,6 +120,7 @@ function useCycleState() {
       start: string,
       end: string,
       observation?: CycleObservation,
+      pregnancyConsent?: string,
     ) => {
       past(start);
       past(end);
@@ -151,7 +152,8 @@ function useCycleState() {
             };
         }
         return next;
-      });
+      }, settings => kind === "menstrual" && observation?.kind === "menstrual" && observation.bleedingType !== "spotting"
+        ? confirmedMenstrualPregnancyEnding(settings, start, pregnancyConsent) : {});
     },
     [commit],
   );
@@ -172,6 +174,7 @@ function useCycleState() {
       replacesStart?: string,
       draft?: DraftCommit,
       earlierBleeding?: string,
+      pregnancyConsent?: string,
     ) => {
       const key = past(day);
       if (observation?.kind === "menstrual" && observation.periodStart) {
@@ -237,6 +240,10 @@ function useCycleState() {
           return { ...next, journal: { ...p.journal, [key]: entry } };
         },
         (settings, before) => ({
+          ...(kind === "menstrual" && confirmed && observation?.kind === "menstrual" &&
+            observation.bleedingType !== "spotting" && observation.flow !== "spotting" &&
+            (pregnancyConsent || before.days[key] !== "menstrual" || before.pendingDays?.[key])
+            ? confirmedMenstrualPregnancyEnding(settings, key, pregnancyConsent) : {}),
           ...(replacesStart && settings.lastPeriodStart === replacesStart ? { lastPeriodStart: undefined, lastPeriodApproximate: undefined } : {}),
           ...(!kind && before.days[key] ? { predictionExclusions: addPredictionExclusion(settings, { from: key, through: key, kind: before.days[key] }) } : {}),
         }),

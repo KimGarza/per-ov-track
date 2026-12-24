@@ -203,14 +203,17 @@ export function validateDocument(key, v) {
       (v.pregnancyTests == null || (Array.isArray(v.pregnancyTests) && v.pregnancyTests.length <= 100 && v.pregnancyTests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
       ["alwaysShowPregnancy", "showPregnancyTracker", "showPregnancyWeeks"].every(k => v[k] == null || typeof v[k] === "boolean") &&
       (v.pregnancyReports == null || (object(v.pregnancyReports) && Object.entries(v.pregnancyReports).every(([day, r]) =>
-        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "resolved", "outcome"].includes(k)) &&
+        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "expectedPeriodsByDay", "resolved", "outcome"].includes(k)) &&
         ["late", "test", "notPregnant"].includes(r.reason) && ["keep", "pause", "pregnant", "notYet", "unsure"].includes(r.decision) &&
         (r.tests == null || (Array.isArray(r.tests) && r.tests.length <= 100 && r.tests.every(t => object(t) && Object.keys(t).length === 2 && reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result)))) &&
         (r.reason !== "test" || (r.tests?.length > 0 || Array.isArray(r.tests))) &&
         (r.lateDays == null || (Array.isArray(r.lateDays) && r.lateDays.length <= 100 && r.lateDays.every(reportDate))) &&
         (r.expectedPeriod == null || reportDate(r.expectedPeriod)) &&
+        (r.expectedPeriodsByDay == null || (object(r.expectedPeriodsByDay) &&
+          Object.entries(r.expectedPeriodsByDay).every(([day, expected]) =>
+            r.lateDays?.includes(day) && reportDate(expected) && expected <= day))) &&
         (r.resolved == null || typeof r.resolved === "boolean") &&
-        (r.outcome == null || ["ended", "birth", "cycleResumed"].includes(r.outcome))
+        (r.outcome == null || ["ended", "birth", "cycleResumed", "archived"].includes(r.outcome))
       ))) &&
       (v.trackingPauses == null || (Array.isArray(v.trackingPauses) && v.trackingPauses.length <= 100 && v.trackingPauses.every(validTrackingPause) &&
         v.trackingPauses.every((p, i, a) => i === 0 || (a[i-1].through && a[i-1].through < p.from)))) &&

@@ -25,7 +25,9 @@ export function pregnancyCalendar(settings: CycleOnboarding) {
   for (const test of settings.pregnancyTests ?? []) add(test.day, test.result);
   for (const [key, report] of Object.entries(settings.pregnancyReports ?? {})) {
     const late = reportLateDays(report, key);
-    if (late.length) add(report.expectedPeriod ?? late[0], "missed");
+    if (report.expectedPeriodsByDay) {
+      for (const day of late) add(day, "missed");
+    } else if (late.length) add(report.expectedPeriod ?? late[0], "missed");
     for (const test of report.tests ?? []) add(test.day, test.result);
   }
   for (const pause of settings.trackingPauses ?? []) {

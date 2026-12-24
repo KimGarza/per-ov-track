@@ -4,7 +4,7 @@ import { HistoryModal } from "./HistoryModal";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
-export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", confirmLabel = "Confirm", busy, onCancel, onConfirm }: {
+export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", confirmLabel = "Confirm", busy, onCancel, onConfirm, alternativeLabel, onAlternative }: {
   title: string;
   message?: string;
   error?: string;
@@ -13,6 +13,8 @@ export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", 
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  alternativeLabel?: string;
+  onAlternative?: () => void;
 }) {
   const { theme, styles: g } = useAppTheme();
   return <HistoryModal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }}>
@@ -23,6 +25,7 @@ export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", 
         {error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
         <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: theme.spacing.sm }}>
           <ActionButton variant="quiet" disabled={busy} onPress={onCancel}>{cancelLabel}</ActionButton>
+          {alternativeLabel && onAlternative && <ActionButton disabled={busy} onPress={onAlternative}>{alternativeLabel}</ActionButton>}
           <ActionButton disabled={busy} onPress={onConfirm}>{confirmLabel}</ActionButton>
         </View>
       </View>

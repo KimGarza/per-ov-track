@@ -9,8 +9,9 @@ export type PregnancyReport = {
   tests?: PregnancyTest[];
   lateDays?: string[];
   expectedPeriod?: string;
+  expectedPeriodsByDay?: Record<string, string>;
   resolved?: boolean;
-  outcome?: "ended" | "birth" | "cycleResumed";
+  outcome?: "ended" | "birth" | "cycleResumed" | "archived";
 };
 export type TrackingPause = {
   from: string; through?: string; status: "pending" | "pregnant" | "ended" | "postpartum" | "resolved";
@@ -87,7 +88,7 @@ export function pregnancyReportLabels(report?: PregnancyReport) {
   const decision = { keep: "Keep tracking", pause: "Predictions paused", pregnant: "Pregnancy tracking", notYet: "Not yet · predictions paused", unsure: "Not sure · predictions paused" }[report.decision];
   return [...(report.lateDays?.length || report.reason === "late" && report.lateDays === undefined ? ["I'm late"] : []),
     ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}`),
-    report.outcome === "birth" ? "Baby was born" : report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? "I'm not pregnant" : decision];
+    report.outcome === "archived" ? "Saved to history" : report.outcome === "birth" ? "Baby was born" : report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? "I'm not pregnant" : decision];
 }
 export const defaultOnboarding = (): CycleOnboarding => ({ completed: false, cycleLength: 28, periodLength: 5, profileVersion: 2 });
 export function predictedCalendar(data: CycleData, config: CycleOnboarding, today: string, month: Date): Record<string, CycleKind> {
