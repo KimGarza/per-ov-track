@@ -84,7 +84,7 @@ export function ClearCycleData() {
       await resetCycleData({ ...pending.range, mode });
       setMonths([]);
       dismiss();
-      setMessage(mode === "cycle" ? "Cycle data cleared. Journal entries were kept." : "Tracking data cleared. Journal entries and closed pregnancy reports were kept.");
+      setMessage(mode === "cycle" ? "Cycle data cleared." : "Tracking data cleared.");
     } catch (error) {
       dismiss();
       setMessage(userError(error, "Could not clear the selected data. Please try again."));
@@ -171,9 +171,9 @@ export function ClearCycleData() {
             {pending.range.scope === "from" ? `${dateLabel(pending.range.from)} – ${dateLabel(pending.range.through)}`
               : pending.range.scope === "months" ? `${pending.range.months.length} selected ${pending.range.months.length === 1 ? "month" : "months"}` : "All tracked dates"}
           </Text>
-          <DialogChoiceTiles busy={busy} choices={[
-            { label: "Clear only cycle data", description: "Keep journal entries, notes, and reflections", onSelect: () => void clear("cycle") },
-            { label: "Clear all tracking data", description: "Clear logs, notes, reflections, and active pregnancy entries. Keep journal entries and closed pregnancy reports.",
+          <DialogChoiceTiles compact busy={busy} choices={[
+            { label: "Clear only cycle data", description: "Clear cycle logs in the selected dates.", onSelect: () => void clear("cycle") },
+            { label: "Clear all tracking data", description: "Clear cycle logs, attached notes, daily reflections, and active pregnancy entries.",
               danger: true, onSelect: () => void clear("tracking") },
           ]} />
           {busy && <Text accessibilityLiveRegion="polite" style={g.body}>Clearing…</Text>}

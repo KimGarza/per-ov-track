@@ -8,7 +8,7 @@ import { useAppTheme } from "./ThemeProvider";
 
 type Choice = { label: string; description?: string; danger?: boolean; onSelect: () => void };
 
-export function DialogChoiceTiles({ choices, selected, busy }: { choices: readonly Choice[]; selected?: number; busy?: boolean }) {
+export function DialogChoiceTiles({ choices, selected, busy, compact }: { choices: readonly Choice[]; selected?: number; busy?: boolean; compact?: boolean }) {
   const { theme, styles: g } = useAppTheme();
   const { width } = useWindowDimensions();
   return <View style={{ flexDirection: width < 360 ? "column" : "row", alignItems: "stretch", gap: theme.spacing.sm }}>
@@ -17,6 +17,7 @@ export function DialogChoiceTiles({ choices, selected, busy }: { choices: readon
         accessibilityState={{ checked: selected === undefined ? undefined : selected === index, disabled: !!busy }}
         disabled={busy} onPress={onSelect}
         style={[g.card, { flex: 1, minHeight: 104, padding: theme.spacing.sm, justifyContent: "center", gap: theme.spacing.xs },
+          compact && { minHeight: 88, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.xs },
           danger && { borderColor: theme.colors.danger },
           (selected === index || selected === undefined && !danger) && { backgroundColor: theme.colors.roseWash },
           selected === index && { borderWidth: 2 }]}>

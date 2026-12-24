@@ -318,16 +318,41 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
       <SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={20} tintColor={theme.colors.text} />
     </Pressable>;
   const testForm = testDraft && <View style={[g.card, g.stack]}>
-    {dateInput("Test date", testDraft.day, date => setTestDraft({ ...testDraft, day: date }))}
-    <View style={[g.tagRow, { alignItems: "flex-start" }]}>
-      <View style={{ flexBasis: 145, flexGrow: 1 }}>
-        <Dropdown label="Test type" value={testDraft.type ?? "digital"} disabled={busy}
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 130 }}>
+        {dateInput("Test date", testDraft.day, date => setTestDraft({ ...testDraft, day: date }))}
+      </View>
+      <View style={{ flex: 1, minWidth: 130, gap: theme.spacing.xs }}>
+        <Text style={g.label}>Test type</Text>
+        <Dropdown label="Test type" value={testDraft.type ?? "digital"} disabled={busy} compact
           options={(Object.keys(pregnancyTestTypes) as (keyof typeof pregnancyTestTypes)[]).map(value => ({ value, label: pregnancyTestTypes[value] }))}
           onChange={type => setTestDraft({ ...testDraft, type })} />
       </View>
-      {(Object.keys(testResultLabels) as PregnancyTest["result"][]).map(result =>
-        choiceButton(testResultLabels[result], testDraft.result === result, () => setTestDraft({ ...testDraft, result })))}
     </View>
+    <View style={insetDivider} />
+    <Text style={g.label}>Test results</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Test results"
+      style={[g.tagRow, { justifyContent: "space-between" }]}>
+      {(["negative", "positive", "unclear"] as const).map(result => {
+        const selected = testDraft.result === result;
+        const accent = selected ? theme.colors.primaryAction : theme.colors.text;
+        return <Pressable key={result} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: busy }}
+          disabled={busy} onPress={() => setTestDraft({ ...testDraft, result })}
+          style={{ flexDirection: "row", gap: 6, alignItems: "center", minHeight: 44 }}>
+          <View style={{ borderWidth: 1.5, borderColor: accent, width: 16, height: 16, borderRadius: 8,
+            alignItems: "center", justifyContent: "center" }}>
+            {selected && <View style={{ backgroundColor: accent, width: 10, height: 10, borderRadius: 5 }} />}
+          </View>
+          <Text style={g.body}>{testResultLabels[result]}</Text>
+          <View accessible={false} style={{ flexDirection: "row", justifyContent: "center", gap: 5,
+            borderWidth: 1, borderColor: theme.colors.text, borderRadius: 8, width: 35, height: 14 }}>
+            {(result === "negative" ? [0] : [0, 1]).map(line =>
+              <View key={line} style={{ width: 2, backgroundColor: "#D34C75", opacity: result === "unclear" ? 0.35 : 1 }} />)}
+          </View>
+        </Pressable>;
+      })}
+    </View>
+    <View style={insetDivider} />
     {testError && <Text accessibilityRole="alert" style={g.errorText}>
       {!valid(testDraft.day) || !testDraft.day ? "Choose a test date through today." : "Select a test result to save this test."}
     </Text>}
@@ -463,10 +488,14 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
                   {kind === "test" && <PregnancyTestIcon size={32} />}
                   {pregnant && <PregnancyIcon size={28} color={theme.colors.text} />}
                   <View style={{ flex: 1 }}>
-                    {edit ? <Pressable accessibilityRole="button" onPress={() => selectEvent(edit.event, edit.position)}>
-                      <Text style={[g.body, { fontSize: 17, fontWeight: "600" }]}>{title} · {dateLabel(date)}</Text>
-                    </Pressable> : <Text style={[g.body, { fontSize: 17, fontWeight: "600" }]}>{title} · {kind === "late" ? "Reported " : ""}{dateLabel(date)}</Text>}
-                    {!!detail && <Text style={[g.caption, { fontStyle: "italic" }]}>{detail}</Text>}
+                    <Pressable disabled={!edit} accessibilityRole={edit ? "button" : undefined}
+                      onPress={edit ? () => selectEvent(edit.event, edit.position) : undefined}>
+                      <Text style={g.body}>
+                        <Text style={{ fontSize: 17, fontWeight: "600" }}>{title}</Text>
+                        {" · "}{kind === "late" ? "Reported " : ""}{dateLabel(date)}
+                      </Text>
+                    </Pressable>
+                    {!!detail && <Text style={[g.body, { fontStyle: "italic" }]}>{detail}</Text>}
                   </View>
                   {edit && trash("Remove pregnancy status", () => removeEvent(edit.position))}
                 </View>
@@ -494,12 +523,6 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
                   I’m late{lateDraft.selected ? " ✓" : ""}
                 </Text>
               </Pressable>
-              {lateDraft.selected && !reportMode && lateExpanded && <View style={{ flex: 0.6, minWidth: 115 }}>
-                {dateInput("Reported date", lateDraft.day, date => {
-                  setLateDraft({ ...lateDraft, day: date, expected: lateDateLimits(data, onboarding, date).suggested });
-                  setLateDirty(true);
-                }, { minDate: lateDraft.original && lateDraft.original < addDays(today, -90) ? lateDraft.original : addDays(today, -90), hideLabel: true })}
-              </View>}
               {lateDraft.selected && !lateExpanded && pencil("Edit missed period", () => setLateExpanded(true))}
             </View>
             {!reportMode && editingReport && visibleLateDays.filter(date => date !== lateDraft.original).map(date =>
@@ -521,15 +544,19 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
                     { optional: true, maxDate: addDays(lateDraft.expected || limits.suggested, -1) })}
                 </View>
               </View>
-              {!confirmed && !postpartum && <View style={centered}>
-                <Text style={g.body}>Prediction Tracking</Text>
+              {!confirmed && !postpartum && <View style={[g.tagRow, { justifyContent: "space-between" }]}>
+                <Text style={[g.body, { flexGrow: 1, flexBasis: 240, fontStyle: "italic" }]}>
+                  Would you like to continue with cycle predictions or pause them for now? —
+                </Text>
                 {[true, false].map(pause => {
                   const selected = lateDraft.pause === pause;
-                  return <Pressable key={String(pause)} accessibilityRole="button" accessibilityLabel={pause ? "Pause predictions" : "Resume predictions"}
+                  const color = selected ? theme.colors.primaryActionText : theme.colors.text;
+                  return <Pressable key={String(pause)} accessibilityRole="button" accessibilityLabel={pause ? "Pause cycle predictions" : "Keep tracking"}
                     accessibilityState={{ selected }} disabled={busy}
-                    style={[g.outlineButton, { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }, selected && g.filledSelection]}
+                    style={[g.outlineButton, { flexDirection: "row", gap: 6 }, selected && { backgroundColor: theme.colors.primaryAction }]}
                     onPress={() => { setLateDraft({ ...lateDraft, pause, expected: lateDraft.expected || limits.suggested }); setLateDirty(true); }}>
-                    <PregnancyStatusIcon name={pause ? "pause" : "resume"} color={theme.colors.text} />
+                    <Text style={[g.body, { color }]}>{pause ? "Pause" : "Keep tracking"}</Text>
+                    <PregnancyStatusIcon name={pause ? "pause" : "resume"} color={color} />
                   </Pressable>;
                 })}
               </View>}
@@ -567,9 +594,9 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
           <View style={insetDivider} />
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <Text style={[g.sectionHeading, { flex: 1 }]}>Pregnancy status</Text>
-            {editingReport && pencil("Edit pregnancy status", () => setStatusExpanded(!statusExpanded))}
+            {!reportMode && editingReport && pencil("Edit pregnancy status", () => setStatusExpanded(!statusExpanded))}
           </View>
-          {(!savedReport || statusExpanded || !editingReport) && <View style={[g.tagRow, { justifyContent: "space-between" }]}>
+          {(reportMode || !savedReport || statusExpanded || !editingReport) && <View style={[g.tagRow, { justifyContent: "space-between" }]}>
             {(["pregnant", "unsure", "notPregnant"] as const)
               .filter(choice => choice === "pregnant" || !!savedReport && !closed || !!stagedTests?.length || lateDraft.selected)
               .map(choice => choiceButton(pregnancyStatusLabels[choice], (status ?? currentStatus?.event.status) === choice,

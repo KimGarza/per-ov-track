@@ -93,14 +93,14 @@ export function JournalPage({ number, displayNumber, right, page, formatting, ed
     {menu && <OptionPopover anchor={menu.rect} align={menu.type === "date" ? "center" : "auto"} onClose={() => setMenu(undefined)}>
       {menu.type === "entry" ? <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onDelete(); }}>
         <Text style={[g.label, { color: danger }]}>Delete entry</Text>
-      </Pressable> : <>
-        <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onChangeDate("today"); }}>
+      </Pressable> : <View style={{ gap: 5 }}>
+        <Pressable accessibilityRole="button" style={[g.outlineButton, { minHeight: 38, paddingVertical: 4 }]} onPress={() => { setMenu(undefined); onChangeDate("today"); }}>
           <Text style={g.label}>Change to today</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onChangeDate("clear"); }}>
-          <Text style={g.label}>Clear date</Text>
+        <Pressable accessibilityRole="button" style={[g.outlineButton, { minHeight: 38, paddingVertical: 4 }]} onPress={() => { setMenu(undefined); onChangeDate("clear"); }}>
+          <Text style={g.label}>Remove date</Text>
         </Pressable>
-      </>}
+      </View>}
     </OptionPopover>}
     <View style={styles.titleRow}>
       {editing ? <JournalField autoFocus={focusField === "title"} resumeEditing={resumeEditing?.field === "title" ? resumeEditing.revision : undefined} label={location + " page title"} value={page.title} editable={canEdit && !confirmation}
