@@ -51,6 +51,7 @@ function DayEditorForm({
   onClose,
   predictedKind,
   predictionWindow,
+  onOpenPregnancyTracker,
 }: {
   day: string;
   initialField?: keyof JournalEntry;
@@ -306,7 +307,29 @@ function DayEditorForm({
   const pregnancyLabels = pregnancyReportLabels(pregnancyReport).filter(label =>
     label !== "I'm late" && (!lateRecorded || label !== "Predictions paused" && label !== "Keep tracking"));
   const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
+  const lastMenstrualStart = pregnancyReport?.lastMenstrualStartsByDay?.[day];
   const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
+  const pregnancySummary = <>
+    {lateRecorded && <View style={{ alignItems: "center", gap: 3 }}>
+                <Text style={g.tagText}>Missed period{trackingLabel ? ` · ${trackingLabel}` : ""}</Text>
+                <Text style={[g.caption, { textAlign: "center", fontStyle: "italic" }]}>
+                  Reported {parseDate(day).toLocaleDateString()}
+                </Text>
+                <Text style={[g.caption, { textAlign: "center", fontStyle: "italic" }]}>
+                  {[expectedPeriod && "Expected " + parseDate(expectedPeriod).toLocaleDateString(),
+                    lastMenstrualStart && (lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start ") +
+                      parseDate(lastMenstrualStart.day).toLocaleDateString()].filter(Boolean).join(" · ")}
+                </Text>
+              </View>}
+              {pregnancyLabels.length > 0 && <View style={[g.tagRow, { justifyContent: "center" }]}>
+                {pregnancyLabels.map((label, i) => <View key={i} style={[g.tagRow, { gap: 4 }]}>
+                  {label.startsWith("Test ·") && <PregnancyTestIcon size={22} />}
+                  <Text style={g.tagText}>
+                    {label === "Predictions paused" ? "Pause tracking" : label}
+                  </Text>
+                </View>)}
+              </View>}
+  </>;
   if (future)
     return (
       <EditSheet
@@ -357,7 +380,7 @@ function DayEditorForm({
     </ActionButton>
   );
   if (pregnancyDetails) return <PregnancyMenu day={day} showDetails onClose={() => { setPregnancyDetails(false); afterSave(); }} />;
-  if (pregnancyOpen) return <PregnancyMenu day={day} reportMode preview={pregnancyPreview} onClose={() => setPregnancyOpen(false)}
+  if (pregnancyOpen) return <PregnancyMenu day={day} reportMode preview={pregnancyPreview} onOpenTracker={onOpenPregnancyTracker} onClose={() => setPregnancyOpen(false)}
     onApply={edit => {
       draft.setValue(previous => ({ ...previous, pregnancyEdits: [...(previous.pregnancyEdits ?? []), edit] }));
       setPregnancyOpen(false);
@@ -501,6 +524,10 @@ function DayEditorForm({
               </Pressable>
             ))}
           </View>
+          {!!kind && !!pregnancyReport && <ActionButton disabled={disabled} onPress={() => setPregnancyOpen(true)}>
+            View pregnancy entries
+          </ActionButton>}
+          {!!kind && pregnancySummary}
           {!kind && (
             <View style={g.stack}>
               <View style={g.tagRow}>
@@ -515,20 +542,7 @@ function DayEditorForm({
                   <Text style={[g.caption, { textAlign: "center" }]}>Possible pregnancy</Text>
                 </Pressable>
               </View>
-              {lateRecorded && <View style={{ alignItems: "center", gap: 3 }}>
-                <Text style={g.tagText}>Missed period{trackingLabel ? ` · ${trackingLabel}` : ""}</Text>
-                <Text style={[g.caption, { textAlign: "center", fontStyle: "italic" }]}>
-                  Reported {parseDate(day).toLocaleDateString()}{expectedPeriod ? " · Expected " + parseDate(expectedPeriod).toLocaleDateString() : ""}
-                </Text>
-              </View>}
-              {pregnancyLabels.length > 0 && <View style={[g.tagRow, { justifyContent: "center" }]}>
-                {pregnancyLabels.map((label, i) => <View key={i} style={[g.tagRow, { gap: 4 }]}>
-                  {label.startsWith("Test ·") && <PregnancyTestIcon size={22} />}
-                  <Text style={g.tagText}>
-                    {label === "Predictions paused" ? "Pause tracking" : label}
-                  </Text>
-                </View>)}
-              </View>}
+              {pregnancySummary}
               {bleeding && (
                 <View style={g.stack}>
                   <Text style={g.label}>Bleeding amount</Text>

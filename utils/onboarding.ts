@@ -2,8 +2,13 @@ import type { CycleData, CycleKind } from './cycle';
 import { cycleTimeline } from './cycleModel';
 export type PregnancyIntent = 'trying' | 'struggling' | 'no' | 'pregnant' | 'unsure';
 export type PredictionExclusion = { from: string; through: string; kind?: CycleKind };
-export const pregnancyTestTypes = { analog: "Analog", digital: "Digital", blood: "Blood", doctor: "Doctor’s test" } as const;
+export const pregnancyTestTypes = { analog: "Analog", digital: "Digital", blood: "Blood", doctor: "Doctor’s test", other: "Other" } as const;
 export type PregnancyTest = { day: string; result: "positive" | "negative" | "unclear"; type?: keyof typeof pregnancyTestTypes };
+export const pregnancyStatusLabels = {
+  pregnant: "I’m pregnant", unsure: "I’m not sure", notPregnant: "I’m not pregnant",
+  ended: "Pregnancy ended", birth: "Baby was born",
+} as const;
+export type PregnancyStatusEvent = { day: string; status: keyof typeof pregnancyStatusLabels };
 export type PregnancyReport = {
   reason: "late" | "test" | "notPregnant";
   decision: "keep" | "pause" | "pregnant" | "notYet" | "unsure";
@@ -11,6 +16,8 @@ export type PregnancyReport = {
   lateDays?: string[];
   expectedPeriod?: string;
   expectedPeriodsByDay?: Record<string, string>;
+  lastMenstrualStartsByDay?: Record<string, { day: string; estimated?: boolean }>;
+  statusEvents?: PregnancyStatusEvent[];
   resolved?: boolean;
   outcome?: "ended" | "birth" | "cycleResumed" | "archived";
 };
@@ -62,12 +69,12 @@ export function reportLateDays(report: PregnancyReport, start: string) {
 export function pregnancyReportKey(settings: CycleOnboarding, day: string, useOpen = false) {
   const reports = Object.entries(settings.pregnancyReports ?? {}).sort(([a], [b]) => b.localeCompare(a));
   const matches = ([key, report]: [string, PregnancyReport]) =>
-    reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day);
+    reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day) || report.statusEvents?.some(event => event.day === day);
   return reports.find(entry => !entry[1].resolved && matches(entry))?.[0] ??
     reports.find(entry => reportLateDays(entry[1], entry[0]).includes(day))?.[0] ??
     reports.find(matches)?.[0] ??
-    (useOpen ? reports.find(([key, report]) => key === day && !report.resolved)?.[0] ??
-      reports.find(([, report]) => !report.resolved)?.[0] : undefined);
+    reports.find(([key, report]) => key === day && report.reason === "notPregnant" && !!report.resolved && report.statusEvents === undefined && !report.outcome)?.[0] ??
+    (useOpen ? reports.find(([, report]) => !report.resolved)?.[0] : undefined);
 }
 
 export function pregnancyReportForDay(settings: CycleOnboarding, day: string): PregnancyReport | undefined {
@@ -79,12 +86,13 @@ export function pregnancyReportForDay(settings: CycleOnboarding, day: string): P
   ];
   const late = !!(key && report && reportLateDays(report, key).includes(day));
   const pause = settings.trackingPauses?.find(p => p.from === day);
-  if (!late && !tests.length && !pause && !report?.resolved) return undefined;
+  const statusEvents = report?.statusEvents?.filter(event => event.day === day);
+  if (!late && !tests.length && !statusEvents?.length && !pause && !report?.resolved) return undefined;
   return {
     ...report, reason: late || !tests.length ? "late" : "test",
     decision: report?.decision ?? (pause?.status === "pregnant" || pause?.status === "postpartum" ? "pregnant" : pause ? "pause" : "keep"),
     ...(late ? { lateDays: [day] } : { lateDays: [] }),
-    tests,
+    tests, statusEvents,
   };
 }
 
@@ -93,7 +101,8 @@ export function pregnancyReportLabels(report?: PregnancyReport) {
   const decision = { keep: "Keep tracking", pause: "Predictions paused", pregnant: "Pregnancy tracking", notYet: "Not yet · predictions paused", unsure: "Not sure · predictions paused" }[report.decision];
   return [...(report.lateDays?.length || report.reason === "late" && report.lateDays === undefined ? ["I'm late"] : []),
     ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}${t.type ? ` · ${pregnancyTestTypes[t.type]}` : ""}`),
-    report.outcome === "archived" ? "Saved to history" : report.outcome === "birth" ? "Baby was born" : report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? "I'm not pregnant" : decision];
+    ...(report.statusEvents ?? []).map(event => pregnancyStatusLabels[event.status]),
+    report.outcome === "archived" ? "Saved to history" : report.outcome === "birth" ? "Baby was born" : report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? report.statusEvents?.length ? "" : "I'm not pregnant" : decision].filter(Boolean);
 }
 export const defaultOnboarding = (): CycleOnboarding => ({ completed: false, cycleLength: 28, periodLength: 5, profileVersion: 2 });
 export function predictedCalendar(data: CycleData, config: CycleOnboarding, today: string, month: Date): Record<string, CycleKind> {

@@ -437,3 +437,41 @@ test("a missed-period window follows the expected start, stops at today and pres
   assert.equal(marks["2026-10-07"][0], "missed");
   assert.equal(marks["2026-10-08"], undefined);
 });
+
+test("closed pregnancy reports retain dated entries and only reopen explicitly", () => {
+  const { applyPregnancyEdit } = load("utils/pregnancyEdits.ts");
+  const { pregnancyReportForDay } = load("utils/onboarding.ts");
+  const key = "2026-10-03", closingDay = "2026-10-04";
+  const first = { ...config, ...applyPregnancyEdit(config, { key, today: key, status: "pregnant", removedLateDays: [], resumeLastCycle: false }) };
+  const closed = { ...first, ...applyPregnancyEdit(first, { key, today: closingDay, status: "notPregnant", removedLateDays: [], resumeLastCycle: false }) };
+  assert.equal(closed.pregnancyReports[key].resolved, true);
+  assert.equal(pregnancyReportForDay(closed, key).statusEvents[0].status, "pregnant");
+  assert.equal(pregnancyReportForDay(closed, closingDay).statusEvents[0].status, "notPregnant");
+  const request = { key, today: "2026-10-06", removedLateDays: [], resumeLastCycle: false };
+  assert.throws(() => applyPregnancyEdit(closed, request), /Reopen/);
+  const reopened = applyPregnancyEdit(closed, { ...request, reopen: true });
+  assert.equal(reopened.pregnancyReports[key].resolved, false);
+  assert.equal(reopened.pregnancyReports[key].decision, "keep");
+  assert.equal(reopened.trackingPauses, undefined);
+  assert.equal(reopened.pregnancyReports[key].statusEvents.length, 2);
+  const another = { ...closed, pregnancyReports: { ...closed.pregnancyReports, "2026-10-05": { reason: "late", decision: "keep" } } };
+  assert.throws(() => applyPregnancyEdit(another, { ...request, reopen: true }), /current pregnancy report/);
+  const removed = applyPregnancyEdit(closed, { ...request, reopen: true,
+    statusChanges: { before: closed.pregnancyReports[key].statusEvents, after: [closed.pregnancyReports[key].statusEvents[0]] } });
+  assert.equal(removed.pregnancyReports[key].resolved, false);
+  assert.equal(removed.pregnancyReports[key].statusEvents.length, 1);
+  assert.equal(removed.trackingPauses, undefined);
+});
+
+test("pregnancy statuses allow same-day changes and skip repeated selections", () => {
+  const { applyPregnancyEdit } = load("utils/pregnancyEdits.ts");
+  const key = "2026-10-05";
+  const input = { key, today: key, removedLateDays: [], resumeLastCycle: false,
+    late: { day: key, expected: "2026-10-04", lastStart: { day: "2026-09-06", estimated: true } } };
+  const first = { ...config, ...applyPregnancyEdit(config, { ...input, status: "unsure" }) };
+  const second = { ...first, ...applyPregnancyEdit(first, { ...input, status: "pregnant" }) };
+  const same = applyPregnancyEdit(second, { ...input, status: "pregnant" });
+  assert.deepEqual(Array.from(same.pregnancyReports[key].statusEvents, event => event.status), ["unsure", "pregnant"]);
+  assert.equal(same.pregnancyReports[key].lastMenstrualStartsByDay[key].day, "2026-09-06");
+  assert.throws(() => applyPregnancyEdit(first, { ...input, late: { ...input.late, lastStart: { day: "2026-10-04" } } }), /dates/);
+});

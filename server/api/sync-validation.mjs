@@ -42,7 +42,7 @@ const reportDate = d => date(d) && d <= new Date(Date.now() + 86400000).toISOStr
 function validPregnancyTest(t) {
   return object(t) && Object.keys(t).every(key => ["day", "result", "type"].includes(key)) &&
     reportDate(t.day) && ["positive", "negative", "unclear"].includes(t.result) &&
-    (t.type === undefined || ["analog", "digital", "blood", "doctor"].includes(t.type));
+    (t.type === undefined || ["analog", "digital", "blood", "doctor", "other"].includes(t.type));
 }
 function validTrackingPause(p) {
   return object(p) && Object.keys(p).every(k => ["from", "through", "status", "reportKey", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "outcomeRecordedOn", "tests", "returnEstimate", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
@@ -208,7 +208,7 @@ export function validateDocument(key, v) {
       (v.pregnancyTests == null || (Array.isArray(v.pregnancyTests) && v.pregnancyTests.length <= 100 && v.pregnancyTests.every(t => validPregnancyTest(t)))) &&
       ["alwaysShowPregnancy", "showPregnancyTracker", "showPregnancyWeeks"].every(k => v[k] == null || typeof v[k] === "boolean") &&
       (v.pregnancyReports == null || (object(v.pregnancyReports) && Object.entries(v.pregnancyReports).every(([day, r]) =>
-        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "expectedPeriodsByDay", "resolved", "outcome"].includes(k)) &&
+        reportDate(day) && object(r) && Object.keys(r).every(k => ["reason", "decision", "tests", "lateDays", "expectedPeriod", "expectedPeriodsByDay", "lastMenstrualStartsByDay", "statusEvents", "resolved", "outcome"].includes(k)) &&
         ["late", "test", "notPregnant"].includes(r.reason) && ["keep", "pause", "pregnant", "notYet", "unsure"].includes(r.decision) &&
         (r.tests == null || (Array.isArray(r.tests) && r.tests.length <= 100 && r.tests.every(t => validPregnancyTest(t)))) &&
         (r.reason !== "test" || (r.tests?.length > 0 || Array.isArray(r.tests))) &&
@@ -217,6 +217,16 @@ export function validateDocument(key, v) {
         (r.expectedPeriodsByDay == null || (object(r.expectedPeriodsByDay) &&
           Object.entries(r.expectedPeriodsByDay).every(([day, expected]) =>
             r.lateDays?.includes(day) && reportDate(expected) && expected <= day))) &&
+        (r.lastMenstrualStartsByDay == null || (object(r.lastMenstrualStartsByDay) &&
+          Object.entries(r.lastMenstrualStartsByDay).every(([reported, start]) => {
+            const expected = r.expectedPeriodsByDay?.[reported] ?? r.expectedPeriod;
+            return r.lateDays?.includes(reported) && reportDate(expected) && expected <= reported &&
+              object(start) && Object.keys(start).every(k => k === "day" || k === "estimated") &&
+              reportDate(start.day) && start.day < expected && (start.estimated == null || typeof start.estimated === "boolean");
+          }))) &&
+        (r.statusEvents == null || (Array.isArray(r.statusEvents) && r.statusEvents.length <= 100 &&
+          r.statusEvents.every(event => object(event) && Object.keys(event).length === 2 &&
+            reportDate(event.day) && ["pregnant", "unsure", "notPregnant", "ended", "birth"].includes(event.status)))) &&
         (r.resolved == null || typeof r.resolved === "boolean") &&
         (r.outcome == null || ["ended", "birth", "cycleResumed", "archived"].includes(r.outcome))
       ))) &&
