@@ -408,7 +408,9 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
               .map(([day, report]) => {
                 const tests = report.tests?.filter(t => !includesDate(t.day));
                 const lateDays = report.lateDays?.filter(date => !includesDate(date));
-                return [day, { ...report, tests, lateDays,
+                const expectedPeriodsByDay = report.expectedPeriodsByDay && Object.fromEntries(
+                  Object.entries(report.expectedPeriodsByDay).filter(([date, expected]) => !includesDate(date) && !includesDate(expected)));
+                return [day, { ...report, tests, lateDays, expectedPeriodsByDay,
                   ...(includesDate(report.expectedPeriod) ? { expectedPeriod: undefined } : {}) }];
               }));
             // Reconcile decisions after the reports and their tests have been

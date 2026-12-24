@@ -343,3 +343,39 @@ test("only the first recorded period after pregnancy loss automatically hides th
   assert.equal(applyMenstrualStartToPregnancy(settings, "2026-09-29", data()).showPregnancyTracker, false);
   assert.equal(applyMenstrualStartToPregnancy(settings, "2026-10-27", start(data(), "2026-09-29")).showPregnancyTracker, undefined);
 });
+
+test("late entries keep independent expected dates and only empty possible reports are removed", () => {
+  const { editLateReport, expectedForLateDay, isEmptyPossibleReport, lateDateLimits } = load("utils/pregnancyReportEdits.ts");
+  const key = "2026-10-01";
+  const second = "2026-10-07";
+  const original = { reason: "late", decision: "keep", expectedPeriod: "2026-09-29" };
+  const both = editLateReport(original, key, undefined, second, "2026-10-05");
+  assert.equal(expectedForLateDay(both, key), "2026-09-29");
+  assert.equal(expectedForLateDay(both, second), "2026-10-05");
+  const one = editLateReport(both, key, key, undefined, "");
+  assert.equal(expectedForLateDay(one, key), undefined);
+  const empty = editLateReport(one, key, second, undefined, "");
+  assert.equal(isEmptyPossibleReport(empty, key), true);
+  assert.equal(isEmptyPossibleReport({ ...empty, decision: "pregnant" }, key), false);
+  assert.equal(isEmptyPossibleReport({ ...empty, tests: [{ day: second, result: "negative" }] }, key), false);
+  const limits = lateDateLimits(start(data(), "2026-09-20"), config, second);
+  assert.equal(limits.min, "2026-09-20");
+  assert.equal(limits.max, second);
+  assert.equal(limits.suggested, second);
+});
+
+test("a new menstrual log requires consent tied to the active confirmed pregnancy", () => {
+  const { menstrualPregnancyConfirmation, confirmedMenstrualPregnancyEnding } = load("utils/cycleAnchors.ts");
+  const key = "2026-09-25";
+  const pregnancy = { ...config, pregnant: true, showPregnancyTracker: true,
+    trackingPauses: [{ from: key, reportKey: key, status: "pregnant" }],
+    pregnancyReports: { [key]: { reason: "test", decision: "pregnant", tests: [] } } };
+  assert.equal(menstrualPregnancyConfirmation(pregnancy, today), key);
+  assert.throws(() => confirmedMenstrualPregnancyEnding(pregnancy, today, undefined));
+  assert.throws(() => confirmedMenstrualPregnancyEnding(pregnancy, today, "wrong-report"));
+  assert.equal(pregnancy.pregnancyReports[key].resolved, undefined);
+  const patch = confirmedMenstrualPregnancyEnding(pregnancy, today, key);
+  assert.equal(patch.pregnancyReports[key].resolved, true);
+  assert.equal(patch.showPregnancyTracker, false);
+  assert.equal(menstrualPregnancyConfirmation({ ...pregnancy, ...patch }, today), undefined);
+});
