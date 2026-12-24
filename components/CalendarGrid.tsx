@@ -217,9 +217,11 @@ export function CalendarGrid({
             !!range?.start &&
             key >= range.start &&
             key <= (range.end ?? range.start);
+          const markers = pregnancyMarkers[key] ?? [];
+          const missed = markers.includes("missed") && key <= today && (!days[key] || pendingDays[key]) && !datePicker;
           const kind = inRange && !datePicker
             ? previewKind
-            : (days[key] ?? predictedDays[key]);
+            : (days[key] ?? (missed ? "menstrual" : predictedDays[key]));
           const estimated =
             !inRange &&
             !!kind &&
@@ -253,7 +255,6 @@ export function CalendarGrid({
             : kind === "ovulation" ? c.onFertile
             : kind === "menstrual" ? c.onPeriod
             : c.calendarInk;
-          const markers = pregnancyMarkers[key] ?? [];
           const detailMarkers = markers.filter(mark => mark !== "missed");
           const week = pregnancyWeek?.(key);
           const label = [
@@ -275,7 +276,7 @@ export function CalendarGrid({
             other.discharge && "Discharge recorded",
             inRange && "In selected range",
             holidays[key]?.name,
-            ...markers.map(mark => pregnancyMarkerLabel[mark]),
+            ...markers.filter(mark => mark !== "missed" || missed).map(mark => pregnancyMarkerLabel[mark]),
             week !== undefined && `Pregnancy week ${week}`,
           ]
             .filter(Boolean)
@@ -363,10 +364,9 @@ export function CalendarGrid({
                 >
                   {day}{datePicker && (inRange || key === selected) ? " ✓" : ""}
                 </Text>
-                {markers.includes("missed") && <View accessible={false} pointerEvents="none"
-                  style={{ position: "absolute", right: "54%", bottom: rowHeight < 44 ? 4 : 7 }}>
-                  <PregnancyCalendarMarker mark="missed" size={rowHeight < 44 ? 12 : 15} color={kind ? dateColor : c.rose} />
-                </View>}
+                {missed && <View accessible={false} pointerEvents="none" style={{ position: "absolute",
+                  width: rowHeight < 44 ? 23 : 31, height: 2, borderRadius: 1, backgroundColor: c.calendarInk,
+                  transform: [{ rotate: "-48deg" }] }} />}
                 {(detailMarkers.length || week !== undefined) ? <View accessible={false} pointerEvents="none"
                   style={{ position: "absolute", bottom: 0, flexDirection: "row", alignItems: "center", gap: 1, maxWidth: "100%" }}>
                   {detailMarkers.slice(0, 3).map((mark, index) => <PregnancyCalendarMarker key={index} mark={mark} size={10} color={dateColor} />)}

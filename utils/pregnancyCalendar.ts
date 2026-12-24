@@ -1,4 +1,5 @@
-import { addDays, daysBetween } from "./cycle";
+import { addDays, dateKey, daysBetween } from "./cycle";
+import { expectedForLateDay } from "./pregnancyReportEdits";
 import { reportLateDays, type CycleOnboarding, type PregnancyTest, type TrackingPause } from "./onboarding";
 
 export type PregnancyMarker = PregnancyTest["result"] | "missed" | "conception" | "delivery";
@@ -17,7 +18,7 @@ export function pregnancyDates(pause: TrackingPause) {
   return { delivery, conception: pause.conception ?? (delivery ? addDays(delivery, -266) : undefined) };
 }
 
-export function pregnancyCalendar(settings: CycleOnboarding) {
+export function pregnancyCalendar(settings: CycleOnboarding, today = dateKey(new Date())) {
   const days: Record<string, PregnancyMarker[]> = {};
   const add = (day: string | undefined, mark: PregnancyMarker) => {
     if (!day) return;
@@ -26,7 +27,12 @@ export function pregnancyCalendar(settings: CycleOnboarding) {
   };
   for (const test of settings.pregnancyTests ?? []) add(test.day, test.result);
   for (const [key, report] of Object.entries(settings.pregnancyReports ?? {})) {
-    for (const day of reportLateDays(report, key)) add(day, "missed");
+    for (const reported of reportLateDays(report, key)) {
+      const expected = expectedForLateDay(report, reported) ?? reported;
+      const start = expected <= reported ? expected : reported;
+      const through = addDays(start, Math.max(1, settings.periodLength) - 1);
+      for (let day = start; day <= through && day <= today; day = addDays(day, 1)) add(day, "missed");
+    }
     for (const test of report.tests ?? []) add(test.day, test.result);
   }
   for (const pause of settings.trackingPauses ?? []) {

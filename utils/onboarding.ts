@@ -2,7 +2,8 @@ import type { CycleData, CycleKind } from './cycle';
 import { cycleTimeline } from './cycleModel';
 export type PregnancyIntent = 'trying' | 'struggling' | 'no' | 'pregnant' | 'unsure';
 export type PredictionExclusion = { from: string; through: string; kind?: CycleKind };
-export type PregnancyTest = { day: string; result: "positive" | "negative" | "unclear" };
+export const pregnancyTestTypes = { analog: "Analog", digital: "Digital", blood: "Blood", doctor: "Doctor’s test" } as const;
+export type PregnancyTest = { day: string; result: "positive" | "negative" | "unclear"; type?: keyof typeof pregnancyTestTypes };
 export type PregnancyReport = {
   reason: "late" | "test" | "notPregnant";
   decision: "keep" | "pause" | "pregnant" | "notYet" | "unsure";
@@ -91,7 +92,7 @@ export function pregnancyReportLabels(report?: PregnancyReport) {
   if (!report) return [];
   const decision = { keep: "Keep tracking", pause: "Predictions paused", pregnant: "Pregnancy tracking", notYet: "Not yet · predictions paused", unsure: "Not sure · predictions paused" }[report.decision];
   return [...(report.lateDays?.length || report.reason === "late" && report.lateDays === undefined ? ["I'm late"] : []),
-    ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}`),
+    ...(report.tests ?? []).map(t => `Test · ${t.result === "unclear" ? "Unclear / invalid" : t.result}${t.type ? ` · ${pregnancyTestTypes[t.type]}` : ""}`),
     report.outcome === "archived" ? "Saved to history" : report.outcome === "birth" ? "Baby was born" : report.outcome === "ended" ? "Pregnancy ended" : report.outcome === "cycleResumed" ? "Cycle tracking resumed" : report.resolved ? "I'm not pregnant" : decision];
 }
 export const defaultOnboarding = (): CycleOnboarding => ({ completed: false, cycleLength: 28, periodLength: 5, profileVersion: 2 });

@@ -1,11 +1,13 @@
-import { PregnancyIcon, PregnancyStatusIcon } from "./PregnancyIcons";
+import { PregnancyIcon } from "./PregnancyIcons";
 import { SymbolView } from "expo-symbols";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { PregnancyMarker } from "@/utils/pregnancyCalendar";
 
 export function PregnancyCalendarMarker({ mark, size, color }: { mark: PregnancyMarker; size: number; color: string }) {
   if (mark === "delivery") return <PregnancyIcon size={size} color={color} />;
-  if (mark === "missed") return <PregnancyStatusIcon name="late" size={size} color={color} />;
+  if (mark === "missed") return <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Path d="M5 21L19 3" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+  </Svg>;
   if (mark === "conception") {
     const name = { ios: "figure.child", android: "child_care", web: "child_care" } as const;
     return <SymbolView name={name} size={size} tintColor={color} />;
