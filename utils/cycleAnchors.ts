@@ -3,6 +3,11 @@ import type { CycleOnboarding, TrackingPause } from "./onboarding";
 
 export type CycleAnchor = { day: string; kind: CycleKind; recorded: boolean; inferred?: boolean; support?: string[]; episodeEnd?: string };
 
+export function pregnancyReturnEstimate(pause: TrackingPause) {
+  if (!pause.returnEstimate || !pause.through) return undefined;
+  return pause.returnEstimateDay ?? (pause.outcomeDateKnown ? addDays(pause.through, 28) : undefined);
+}
+
 export function trackingPauses(config: CycleOnboarding): TrackingPause[] {
   return [...(config.trackingPauses ?? [])].sort((a, b) => a.from.localeCompare(b.from));
 }
@@ -87,7 +92,8 @@ export function deriveAnchors(data: CycleData, config: CycleOnboarding, today: s
   const wait = trackingPauses(config).filter(p => p.through && p.waitForAnchor).at(-1);
   const eligibleOvulation = (day: string) => {
     if (!wait?.through || day <= wait.through) return true;
-    return (wait.returnEstimate && wait.outcomeDateKnown && day >= addDays(wait.through, 28)) ||
+    const estimate = pregnancyReturnEstimate(wait);
+    return (!!estimate && day >= estimate) ||
       periods.some(period => period.day > wait.through! && period.day <= day);
   };
   const ovulationDates = [...new Set([...Object.keys(data.days).filter(day => data.days[day] === "ovulation"),

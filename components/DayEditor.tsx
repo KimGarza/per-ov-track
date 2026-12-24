@@ -1,4 +1,4 @@
-import { PregnancyTestIcon } from "./PregnancyIcons";
+import { PregnancyIcon, PregnancyTestIcon } from "./PregnancyIcons";
 import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
@@ -309,27 +309,30 @@ function DayEditorForm({
   const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
   const lastMenstrualStart = pregnancyReport?.lastMenstrualStartsByDay?.[day];
   const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
-  const pregnancySummary = <>
-    {lateRecorded && <View style={{ alignItems: "center", gap: 3 }}>
-                <Text style={g.tagText}>Missed period{trackingLabel ? ` · ${trackingLabel}` : ""}</Text>
-                <Text style={[g.caption, { textAlign: "center", fontStyle: "italic" }]}>
-                  Reported {parseDate(day).toLocaleDateString()}
-                </Text>
-                <Text style={[g.caption, { textAlign: "center", fontStyle: "italic" }]}>
-                  {[expectedPeriod && "Expected " + parseDate(expectedPeriod).toLocaleDateString(),
-                    lastMenstrualStart && (lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start ") +
-                      parseDate(lastMenstrualStart.day).toLocaleDateString()].filter(Boolean).join(" · ")}
-                </Text>
-              </View>}
-              {pregnancyLabels.length > 0 && <View style={[g.tagRow, { justifyContent: "center" }]}>
-                {pregnancyLabels.map((label, i) => <View key={i} style={[g.tagRow, { gap: 4 }]}>
-                  {label.startsWith("Test ·") && <PregnancyTestIcon size={22} />}
-                  <Text style={g.tagText}>
-                    {label === "Predictions paused" ? "Pause tracking" : label}
-                  </Text>
-                </View>)}
-              </View>}
-  </>;
+  const pregnancySummary = (lateRecorded || pregnancyLabels.length > 0) && <View style={{ gap: 8 }}>
+    <FormSectionHeading title="Possible pregnancy / Missed period" />
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 24, rowGap: 8 }}>
+      {lateRecorded && <>
+        <Text style={[g.tagText, { textAlign: "center" }]}>Missed period{trackingLabel ? ` – ${trackingLabel}` : ""}</Text>
+        <Text style={[g.tagText, { textAlign: "center" }]}>Reported {parseDate(day).toLocaleDateString()}</Text>
+        {expectedPeriod && <Text style={[g.tagText, { textAlign: "center" }]}>Expected {parseDate(expectedPeriod).toLocaleDateString()}</Text>}
+        {lastMenstrualStart && <Text style={[g.tagText, { textAlign: "center" }]}>
+          {lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start "}
+          {parseDate(lastMenstrualStart.day).toLocaleDateString()}
+        </Text>}
+      </>}
+      {pregnancyLabels.map((label, i) => {
+        const test = /^Test · (positive|negative|Unclear \/ invalid)(.*)$/.exec(label);
+        return <View key={i} style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%", gap: 5 }}>
+          {test && <PregnancyTestIcon size={21} />}
+          {label === "I’m pregnant" && <PregnancyIcon color={theme.colors.text} size={20} />}
+          <Text style={[g.tagText, { flexShrink: 1, textAlign: "center" }]}>{test
+            ? test[1][0].toUpperCase() + test[1].slice(1) + " test" + test[2]
+            : label === "Predictions paused" ? "Pause tracking" : label}</Text>
+        </View>;
+      })}
+    </View>
+  </View>;
   if (future)
     return (
       <EditSheet

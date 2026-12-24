@@ -163,8 +163,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [inputError, setInputError] = useState("");
-  const [exitWarning, setExitWarning] = useState(false);
-  const [warningRevision, setWarningRevision] = useState(0);
   const pendingExit = useRef<JournalDestination | undefined>(undefined);
   const [afterEdit, setAfterEdit] = useState<{ destination: Exclude<JournalDestination, "contents"> }>();
   const [settingsAnchor, setSettingsAnchor] = useState<AnchorRect | null>(null);
@@ -279,13 +277,13 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   };
   const finishEditing = () => {
     endEditing();
-    setExitWarning(false);
     const destination = pendingExit.current;
     pendingExit.current = undefined;
     if (destination === "contents") toContents();
     else if (destination) setAfterEdit({ destination });
   };
   const showPage = (target: PageAddress, play: PlayTurn, direction: number, turns?: number) => {
+    if (target.number > journalLimits.lastPage) return;
     void navigate(async () => {
       await play(direction, turns);
       setActivePage(target.number || 1);
@@ -317,11 +315,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     }
     setInputError("");
     draft.setValue(next);
-    const pending = draft.pendingCommit();
-    if (exitWarning && pending && !journalChanges(pending.value, pending.base).changed) {
-      setExitWarning(false);
-      pendingExit.current = undefined;
-    }
   };
   const undoRedo = (redo: boolean) => {
     if (busy || confirmation || !editing) return;
@@ -331,11 +324,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     if (!previous) return;
     target.push(draft.pendingCommit()?.value ?? draft.value);
     draft.setValue(previous);
-    const pending = draft.pendingCommit();
-    if (exitWarning && pending && !journalChanges(pending.value, pending.base).changed) {
-      setExitWarning(false);
-      pendingExit.current = undefined;
-    }
   };
   const updatePage = (pageNumber: number, patch: Partial<DiaryPage>) =>
     updateRecord(previous => changePage(previous, pageNumber, patch));
@@ -415,7 +403,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
 
   const cancelConfirmation = () => {
     setConfirmation(undefined);
-    setExitWarning(false);
     pendingExit.current = undefined;
   };
 
@@ -440,26 +427,14 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
     if (!editing && !pending) { performDestination(destination); return; }
     const changes = pending && journalChanges(pending.value, pending.base);
     pendingExit.current = destination;
-    // Only a changed existing entry requires the user's explicit decision.
-    // New writing is saved before navigation; unchanged/blank drafts are reset.
-    if (!changes || !changes.changed || !changes.existing) {
+    if (!changes?.changed) {
       void navigate(async () => {
-        if (!changes?.changed && pending) await draft.reset();
+        if (pending) await draft.reset();
         finishEditing();
-      }, !!changes?.changed);
+      });
       return;
     }
-    if (!editing) {
-      if (front) { setAddress({ day, number: 1 }); setActivePage(1); }
-      const before = pagesIn(pending!.base), after = pagesIn(pending!.value);
-      const changedSlot = Object.keys(before).map(Number).find(slot =>
-        JSON.stringify(comparablePage(before[slot])) !== JSON.stringify(comparablePage(after[slot]))) ?? (front ? 1 : activePage);
-      setAddress({ day, number: 2 * Math.ceil(changedSlot / 2) - 1 });
-      setActivePage(changedSlot);
-      setEditing({ page: changedSlot, field: "entry" });
-    }
-    setExitWarning(true);
-    setWarningRevision(value => value + 1);
+    setConfirmation({ page: editing?.page ?? (front ? 0 : activePage), type: "discard" });
   };
   const closeJournal = () => requestExit("close");
   // Both the browser's history and Android's hardware Back use the same guard.
@@ -492,7 +467,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       onActivate={field => activatePage(pageNumber, field)}
       canAttemptEdit={editable && !confirmation}
       onSave={() => { void navigate(finishEditing, true); }}
-      exitWarning={exitWarning && editing?.page === pageNumber} warningRevision={warningRevision}
       onUndoRedo={undoRedo}
       onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
@@ -515,7 +489,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       <FaithBackdrop />
       <JournalInputStyles />
       {confirmation && <DecisionDialog title={confirmation.type === "delete" ? "Delete this entry?" : "Discard changes?"}
-        busy={busy} onCancel={cancelConfirmation} onConfirm={confirm} />}
+        busy={busy} onCancel={cancelConfirmation} onConfirm={confirm}
+        confirmLabel={confirmation.type === "delete" ? "Delete entry" : "Discard changes"} />}
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View {...testing.tapProps} style={[spread.surface, { maxWidth: paperWidth + 24 }]} >
@@ -530,8 +505,13 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               {future && !front && <Text style={g.caption}>Future dates are read-only.</Text>}
               {front && journal.contentsOffline && <Text style={g.caption}>Couldn’t sync saved journal contents. Your local pages are available.</Text>}
               {front && journal.contentsLoading && <Text accessibilityLiveRegion="polite" style={g.caption}>Loading saved journal contents…</Text>}
-              {!!(saveError || inputError || draft.error) && <View style={spread.saveMessage}>
-                <Text accessibilityRole="alert" style={g.errorText}>{saveError || inputError || draft.error}</Text>
+              {!front && number + 1 >= journalLimits.lastPage && <Text style={g.caption}>Final spread · 1,000 pages</Text>}
+              {!!(saveError || inputError || draft.error) && <View style={[spread.saveMessage, { borderWidth: 1,
+                borderColor: theme.colors.danger, borderRadius: theme.radius.sm, padding: theme.spacing.sm }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
+                  <SymbolView name={{ ios: "exclamationmark.triangle", android: "warning", web: "warning" }} size={16} tintColor={theme.colors.danger} />
+                  <Text accessibilityRole="alert" style={[g.errorText, { flex: 1 }]}>{saveError || inputError || draft.error}</Text>
+                </View>
                 {!!saveError && <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void navigate(finishEditing, true); }}>
                   <Text style={g.label}>Retry</Text>
                 </Pressable>}
@@ -567,6 +547,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   canGoBack={!confirmation && !busy && draft.ready && (front ? indexPage > 0 : true)}
                   canGoNext={!confirmation && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
+                    if (!front && direction > 0 && number + 1 >= journalLimits.lastPage) return;
                     if (front && direction > 0 && indexPage + 1 >= spreads) {
                       showPage(addressFor(1), play, direction);
                     } else if (front) {

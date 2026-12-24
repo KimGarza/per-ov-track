@@ -475,3 +475,14 @@ test("pregnancy statuses allow same-day changes and skip repeated selections", (
   assert.equal(same.pregnancyReports[key].lastMenstrualStartsByDay[key].day, "2026-09-06");
   assert.throws(() => applyPregnancyEdit(first, { ...input, late: { ...input.late, lastStart: { day: "2026-10-04" } } }), /dates/);
 });
+
+test("a selected tentative return date drives the forecast without a known loss date", () => {
+  const { pregnancyReturnEstimate } = load("utils/cycleAnchors.ts");
+  const chosen = "2026-10-29";
+  const pause = { from: "2026-09-18", through: "2026-10-04", status: "ended",
+    returnEstimate: true, returnEstimateDay: chosen, outcomeDateKnown: false, waitForAnchor: true };
+  assert.equal(pregnancyReturnEstimate(pause), chosen);
+  const { cycleSchedule } = load("utils/cycleModel.ts");
+  const schedule = cycleSchedule({ days: {}, journal: {} }, { ...config, trackingPauses: [pause] }, "2026-10-06");
+  assert.equal(schedule.recoveryEstimate, chosen);
+});

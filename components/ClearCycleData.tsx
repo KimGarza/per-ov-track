@@ -1,7 +1,7 @@
 import { DatePickerDialog } from "./DatePickerDialog";
 import { FieldButton } from "./FieldBox";
 import { wheelDateText } from "@/utils/dateWheel";
-import { HistoryModal } from "./HistoryModal";
+import { DecisionFrame, DialogChoiceTiles } from "./DecisionDialog";
 import { userError } from "@/src/services/diagnostics";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
@@ -68,7 +68,7 @@ export function ClearCycleData() {
   const dismiss = () => {
     setPending(undefined);
   };
-  const clear = async (mode: "cycle" | "all") => {
+  const clear = async (mode: "cycle" | "tracking") => {
     if (!pending || clearing.current) return;
     const rangeChanged = pending.range.scope === "from" &&
       (pending.range.from !== current || pending.range.through !== today);
@@ -84,7 +84,7 @@ export function ClearCycleData() {
       await resetCycleData({ ...pending.range, mode });
       setMonths([]);
       dismiss();
-      setMessage(mode === "cycle" ? "Cycle data cleared. Journal entries were kept." : "All data in the selected dates was cleared.");
+      setMessage(mode === "cycle" ? "Cycle data cleared. Journal entries were kept." : "Tracking data cleared. Journal entries and closed pregnancy reports were kept.");
     } catch (error) {
       dismiss();
       setMessage(userError(error, "Could not clear the selected data. Please try again."));
@@ -166,33 +166,19 @@ export function ClearCycleData() {
       </View>
       {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
       {pending && (
-        <HistoryModal transparent visible animationType="fade" onRequestClose={() => { if (!busy) dismiss(); }}>
-          <View style={{ flex: 1, justifyContent: "center", padding: theme.spacing.md, backgroundColor: theme.colors.overlay }}>
-            <View accessibilityViewIsModal style={[g.card, { width: "100%", maxWidth: 500, alignSelf: "center", gap: theme.spacing.md }]}>
-              <Text accessibilityRole="header" style={g.heading}>What would you like to clear?</Text>
-              <Text style={g.body}>
-                {pending.range.scope === "from" ? `${dateLabel(pending.range.from)} – ${dateLabel(pending.range.through)}`
-                  : pending.range.scope === "months" ? `${pending.range.months.length} selected ${pending.range.months.length === 1 ? "month" : "months"}` : "All tracked dates"}
-              </Text>
-              <View style={[g.row, { alignItems: "stretch" }]}>
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void clear("cycle")}
-                  style={[g.card, { flex: 1, minHeight: 132, padding: theme.spacing.sm, justifyContent: "center", gap: theme.spacing.xs, backgroundColor: theme.colors.roseWash }]}>
-                  <Text style={g.label}>Clear only cycle data</Text>
-                  <Text style={g.caption}>Keep journal entries, notes, and reflections</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void clear("all")}
-                  style={[g.card, { flex: 1, minHeight: 132, padding: theme.spacing.sm, justifyContent: "center", gap: theme.spacing.xs, borderColor: theme.colors.danger }]}>
-                  <Text style={[g.label, { color: theme.colors.danger }]}>Clear all data</Text>
-                  <Text style={g.caption}>{pending.range.scope === "all"
-                    ? "Includes journal entries, notes, reflections, and cycle settings"
-                    : "Includes journal entries, notes, and reflections"}</Text>
-                </Pressable>
-              </View>
-              {busy && <Text accessibilityLiveRegion="polite" style={g.body}>Clearing…</Text>}
-              <ActionButton disabled={busy} onPress={dismiss}>Cancel</ActionButton>
-            </View>
-          </View>
-        </HistoryModal>
+        <DecisionFrame title="What would you like to clear?" busy={busy} onCancel={dismiss} wide>
+          <Text style={g.body}>
+            {pending.range.scope === "from" ? `${dateLabel(pending.range.from)} – ${dateLabel(pending.range.through)}`
+              : pending.range.scope === "months" ? `${pending.range.months.length} selected ${pending.range.months.length === 1 ? "month" : "months"}` : "All tracked dates"}
+          </Text>
+          <DialogChoiceTiles busy={busy} choices={[
+            { label: "Clear only cycle data", description: "Keep journal entries, notes, and reflections", onSelect: () => void clear("cycle") },
+            { label: "Clear all tracking data", description: "Clear logs, notes, reflections, and active pregnancy entries. Keep journal entries and closed pregnancy reports.",
+              danger: true, onSelect: () => void clear("tracking") },
+          ]} />
+          {busy && <Text accessibilityLiveRegion="polite" style={g.body}>Clearing…</Text>}
+          <ActionButton disabled={busy} style={{ alignSelf: "flex-end" }} onPress={dismiss}>Cancel</ActionButton>
+        </DecisionFrame>
       )}
     </View>
   );

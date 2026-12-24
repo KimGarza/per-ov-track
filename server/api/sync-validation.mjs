@@ -45,7 +45,7 @@ function validPregnancyTest(t) {
     (t.type === undefined || ["analog", "digital", "blood", "doctor", "other"].includes(t.type));
 }
 function validTrackingPause(p) {
-  return object(p) && Object.keys(p).every(k => ["from", "through", "status", "reportKey", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "outcomeRecordedOn", "tests", "returnEstimate", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
+  return object(p) && Object.keys(p).every(k => ["from", "through", "status", "reportKey", "confirmedOn", "conception", "dueDate", "lastPeriod", "birthDate", "outcomeRecordedOn", "tests", "returnEstimate", "returnEstimateDay", "outcomeDateKnown", "waitForAnchor", "frozenThrough", "frozenSettings"].includes(k)) &&
     reportDate(p.from) && (p.reportKey == null || reportDate(p.reportKey)) && ["pending", "pregnant", "ended", "postpartum", "resolved"].includes(p.status) &&
     (p.through == null || (reportDate(p.through) && p.through >= p.from)) &&
     (["ended", "resolved"].includes(p.status) ? !!p.through : !p.through) &&
@@ -54,6 +54,7 @@ function validTrackingPause(p) {
     ["conception", "lastPeriod", "birthDate", "outcomeRecordedOn"].every(k => p[k] == null || reportDate(p[k])) &&
     (p.conception == null || p.dueDate == null || p.conception <= p.dueDate) &&
     (p.lastPeriod == null || p.conception == null || p.lastPeriod <= p.conception) &&
+    (p.returnEstimateDay == null || (p.status === "ended" && p.returnEstimate === true && date(p.returnEstimateDay) && p.returnEstimateDay > p.through)) &&
     ["returnEstimate", "outcomeDateKnown", "waitForAnchor"].every(k => p[k] == null || typeof p[k] === "boolean") &&
     (p.tests == null || (Array.isArray(p.tests) && p.tests.length <= 100 && p.tests.every(t => validPregnancyTest(t)))) &&
     (p.frozenSettings == null || (object(p.frozenSettings) && Object.keys(p.frozenSettings).every(k => ["cycleLength", "periodLength", "ovulationDay"].includes(k)) &&

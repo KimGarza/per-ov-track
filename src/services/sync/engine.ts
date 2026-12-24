@@ -512,7 +512,7 @@ export function synchronize(
             if (reset.generation > s.generation) {
               const affected = (key: string) => {
                 const privateDay = journalDay(key);
-                if (privateDay && reset.mode === "cycle") return false;
+                if (privateDay && (reset.mode === "cycle" || reset.mode === "tracking")) return false;
                 const day = privateDay ?? (key.startsWith("day:") ? key.slice(4) : undefined);
                 return day ? !reset.from || (day >= reset.from && day <= reset.through)
                   : key === "settings" && !reset.from;
@@ -520,9 +520,9 @@ export function synchronize(
               s.pending = s.pending.flatMap((p) => {
                 if (!affected(p.key) || (p.afterReset && !p.afterCycleReset && p.generation >= reset.generation))
                   return [p];
-                if (reset.mode !== "cycle" || !p.key.startsWith("day:")) return [];
-                const base = journalOnly(p.base);
-                const value = journalOnly(p.value);
+                if ((reset.mode !== "cycle" && reset.mode !== "tracking") || !p.key.startsWith("day:")) return [];
+                const base = journalOnly(p.base, reset.mode !== "tracking");
+                const value = journalOnly(p.value, reset.mode !== "tracking");
                 if (JSON.stringify(base) === JSON.stringify(value)) return [];
                 return [{ ...p, base, value, blocked: undefined, afterReset: true, afterCycleReset: true }];
               });
@@ -538,7 +538,8 @@ export function synchronize(
                     !reset.from)
                 )
                   if ((s.drafts![key].generation ?? 0) < reset.generation) {
-                    if (reset.mode === "cycle" && (privateDay || /^(diary|reflection):/.test(key))) continue;
+                    if ((reset.mode === "cycle" || reset.mode === "tracking") && (privateDay || /^diary:/.test(key)) ||
+                        reset.mode === "cycle" && /^reflection:/.test(key)) continue;
                     if (reset.mode === "cycle" && key.startsWith("check-in:")) {
                       const draft = s.drafts![key];
                       const value = draft.value as { entry?: unknown } | null;
@@ -820,7 +821,7 @@ export async function resetOnline(
       [...keys]
         .filter((key) => {
           const privateDay = journalDay(key);
-          if (privateDay && (range as { mode?: string }).mode === "cycle") return false;
+          if (privateDay && ["cycle", "tracking"].includes((range as { mode?: string }).mode ?? "")) return false;
           const date = privateDay ?? (key.startsWith("day:") ? key.slice(4) : undefined);
           return date ? r.scope === "all" ||
             (r.scope === "months" && r.months?.includes(date.slice(0, 7))) ||

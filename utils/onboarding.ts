@@ -24,7 +24,7 @@ export type PregnancyReport = {
 export type TrackingPause = {
   from: string; through?: string; status: "pending" | "pregnant" | "ended" | "postpartum" | "resolved";
   reportKey?: string; confirmedOn?: string; conception?: string; dueDate?: string; lastPeriod?: string; birthDate?: string; outcomeRecordedOn?: string;
-  tests?: PregnancyTest[]; returnEstimate?: boolean; outcomeDateKnown?: boolean; waitForAnchor?: boolean;
+  tests?: PregnancyTest[]; returnEstimate?: boolean; returnEstimateDay?: string; outcomeDateKnown?: boolean; waitForAnchor?: boolean;
   frozenThrough?: string; frozenSettings?: { cycleLength: number; periodLength: number; ovulationDay?: number };
 };
 export type CycleOnboarding = {

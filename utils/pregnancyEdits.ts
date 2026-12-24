@@ -16,6 +16,7 @@ export type PregnancyEdit = {
   reopen?: boolean;
   resumeLastCycle: boolean;
   lastPeriod?: string;
+  details?: { discoveryDay: string; lastPeriod?: string; conception?: string; dueDate?: string };
 };
 
 export function canReopenPregnancy(settings: CycleOnboarding, key: string) {
@@ -127,6 +128,15 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
       (!editedLatest || correctedStatus === "notPregnant")) {
     reports[key] = { ...report, decision: "keep" };
     return { ...resumePregnancyPause(settings, resumeDay, resumeLastCycle), ...patch };
+  }
+  if (edit.details && ownsPause && open?.status === "pregnant") {
+    const { discoveryDay, lastPeriod, conception, dueDate } = edit.details;
+    const updatedEvents = [...(reports[key].statusEvents ?? beforeEvents)];
+    const index = updatedEvents.map(event => event.status).lastIndexOf("pregnant");
+    if (index >= 0) updatedEvents[index] = { ...updatedEvents[index], day: discoveryDay };
+    reports[key] = { ...reports[key], statusEvents: updatedEvents };
+    return { ...patch, trackingPauses: settings.trackingPauses?.map(pause =>
+      pause === open ? { ...pause, lastPeriod, conception, dueDate } : pause) };
   }
   return patch;
 }

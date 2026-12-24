@@ -39,7 +39,7 @@ function render(day, { data, starts = [] } = {}) {
         if (name === "./DecisionDialog") return { DecisionDialog: () => null };
         if (name === "./ThemedInput") return { ThemedInput: ({ value, accessibilityLabel, editable }) => React.createElement("textarea", { "aria-label": accessibilityLabel, defaultValue: value, disabled: editable === false }) };
         if (name === "@/utils/onboarding") return { pregnancyReportForDay: () => undefined, pregnancyReportLabels: () => [] };
-        if (name === "./PregnancyIcons") return { PregnancyStatusIcon: () => null, PregnancyTestIcon: () => null };
+        if (name === "./PregnancyIcons") return { PregnancyStatusIcon: () => null, PregnancyTestIcon: () => null, PregnancyIcon: () => null };
         if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };
         if (name === "@/utils/pregnancyEdits") return { applyPregnancyEdit: () => ({}) };
         if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };

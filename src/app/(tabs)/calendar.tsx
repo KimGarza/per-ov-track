@@ -37,6 +37,8 @@ import { FaithBackdrop } from "@/components/FaithBackdrop";
 import { GothicMoonlight } from "@/components/GothicMoonlight";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
 import { JournalIconButton } from "@/components/JournalBook";
+import { jumpDateBounds } from "@/utils/dateWheel";
+import { recordedDates } from "@/utils/cycleSettings";
 import { JumpToDateModal } from "@/components/JumpToDateModal";
 import { panelTitles, type PrimaryPanel } from "@/components/PrimaryPanels";
 import { MenuButton, usePrimaryPanel } from "@/components/SideMenu";
@@ -46,7 +48,7 @@ import { useToday } from "@/components/useToday";
 import { createGlobalStyles, type Theme } from "@/constants/Theme";
 import { dateKey, parseDate, type JournalEntry } from "@/utils/cycle";
 import { dailyVerse } from "@/utils/faith";
-import { cycleTimeline, cycleSchedule, cycleViewRange, calendarHistoryStart, monthHasCycleData } from "@/utils/cycleModel";
+import { cycleTimeline, cycleSchedule, cycleViewRange, monthHasCycleData } from "@/utils/cycleModel";
 import { calendarViewLabels, calendarViewReducer, calendarViews, initialCalendarView, type CalendarView } from "@/utils/calendarView";
 import { ChapelArtworkCard } from "@/components/ChapelArtworkCard";
 import { router, useLocalSearchParams } from "expo-router";
@@ -139,10 +141,13 @@ export default function HomeScreen() {
   const longSelect = (day: string, x: number, y: number) => setDayActions({ day, x, y });
   const [reflectionDay, setReflectionDay] = useState<string>();
   const [verseOpen, setVerseOpen] = useState(false);
-  const pregnancyDatesByDay = useMemo(() => pregnancyCalendar(onboarding), [onboarding]);
+  const pregnancyDatesByDay = useMemo(() => pregnancyCalendar(onboarding, today), [onboarding, today]);
   const showPregnancy = pregnancyTrackerVisible(onboarding, data);
   const schedule = useMemo(() => cycleSchedule(data, onboarding, today), [data, onboarding, today]);
-  const historyStart = useMemo(() => calendarHistoryStart(profile?.accountCreatedAt, data, today), [profile?.accountCreatedAt, data, today]);
+  const dateBounds = useMemo(() => jumpDateBounds(today, [...recordedDates(data, onboarding),
+    ...Object.keys(data.diary ?? {})]), [data, onboarding, today]);
+  const historyStart = dateBounds.minDate.slice(0, 7) + "-01";
+  const lastMonth = dateBounds.maxDate.slice(0, 7) + "-01";
   const currentCycle = schedule.ranges.find(range => range.start <= today && range.through >= today);
   const previousAvailableCycle = schedule.ranges.filter(range => range.through < today).at(-1);
   const nextAvailableCycle = schedule.ranges.find(range => range.start > today);
@@ -179,7 +184,7 @@ export default function HomeScreen() {
   };
   const changeMonth = (value: Date) => {
     const next = dateKey(new Date(value.getFullYear(), value.getMonth(), 1));
-    if (next < historyStart) return;
+    if (next < historyStart || next > lastMonth) return;
     setMonth(parseDate(next));
     setSelected(undefined);
   };
@@ -232,7 +237,7 @@ export default function HomeScreen() {
         } : {
           unit: "month", title: month.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
           previous: previousMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)) : undefined,
-          next: () => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)),
+          next: dateKey(month).slice(0, 7) + "-01" < lastMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)) : undefined,
         }}
         headerActions={{
           compact: compactHeader,
@@ -403,8 +408,8 @@ export default function HomeScreen() {
                   {calendarMoonlight}
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
-                    {calendarHeader}
                     {!monthHasCycleData(data, schedule, month) && <Text style={[g.caption, s.predictionNotice, { fontStyle: "italic" }]}>No logged cycles</Text>}
+                    {calendarHeader}
                     <View style={s.gridContent}>
                       <CalendarGrid
                         month={month}
@@ -466,7 +471,7 @@ export default function HomeScreen() {
         key={jumpOpen ? dateKey(month) : "closed"}
         visible={jumpOpen}
         initial={month}
-        minDate={historyStart}
+        {...dateBounds}
         onClose={() => setJumpOpen(false)}
         onJump={changeMonth}
       />
