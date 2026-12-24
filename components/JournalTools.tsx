@@ -56,7 +56,7 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
             onPress={() => open(slot)}
             style={{ flexDirection: "row", alignItems: "center", gap: compact ? 1 : 4,
               minHeight: 44, paddingHorizontal: compact ? 3 : 6 }}>
-            {<DetailIcon name={slot === "font" ? "type" : slot === "ink" ? "quill" : "highlight"} size={14} color={theme.colors.text} />}
+            {slot !== "font" && <DetailIcon name={slot === "ink" ? "quill" : "highlight"} size={14} color={theme.colors.text} />}
             <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
             {slot === "font" ? <Text style={[g.label, { fontSize: 15, fontFamily: diaryFont(value.font) }]}>Aa</Text>
               : <View style={{

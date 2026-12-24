@@ -301,13 +301,12 @@ function DayEditorForm({
   };
   const pregnancyReport = pregnancyReportForDay(pregnancyPreview, day);
   const lateRecorded = !!pregnancyReport?.lateDays?.includes(day);
-  const trackingLabel = pregnancyReport?.decision === "pause" ? "Pause tracking" :
-    pregnancyReport?.decision === "keep" && !pregnancyReport.resolved ? "Keep tracking" : undefined;
   const pregnancyStatus = pregnancyStatusForDay(pregnancyPreview, day);
   const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
   const lastMenstrualStart = pregnancyReport?.lastMenstrualStartsByDay?.[day];
   const tests = pregnancyReport?.tests ?? [];
-  const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
+  const hasPregnancyContent = lateRecorded || !!pregnancyStatus || tests.length > 0;
+  const hasRecord = hasPregnancyContent || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
   const formattedDay = (value: string) => parseDate(value).toLocaleDateString();
   const pregnancyRow = (parts: string[], icon?: React.ReactNode) =>
     <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 15, rowGap: 3 }}>
@@ -318,22 +317,25 @@ function DayEditorForm({
     pregnant: "Pregnancy status: Pregnant", unsure: "Pregnancy status: Uncertain", notPregnant: "Pregnancy status: Not pregnant",
     ended: "Pregnancy loss recorded", birth: "Birth recorded",
   }[pregnancyStatus.event.status];
-  const pregnancySummary = (lateRecorded || !!pregnancyStatus || tests.length > 0) && <View style={{ gap: 7 }}>
+  const pregnancySummary = hasPregnancyContent && <View style={{ gap: 7 }}>
     <FormSectionHeading title="Possible pregnancy / Missed period" />
-    {lateRecorded && pregnancyRow([
-      "Missed period" + (trackingLabel ? " – " + trackingLabel : ""),
-      "Reported " + formattedDay(day),
-      expectedPeriod ? "Expected " + formattedDay(expectedPeriod) : "",
-      lastMenstrualStart ? (lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start ") + formattedDay(lastMenstrualStart.day) : "",
-    ])}
+    {lateRecorded && <Text style={[g.tagText, { textAlign: "center" }]}>
+      <Text style={{ fontSize: 16 }}>I’m late</Text>
+      {expectedPeriod ? " · Missed on " + formattedDay(expectedPeriod) : ""}
+      {lastMenstrualStart ? " · Last menstrual start " + formattedDay(lastMenstrualStart.day) : ""}
+    </Text>}
     {statusText && pregnancyRow([statusText, dateDetails?.lastPeriod ? "Last menstrual start " + formattedDay(dateDetails.lastPeriod) : "",
       dateDetails?.conception ? "Conception " + formattedDay(dateDetails.conception) : "",
       dateDetails?.dueDate ? "Estimated delivery " + formattedDay(dateDetails.dueDate) : "",
     ], pregnancyStatus?.event.status === "pregnant" ? <PregnancyIcon color={theme.colors.text} size={20} /> : undefined)}
-    {tests.map((test, index) => <View key={index}>{pregnancyRow([
-      test.result === "positive" ? "Positive test" : test.result === "negative" ? "Negative test" : "Unclear / invalid test",
-      test.type ? pregnancyTestTypes[test.type] : "",
-    ], <PregnancyTestIcon size={21} />)}</View>)}
+    {tests.map((test, index) => <View key={index}
+      style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 8 }}>
+      <PregnancyTestIcon size={21} />
+      <Text style={[g.tagText, { width: 142, maxWidth: "56%" }]}>
+        {test.result === "positive" ? "Positive test" : test.result === "negative" ? "Negative test" : "Unclear / invalid test"}
+      </Text>
+      {!!test.type && <Text style={[g.tagText, { flexShrink: 1 }]}>{pregnancyTestTypes[test.type]}</Text>}
+    </View>)}
   </View>;
   if (future)
     return (
@@ -549,8 +551,8 @@ function DayEditorForm({
                 <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1 }, !!discharge && g.filledSelection]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
                   <Text style={g.tagText}>{discharge ? "✓  " : ""}Discharge</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityState={{ selected: !!pregnancyReport }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1, flexDirection: "column", gap: 0 }, !!pregnancyReport && g.filledSelection]} onPress={() => setPregnancyOpen(true)}>
-                  <Text style={[g.tagText, { textAlign: "center" }]}>{pregnancyReport ? "✓  " : ""}Missed period</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: hasPregnancyContent }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1, flexDirection: "column", gap: 0 }, hasPregnancyContent && g.filledSelection]} onPress={() => setPregnancyOpen(true)}>
+                  <Text style={[g.tagText, { textAlign: "center" }]}>{hasPregnancyContent ? "✓  " : ""}Missed period</Text>
                   <Text style={[g.caption, { textAlign: "center" }]}>Possible pregnancy</Text>
                 </Pressable>
               </View>
