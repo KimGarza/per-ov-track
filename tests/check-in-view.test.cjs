@@ -41,7 +41,7 @@ function render(day, { data, starts = [] } = {}) {
         if (name === "@/utils/onboarding") return { pregnancyReportForDay: () => undefined, pregnancyReportLabels: () => [] };
         if (name === "./PregnancyIcons") return { PregnancyStatusIcon: () => null, PregnancyTestIcon: () => null, PregnancyIcon: () => null };
         if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };
-        if (name === "@/utils/pregnancyEdits") return { applyPregnancyEdit: () => ({}) };
+        if (name === "@/utils/pregnancyEdits") return { applyPregnancyEdit: () => ({}), pregnancyStatusForDay: () => undefined };
         if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };
         if (name === "@/utils/predictionActions") return { addPredictionExclusion: () => [] };
         if (name === "./PeriodTiming") return loadComponent("PeriodTiming.tsx");
@@ -71,6 +71,7 @@ function render(day, { data, starts = [] } = {}) {
               error: "",
               conflicted: false,
               commitGuard: () => undefined,
+              pendingCommit: () => undefined,
               markSaved: () => {},
               reset: async () => {},
             }),

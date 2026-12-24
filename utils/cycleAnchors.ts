@@ -138,7 +138,7 @@ export function resumePregnancyPause(config: CycleOnboarding, day: string, reuse
   const report = reportKey ? config.pregnancyReports?.[reportKey] : undefined;
   return { trackingPauses: previous, pregnant: false,
     ...(open?.status === "pregnant" && reportKey && report ? {
-      pregnancyReports: { ...config.pregnancyReports, [reportKey]: { ...report, resolved: true, outcome: "cycleResumed" as const } },
+      pregnancyReports: { ...config.pregnancyReports, [reportKey]: { ...report, resolved: true, statusBreaks: [...new Set([...(report.statusBreaks ?? []), day])], outcome: "cycleResumed" as const } },
     } : {}),
     ...(config.pregnancyIntent === "pregnant" ? { pregnancyIntent: "unsure" as const } : {}) };
 }
@@ -173,7 +173,7 @@ export function applyMenstrualStartToPregnancy(settings: CycleOnboarding, day: s
       value.kind === "menstrual" && value.periodPosition === "start" && value.bleedingType !== "spotting" && !before.pendingDays?.[date]);
   if (open?.status === "postpartum" && !afterEnding) return {};
   if (!closed.length && !afterEnding && !(open?.status === "pending" && day > open.from)) return {};
-  for (const [key, report] of closed) reports[key] = { ...report, resolved: true, outcome: "cycleResumed" };
+  for (const [key, report] of closed) reports[key] = { ...report, resolved: true, statusBreaks: [...new Set([...(report.statusBreaks ?? []), day])], outcome: "cycleResumed" };
   const resumed = open?.status === "pending" && day > open.from ? resumePregnancyPause(settings, day) : {};
   return {
     ...resumed,
@@ -225,7 +225,7 @@ export function confirmedMenstrualPregnancyEnding(settings: CycleOnboarding, day
   return {
     ...patch,
     ...(report && !patch.pregnancyReports ? { pregnancyReports: { ...settings.pregnancyReports,
-      [required]: { ...report, resolved: true, outcome: "cycleResumed" } } } : {}),
+      [required]: { ...report, resolved: true, statusBreaks: [...new Set([...(report.statusBreaks ?? []), day])], outcome: "cycleResumed" } } } : {}),
     showPregnancyTracker: false,
   };
 }

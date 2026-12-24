@@ -9,7 +9,7 @@ import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 import { DecisionDialog } from "./DecisionDialog";
 import { expectedForLateDay, finishPregnancyReport, lateDateLimits, reportOwnsPossiblePause } from "@/utils/pregnancyReportEdits";
-import { applyPregnancyEdit, canReopenPregnancy, pregnancyStatusEvents, type PregnancyEdit } from "@/utils/pregnancyEdits";
+import { applyPregnancyEdit, canReopenPregnancy, pregnancyStatusForDay, pregnancyStatusEvents, type PregnancyEdit } from "@/utils/pregnancyEdits";
 import { EditSheet } from "./EditSheet";
 import { ActionButton } from "./ActionButton";
 import { DatePickerField } from "./DatePickerDialog";
@@ -85,6 +85,9 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
   const closed = !!savedReport?.resolved && !reopen;
   const savedEvents = pregnancyStatusEvents(onboarding, key);
   const statusEvents = statusEventsDraft ?? savedEvents;
+  const currentStatus = pregnancyStatusForDay(onboarding, reportMode ? day : today, key);
+  const statusHeading = currentStatus && { pregnant: "Pregnant", unsure: "Uncertain", notPregnant: "Not pregnant",
+    ended: "Pregnancy loss", birth: "Birth recorded" }[currentStatus.event.status];
   const [status, setStatus] = useState<PregnancyEdit["status"]>();
   const [resumeLastCycle, setResumeLastCycle] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -201,18 +204,22 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
     if (!discoveryDay || !valid(discoveryDay) || ![conception, lastPeriod].every(v => valid(v)) || !valid(dueDate, true) || (dueDate && conception && dueDate < conception) || (conception && lastPeriod && conception < lastPeriod) || (dueDate && lastPeriod && dueDate < lastPeriod)) {
       setError("Please check the dates. Leave any unknown date blank."); return;
     }
+    const details = { eventIndex: inline ? expandedDetails : undefined, discoveryDay, lastPeriod: lastPeriod || undefined,
+      conception: conception || undefined, dueDate: dueDate || undefined };
     if (inline) {
-      setStagedDetails({ discoveryDay, lastPeriod: lastPeriod || undefined, conception: conception || undefined, dueDate: dueDate || undefined });
+      setStagedDetails(details);
       setEditingDetails(false);
       return;
     }
+    if (onApply) { onApply({ key, today, details, removedLateDays: [], resumeLastCycle }); return; }
     void run((settings, current) => {
       const old = active(current) ?? { from: today, status: legacyPostpartum ? "postpartum" as const : "pregnant" as const };
       const events = [...pregnancyStatusEvents(settings, key)];
-      const index = events.map(event => event.status).lastIndexOf("pregnant");
-      if (index >= 0 && discoveryDay !== discovery) events[index] = { ...events[index], day: discoveryDay };
+      const index = events.map((event, position) => ({ event, position })).filter(({ event }) => event.status === "pregnant")
+        .sort((a, b) => a.event.day.localeCompare(b.event.day)).at(-1)?.position;
+      if (index !== undefined) events[index] = { ...events[index], day: discoveryDay, details: { lastPeriod: details.lastPeriod, conception: details.conception, dueDate: details.dueDate } };
       return {
-        ...(index >= 0 && discoveryDay !== discovery ? reportPatch(settings, report => ({ ...report, statusEvents: events })) : {}),
+        ...(index !== undefined ? reportPatch(settings, report => ({ ...report, statusEvents: events })) : {}),
         trackingPauses: replaceActive(current, { ...old, conception: conception || undefined, dueDate: dueDate || undefined, lastPeriod: lastPeriod || undefined }),
         pregnant: old.status === "pregnant",
       };
@@ -277,7 +284,7 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
     setReopenDialog(() => action);
   };
   const editStatusEvents = () => selectedStatus !== undefined && status
-    ? statusEvents.map((event, index) => index === selectedStatus ? { day: statusDay, status } : event)
+    ? statusEvents.map((event, index) => index === selectedStatus ? { day: statusDay, status, ...(status === "pregnant" && event.details ? { details: event.details } : {}) } : event)
     : statusEventsDraft;
   const selectEvent = (event: PregnancyStatusEvent, index: number) => reopenFor(() => {
     setStatusExpanded(true);
@@ -302,8 +309,9 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
       <Text style={[g.body, { color: selected ? theme.colors.rose : theme.colors.text }]}>{label}{selected ? " ✓" : ""}</Text>
     </Pressable>;
   const choiceButton = (label: string, selected: boolean, onPress: () => void) =>
-    <ActionButton key={label} selected={selected} variant={selected ? "primary" : "outline"} disabled={busy}
-      onPress={onPress}>{label}</ActionButton>;
+    <ActionButton key={label} selected={selected} disabled={busy}
+      style={selected ? { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.primaryAction, borderWidth: 2 } : undefined}
+      onPress={onPress}>{label}{selected ? " ✓" : ""}</ActionButton>;
   const trash = (label: string, onPress: () => void, disabled = false) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy || disabled} onPress={onPress}
       style={{ width: 44, height: 44, justifyContent: "center", alignItems: "center", opacity: disabled ? 0.5 : 1 }}>
@@ -342,11 +350,17 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
     {dateRow("Conception date", conception, setConception, { optional: true })}
     {dateRow("Estimated delivery date", dueDate, setDueDate, { optional: true, future: true })}
   </>;
-  const detailRows = (eventDay: string) => [
-    { label: "Discovery date", date: stagedDetails?.discoveryDay ?? eventDay },
-    { label: "Last menstrual start", date: stagedDetails ? stagedDetails.lastPeriod : linkedPause?.lastPeriod },
-    { label: "Conception date", date: stagedDetails ? stagedDetails.conception : linkedPause?.conception },
-    { label: "Estimated delivery date", date: stagedDetails ? stagedDetails.dueDate : linkedPause?.dueDate },
+  const detailsFor = (index: number) => {
+    const event = statusEvents[index];
+    const latest = statusEvents.map((value, position) => ({ value, position })).filter(item => item.value.status === "pregnant")
+      .sort((a, b) => a.value.day.localeCompare(b.value.day)).at(-1)?.position;
+    return (stagedDetails?.eventIndex === index ? stagedDetails : undefined) ?? event?.details ?? (index === latest ? linkedPause : undefined);
+  };
+  const detailRows = (eventDay: string, index: number) => [ 
+    { label: "Discovery date", date: stagedDetails?.eventIndex === index ? stagedDetails.discoveryDay : eventDay },
+    { label: "Last menstrual start", date: detailsFor(index)?.lastPeriod },
+    { label: "Conception date", date: detailsFor(index)?.conception },
+    { label: "Estimated delivery date", date: detailsFor(index)?.dueDate },
   ];
   const pencil = (label: string, onPress: () => void) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={onPress}
@@ -358,6 +372,7 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
     setEstimateDay(addDays(today, 35)); setStage("outcome");
   };
   const removeReport = stage === "home" && !closed && !reportMode && !!savedReport;
+  const showHistory = !reportMode && stage === "home" && !editingReport;
   const editingFooter = stage === "home" && (reportMode || editingReport || lateDirty || !!stagedTests || removedLateDays.length > 0);
   const closedReports = atReport.filter(([, report]) => report.resolved);
   const verse = verses[Math.abs(daysBetween("2000-01-01", day)) % verses.length];
@@ -380,10 +395,14 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
     </View> : stage === "details" && confirmed ? <View style={[g.tagRow, { justifyContent: "flex-end" }]}>
       <ActionButton disabled={busy} onPress={goBack}>Cancel</ActionButton>
       <ActionButton variant="primary" disabled={busy} onPress={() => saveDetails()}>Save details</ActionButton>
-    </View> : editingFooter || removeReport ? <View style={[g.tagRow, { justifyContent: "flex-end", alignItems: "center" }]}>
-      {removeReport && <ActionButton variant="quiet" style={{ marginRight: "auto" }} disabled={busy} onPress={() => setEndDialog(true)}
+    </View> : editingFooter || removeReport || showHistory ? <View style={[g.tagRow, { justifyContent: "flex-end", alignItems: "center" }]}>
+      {removeReport && <ActionButton variant="quiet" style={{ marginRight: showHistory ? 0 : "auto" }} disabled={busy} onPress={() => setEndDialog(true)}
         leading={<SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={18} tintColor={theme.colors.text} />}>
         Remove this report
+      </ActionButton>}
+      {showHistory && <ActionButton variant="quiet" style={{ marginRight: "auto", paddingHorizontal: 6 }} onPress={() => setStage("history")}
+        leading={<SymbolView name={{ ios: "clock.arrow.circlepath", android: "history", web: "history" }} size={15} tintColor={theme.colors.text} />}>
+        <Text style={g.caption}>View history</Text>
       </ActionButton>}
       {editingFooter && <>
         <ActionButton disabled={busy} onPress={onClose}>Cancel</ActionButton>
@@ -418,6 +437,7 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
         </ActionButton>)}
       </View>}
       {displayEntries && <>
+        {!reportMode && statusHeading && <Text style={[g.sectionHeading, { fontSize: 22 }]}>Pregnancy status · {statusHeading}</Text>}
         {savedReport?.resolved && <Text style={g.label}>{savedReport.outcome === "archived" ? "Saved to history" : savedReport.outcome === "birth" ? "Baby was born" : savedReport.outcome === "ended" ? "Pregnancy ended" : savedReport.outcome === "cycleResumed" ? "Cycle tracking resumed" : "I’m not pregnant"}</Text>}
         {((!editingReport || closed) && (visibleLateDays.some(date => !reportMode || date === day) || visibleTests.length > 0 || statusEvents.length > 0)) && (
           <View style={[g.card, { borderRadius: theme.radius.sm, gap: 6 }]}>
@@ -454,7 +474,7 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
                   <ActionButton variant="quiet" onPress={() => setExpandedDetails(expandedDetails === eventIndex ? undefined : eventIndex)}>
                     {expandedDetails === eventIndex ? "Hide details" : "View details"}
                   </ActionButton>
-                  {expandedDetails === eventIndex && detailRows(date).map(({ label, date: value }) =>
+                  {expandedDetails === eventIndex && detailRows(date, eventIndex).map(({ label, date: value }) =>
                     <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 4 }}>
                       <Text style={[g.body, { flex: 1 }]}>{label}</Text><Text style={{ color: theme.colors.text }}>{value ? dateLabel(value) : "—"}</Text>
                     </View>)}
@@ -466,16 +486,22 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
         )}
         {stage === "home" && !closed && (reportMode || editingReport || !late) && (
           <View style={{ gap: 8 }}>
-            {lateDraft.selected && !lateExpanded ? <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={[g.body, { flex: 1 }]}>I’m late</Text>{pencil("Edit missed period", () => setLateExpanded(true))}
-            </View> : <Pressable accessibilityRole="button" accessibilityState={{ selected: lateDraft.selected }}
-              style={[g.outlineButton, { width: "100%", alignItems: "center" }, lateDraft.selected && g.filledSelection]}
-              disabled={busy} onPress={toggleLate}>
-              <View style={centered}>
-                <Text style={[g.body, { fontSize: 17 }]}>I’m late</Text>
-                {lateDraft.selected && <Text style={[g.body, { fontSize: 24 }]}>✓</Text>}
-              </View>
-            </Pressable>}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: lateDraft.selected }} disabled={busy}
+                onPress={() => lateDraft.selected && !lateExpanded ? setLateExpanded(true) : toggleLate()}
+                style={[g.outlineButton, { flex: 1 }, lateDraft.selected && { backgroundColor: theme.colors.primaryAction }]}>
+                <Text style={[g.body, { fontSize: 17 }, lateDraft.selected && { color: theme.colors.primaryActionText }]}>
+                  I’m late{lateDraft.selected ? " ✓" : ""}
+                </Text>
+              </Pressable>
+              {lateDraft.selected && !reportMode && lateExpanded && <View style={{ flex: 0.6, minWidth: 115 }}>
+                {dateInput("Reported date", lateDraft.day, date => {
+                  setLateDraft({ ...lateDraft, day: date, expected: lateDateLimits(data, onboarding, date).suggested });
+                  setLateDirty(true);
+                }, { minDate: lateDraft.original && lateDraft.original < addDays(today, -90) ? lateDraft.original : addDays(today, -90), hideLabel: true })}
+              </View>}
+              {lateDraft.selected && !lateExpanded && pencil("Edit missed period", () => setLateExpanded(true))}
+            </View>
             {!reportMode && editingReport && visibleLateDays.filter(date => date !== lateDraft.original).map(date =>
               <View key={date} style={centered}>
                 {option(dateLabel(date), false, () => { editLate(date); setLateExpanded(true); }, lateDirty)}
@@ -484,16 +510,12 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
               </View>)}
             {lateDraft.selected && lateExpanded && <>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {!reportMode && <View style={{ flex: 1, minWidth: 155 }}>
-                  {dateInput("Reported date", lateDraft.day, date => {
-                    setLateDraft({ ...lateDraft, day: date, expected: lateDateLimits(data, onboarding, date).suggested });
-                    setLateDirty(true);
-                  }, { minDate: lateDraft.original && lateDraft.original < addDays(today, -90) ? lateDraft.original : addDays(today, -90) })}
-                </View>}
-                <View style={{ flex: 1, minWidth: 155 }}>
+                <View style={{ flex: 1, minWidth: 130 }}>
                   {dateInput("Missed expected period", lateDraft.expected || limits.suggested, date => {
                     setLateDraft({ ...lateDraft, expected: date }); setLateDirty(true);
                   }, { minDate: limits.min, maxDate: limits.max })}
+                </View>
+                <View style={{ flex: 1, minWidth: 130 }}>
                   {dateInput(lateStart?.estimated ? "Last menstrual start (estimated)" : "Last menstrual start",
                     lateStart?.day ?? "", date => { setLateStart(date ? { day: date } : undefined); setLateDirty(true); },
                     { optional: true, maxDate: addDays(lateDraft.expected || limits.suggested, -1) })}
@@ -548,10 +570,10 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
             {editingReport && pencil("Edit pregnancy status", () => setStatusExpanded(!statusExpanded))}
           </View>
           {(!savedReport || statusExpanded || !editingReport) && <View style={[g.tagRow, { justifyContent: "space-between" }]}>
-            {(["pregnant", "notPregnant"] as const)
+            {(["pregnant", "unsure", "notPregnant"] as const)
               .filter(choice => choice === "pregnant" || !!savedReport && !closed || !!stagedTests?.length || lateDraft.selected)
-              .map(choice => choiceButton(pregnancyStatusLabels[choice], (status ?? (confirmed ? "pregnant" : undefined)) === choice,
-                () => { setEditingReport(true); setStatusExpanded(true); setStatus(status === choice ? undefined : choice); }))}
+              .map(choice => choiceButton(pregnancyStatusLabels[choice], (status ?? currentStatus?.event.status) === choice,
+                () => { if (!status && selectedStatus === undefined && currentStatus?.event.status === choice) return; setEditingReport(true); setStatusExpanded(true); setStatus(status === choice ? undefined : choice); }))}
           </View>}
           {status && statusExpanded && dateRow("Discovery date", statusDay, setStatusDay)}
           {selectedStatus !== undefined && <ActionButton variant="quiet"
@@ -570,11 +592,11 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {event.status === "pregnant" && <PregnancyIcon size={24} color={theme.colors.text} />}
               <Text style={[g.body, { flex: 1, fontSize: 17 }]}>{pregnancyStatusLabels[event.status]} · {dateLabel(event.day)}</Text>
-              {pencil("Edit pregnancy status entry", () => selectEvent(event, index))}
-              {trash("Remove pregnancy status", () => removeEvent(index))}
+              {!editingDetails && pencil("Edit pregnancy status entry", () => selectEvent(event, index))}
+              {trash("Remove pregnancy status", () => removeEvent(index), editingDetails)}
             </View>
             {event.status === "pregnant" && <>
-              <ActionButton variant="quiet" onPress={() => setExpandedDetails(expandedDetails === index ? undefined : index)}>
+              <ActionButton variant="quiet" disabled={editingDetails} onPress={() => setExpandedDetails(expandedDetails === index ? undefined : index)}>
                 {expandedDetails === index ? "Hide details" : "View details"}
               </ActionButton>
               {expandedDetails === index && (editingDetails ? <>
@@ -584,15 +606,15 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
                   <ActionButton variant="primary" onPress={() => saveDetails(true)}>Save changes</ActionButton>
                 </View>
               </> : <>
-                {detailRows(event.day).map(({ label, date: value }) => <View key={label}
+                {detailRows(event.day, index).map(({ label, date: value }) => <View key={label}
                   style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 4 }}>
                   <Text style={g.body}>{label}</Text><Text style={g.caption}>{value ? dateLabel(value) : "—"}</Text>
                 </View>)}
                 {confirmed && (!existing?.reportKey || existing.reportKey === key) && pencil("Edit pregnancy details", () => {
-                  setDiscoveryDay(stagedDetails?.discoveryDay ?? discovery);
-                  setLastPeriod(stagedDetails ? stagedDetails.lastPeriod ?? "" : linkedPause?.lastPeriod ?? "");
-                  setConception(stagedDetails ? stagedDetails.conception ?? "" : linkedPause?.conception ?? "");
-                  setDueDate(stagedDetails ? stagedDetails.dueDate ?? "" : linkedPause?.dueDate ?? "");
+                  setDiscoveryDay(stagedDetails?.eventIndex === index ? stagedDetails.discoveryDay : event.day);
+                  setLastPeriod(detailsFor(index)?.lastPeriod ?? "");
+                  setConception(detailsFor(index)?.conception ?? "");
+                  setDueDate(detailsFor(index)?.dueDate ?? "");
                   setEditingDetails(true);
                 })}
               </>)}
@@ -606,7 +628,6 @@ export function PregnancyMenu({ day, onClose, reportMode = false, preview, onApp
             }}>Reopen report</ActionButton>
           <ActionButton onPress={() => setDeleteHistory(true)}>Delete report</ActionButton>
         </>}
-        {!reportMode && stage === "home" && !editingReport && button("View history", () => setStage("history"))}
       </>}
       {stage === "details" && <>
         {justConfirmed && <View style={g.card}>

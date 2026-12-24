@@ -2,9 +2,9 @@ import { PregnancyIcon, PregnancyTestIcon } from "./PregnancyIcons";
 import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
-import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
+import { pregnancyReportForDay, pregnancyTestTypes } from "@/utils/onboarding";
 import { isAtypicalEntry, menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
-import { applyPregnancyEdit, type PregnancyEdit } from "@/utils/pregnancyEdits";
+import { applyPregnancyEdit, pregnancyStatusForDay, type PregnancyEdit } from "@/utils/pregnancyEdits";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
@@ -60,7 +60,7 @@ function DayEditorForm({
   predictedKind?: CycleKind;
   predictionWindow?: { from: string; through: string };
 }) {
-  const { theme, styles: g } = useAppTheme();
+  const { theme, styles: g, name } = useAppTheme();
   const { data, saveDay, ready, onboarding } = useCycleData();
   const today = useToday();
   const past = day < today && !recentCycleDay(data, onboarding, day, today);
@@ -287,8 +287,7 @@ function DayEditorForm({
         applyPregnancyDraft,
       );
       draft.markSaved();
-      if (confirmPregnancy) setPregnancyDetails(true);
-      else afterSave();
+      afterSave();
     } catch (e) {
       setError(
         userError(
@@ -304,34 +303,37 @@ function DayEditorForm({
   const lateRecorded = !!pregnancyReport?.lateDays?.includes(day);
   const trackingLabel = pregnancyReport?.decision === "pause" ? "Pause tracking" :
     pregnancyReport?.decision === "keep" && !pregnancyReport.resolved ? "Keep tracking" : undefined;
-  const pregnancyLabels = pregnancyReportLabels(pregnancyReport).filter(label =>
-    label !== "I'm late" && (!lateRecorded || label !== "Predictions paused" && label !== "Keep tracking"));
+  const pregnancyStatus = pregnancyStatusForDay(pregnancyPreview, day);
   const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
   const lastMenstrualStart = pregnancyReport?.lastMenstrualStartsByDay?.[day];
+  const tests = pregnancyReport?.tests ?? [];
   const hasRecord = !!pregnancyReport || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
-  const pregnancySummary = (lateRecorded || pregnancyLabels.length > 0) && <View style={{ gap: 8 }}>
+  const formattedDay = (value: string) => parseDate(value).toLocaleDateString();
+  const pregnancyRow = (parts: string[], icon?: React.ReactNode) =>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 15, rowGap: 3 }}>
+      {icon}{parts.filter(Boolean).map((part, index) => <Text key={index} style={[g.tagText, { textAlign: "center" }]}>{part}</Text>)}
+    </View>;
+  const dateDetails = pregnancyStatus?.details;
+  const statusText = pregnancyStatus && {
+    pregnant: "Pregnancy status: Pregnant", unsure: "Pregnancy status: Uncertain", notPregnant: "Pregnancy status: Not pregnant",
+    ended: "Pregnancy loss recorded", birth: "Birth recorded",
+  }[pregnancyStatus.event.status];
+  const pregnancySummary = (lateRecorded || !!pregnancyStatus || tests.length > 0) && <View style={{ gap: 7 }}>
     <FormSectionHeading title="Possible pregnancy / Missed period" />
-    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 24, rowGap: 8 }}>
-      {lateRecorded && <>
-        <Text style={[g.tagText, { textAlign: "center" }]}>Missed period{trackingLabel ? ` – ${trackingLabel}` : ""}</Text>
-        <Text style={[g.tagText, { textAlign: "center" }]}>Reported {parseDate(day).toLocaleDateString()}</Text>
-        {expectedPeriod && <Text style={[g.tagText, { textAlign: "center" }]}>Expected {parseDate(expectedPeriod).toLocaleDateString()}</Text>}
-        {lastMenstrualStart && <Text style={[g.tagText, { textAlign: "center" }]}>
-          {lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start "}
-          {parseDate(lastMenstrualStart.day).toLocaleDateString()}
-        </Text>}
-      </>}
-      {pregnancyLabels.map((label, i) => {
-        const test = /^Test · (positive|negative|Unclear \/ invalid)(.*)$/.exec(label);
-        return <View key={i} style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%", gap: 5 }}>
-          {test && <PregnancyTestIcon size={21} />}
-          {label === "I’m pregnant" && <PregnancyIcon color={theme.colors.text} size={20} />}
-          <Text style={[g.tagText, { flexShrink: 1, textAlign: "center" }]}>{test
-            ? test[1][0].toUpperCase() + test[1].slice(1) + " test" + test[2]
-            : label === "Predictions paused" ? "Pause tracking" : label}</Text>
-        </View>;
-      })}
-    </View>
+    {lateRecorded && pregnancyRow([
+      "Missed period" + (trackingLabel ? " – " + trackingLabel : ""),
+      "Reported " + formattedDay(day),
+      expectedPeriod ? "Expected " + formattedDay(expectedPeriod) : "",
+      lastMenstrualStart ? (lastMenstrualStart.estimated ? "Estimated last menstrual start " : "Last menstrual start ") + formattedDay(lastMenstrualStart.day) : "",
+    ])}
+    {statusText && pregnancyRow([statusText, dateDetails?.lastPeriod ? "Last menstrual start " + formattedDay(dateDetails.lastPeriod) : "",
+      dateDetails?.conception ? "Conception " + formattedDay(dateDetails.conception) : "",
+      dateDetails?.dueDate ? "Estimated delivery " + formattedDay(dateDetails.dueDate) : "",
+    ], pregnancyStatus?.event.status === "pregnant" ? <PregnancyIcon color={theme.colors.text} size={20} /> : undefined)}
+    {tests.map((test, index) => <View key={index}>{pregnancyRow([
+      test.result === "positive" ? "Positive test" : test.result === "negative" ? "Negative test" : "Unclear / invalid test",
+      test.type ? pregnancyTestTypes[test.type] : "",
+    ], <PregnancyTestIcon size={21} />)}</View>)}
   </View>;
   if (future)
     return (
@@ -348,6 +350,7 @@ function DayEditorForm({
           {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
           <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
           <Text style={g.caption}>You can log this day when it arrives.</Text>
+          {pregnancySummary}
 
         </View>
       </EditSheet>
@@ -382,11 +385,17 @@ function DayEditorForm({
       ✎ Edit
     </ActionButton>
   );
-  if (pregnancyDetails) return <PregnancyMenu day={day} showDetails onClose={() => { setPregnancyDetails(false); afterSave(); }} />;
+  const stagePregnancy = (edit: PregnancyEdit) => draft.setValue(previous => ({
+    ...previous, pregnancyEdits: [...(previous.pregnancyEdits ?? []), edit],
+  }));
+  if (pregnancyDetails) return <PregnancyMenu day={day} showDetails reportMode preview={pregnancyPreview}
+    onClose={() => setPregnancyDetails(false)}
+    onApply={edit => { stagePregnancy(edit); setPregnancyDetails(false); }} />;
   if (pregnancyOpen) return <PregnancyMenu day={day} reportMode preview={pregnancyPreview} onOpenTracker={onOpenPregnancyTracker} onClose={() => setPregnancyOpen(false)}
     onApply={edit => {
-      draft.setValue(previous => ({ ...previous, pregnancyEdits: [...(previous.pregnancyEdits ?? []), edit] }));
+      stagePregnancy(edit);
       setPregnancyOpen(false);
+      if (edit.status === "pregnant" && !menstrualPregnancyConfirmation(pregnancyPreview, today)) setPregnancyDetails(true);
     }} />;
   return (
     <EditSheet
@@ -553,7 +562,7 @@ function DayEditorForm({
                     {bleedingAmounts.map((amount) => (
                       <Pressable key={amount} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Bleeding amount ${amount} of ${bleedingAmounts.length}`} accessibilityState={{ selected: bleeding === amount }} style={[g.borderlessChoice, { flex: 1 }]} onPress={() => updateOther({ bleeding: amount })}>
                         <View style={[g.iconHighlight, bleeding === amount && g.filledSelection]}>
-                          <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} />
+                          <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} outline={name === "grace" ? theme.colors.todayPeriod : undefined} />
                         </View>
                       </Pressable>
                     ))}
@@ -791,6 +800,7 @@ function DayEditorForm({
           </View>
         </View>
 
+        {editing && draft.pendingCommit() && !saved && <Text style={g.caption}>Draft · Save check-in to log these changes.</Text>}
         {saved && (
           <Text accessibilityLiveRegion="polite" style={g.caption}>
             Changes saved.
