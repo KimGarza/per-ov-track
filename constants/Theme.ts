@@ -31,7 +31,7 @@ export type ThemeColors = {
   cycleDataButtonShadowColor: string; cycleDataButtonFill: string;
   agendaDayDivider: string; agendaEntryDivider: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
-  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline: string; calendarSpotting?: string; calendarFertile: string; fertileMucusOutline: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; symptomChipFill: string; calendarLuteal: string;
+  crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline: string; calendarSpotting?: string; calendarFertile: string; fertileMucusOutline: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; symptomChipFill: string; symptomSelectedFill?: string; calendarLuteal: string;
   today: string; todayPeriod: string; todayFertile: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   calendarActionFill: string; calendarActionText: string; rose: string; roseSoft: string; roseWash: string; sage: string; olive: string;
@@ -79,7 +79,7 @@ export const themes = {
     viewOptions: { border: '#796675', text: '#d9d9d9', selected: '#3D2A3B', action: '#F0D3FF', actionBorder: '#796675' },
     authCardSurface: '#151019', cycleDataButtonShadowColor: '#080609A0', cycleDataButtonFill: '#151019', agendaDayDivider: '#796675', agendaEntryDivider: '#4A3B4D',
     background: '#151019', surface: '#151019', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#130f1b', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
-    calendarFollicular: '#443c53', symptomChipFill: 'transparent', calendarLuteal: '#594451',
+    calendarFollicular: '#443c53', symptomChipFill: 'transparent', symptomSelectedFill: '#593849', calendarLuteal: '#594451',
     crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', predictedPeriodOutline: '#E4A0AD', calendarSpotting: '#CE6377', calendarFertile: 'rgb(125, 174, 85)', fertileMucusOutline: '#D0E9B3', calendarInk: '#ffeaf8', selectedDateOutline: '#ffc2ea',
     today: '#D6BAA3', todayPeriod: '#ffdaea', todayFertile: '#A6CF89', overlay: '#0B080DD9',
     onBackground: '#ecd5c7', mutedOnBackground: '#C9AEC6', accentOnBackground: '#a4a3d6',
@@ -159,7 +159,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   filledSelection: { backgroundColor: theme.colors.roseWash },
   fertileSelection: { backgroundColor: theme.colors.calendarFertile },
   symptomChip: { minWidth: 72, minHeight: theme.layout.touchTarget, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.symptomChipFill },
-  symptomChipSelected: { backgroundColor: theme.colors.roseSoft },
+  symptomChipSelected: { backgroundColor: theme.colors.symptomSelectedFill ?? theme.colors.roseSoft },
   choiceTileSelected: { backgroundColor: theme.colors.primaryAction, borderColor: theme.colors.primaryAction },
   choiceTileLabel: { fontFamily: theme.fonts.heading, fontSize: 22, color: theme.colors.text, textAlign: 'center' },
   tagRow: { flexDirection: 'row', justifyContent: 'space-evenly', flexWrap: 'wrap', gap: theme.spacing.sm },

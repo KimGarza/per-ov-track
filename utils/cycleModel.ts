@@ -3,7 +3,7 @@ import {
   type CycleData, type CycleKind, type EstimatedPhase,
 } from "./cycle";
 import type { CycleOnboarding } from "./onboarding";
-import { deriveAnchors, effectiveTrackingSettings, predictionSegment, trackingPauses, type CycleAnchor } from "./cycleAnchors";
+import { pregnancyReturnEstimate, deriveAnchors, effectiveTrackingSettings, predictionSegment, trackingPauses, type CycleAnchor } from "./cycleAnchors";
 
 export const periodStarts = reportedPeriodStarts;
 export function cycleContext(data: CycleData, config: CycleOnboarding, today: string) {
@@ -59,8 +59,8 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
   const enabled = settingsValid && mode === "cycle";
   const recorded: Anchor[] = [...context.periods, ...context.ovulationAnchors].sort((a, b) => a.day.localeCompare(b.day));
   const latestPause = pauses.filter(p => p.through && p.through <= today).at(-1);
-  const recoveryEstimate = !activePause && enabled && latestPause?.status === "ended" && latestPause.returnEstimate && latestPause.outcomeDateKnown && latestPause.through &&
-    !recorded.some(a => a.kind === "menstrual" && a.day > latestPause.through!) ? addDays(latestPause.through, 28) : undefined;
+  const recoveryEstimate = !activePause && enabled && latestPause?.status === "ended" && latestPause.through &&
+    !recorded.some(a => a.kind === "menstrual" && a.day > latestPause.through!) ? pregnancyReturnEstimate(latestPause) : undefined;
   const anchors = [...recorded, ...(recoveryEstimate && recoveryEstimate <= today
     ? [{ day: recoveryEstimate, kind: "menstrual" as const, recorded: false }] : [])].sort((a, b) => a.day.localeCompare(b.day));
   const first = anchors[0], latest = anchors.at(-1);

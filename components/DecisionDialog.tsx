@@ -1,46 +1,72 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { ModalCloseButton } from "./ModalCloseButton";
-import { View } from "react-native";
 import { ActionButton } from "./ActionButton";
 import { HistoryModal } from "./HistoryModal";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
-export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", confirmLabel = "Confirm", busy, onCancel, onConfirm, alternativeLabel, onAlternative, choices }: {
-  title: string;
-  message?: string;
-  error?: string;
-  cancelLabel?: string;
-  confirmLabel?: string;
-  busy?: boolean;
-  onCancel: () => void;
-  onConfirm?: () => void;
-  choices?: readonly [{ label: string; onSelect: () => void }, { label: string; onSelect: () => void }];
-  alternativeLabel?: string;
-  onAlternative?: () => void;
+type Choice = { label: string; description?: string; danger?: boolean; onSelect: () => void };
+
+export function DialogChoiceTiles({ choices, selected, busy }: { choices: readonly Choice[]; selected?: number; busy?: boolean }) {
+  const { theme, styles: g } = useAppTheme();
+  const { width } = useWindowDimensions();
+  return <View style={{ flexDirection: width < 360 ? "column" : "row", alignItems: "stretch", gap: theme.spacing.sm }}>
+    {choices.map(({ label, description, danger, onSelect }, index) =>
+      <Pressable key={label} accessibilityRole={selected === undefined ? "button" : "radio"}
+        accessibilityState={{ checked: selected === undefined ? undefined : selected === index, disabled: !!busy }}
+        disabled={busy} onPress={onSelect}
+        style={[g.card, { flex: 1, minHeight: 104, padding: theme.spacing.sm, justifyContent: "center", gap: theme.spacing.xs },
+          danger && { borderColor: theme.colors.danger },
+          (selected === index || selected === undefined && !danger) && { backgroundColor: theme.colors.roseWash },
+          selected === index && { borderWidth: 2 }]}>
+        <Text style={[g.label, danger && { color: theme.colors.danger }]}>{label}{selected === index ? " ✓" : ""}</Text>
+        {description && <Text style={g.caption}>{description}</Text>}
+      </Pressable>)}
+  </View>;
+}
+
+export function DecisionFrame({ title, busy, onCancel, children, wide }: {
+  title: string; busy?: boolean; onCancel: () => void; children: ReactNode; wide?: boolean;
 }) {
-  const [selection, setSelection] = useState(0);
   const { theme, styles: g } = useAppTheme();
   return <HistoryModal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }}>
     <View style={{ flex: 1, justifyContent: "center", padding: theme.spacing.md, backgroundColor: theme.colors.overlay }}>
-      <View accessibilityViewIsModal style={[g.card, { width: "100%", maxWidth: 392, alignSelf: "center", padding: theme.spacing.md, gap: theme.spacing.sm }]}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+      <View accessibilityViewIsModal style={[g.card, { width: "100%", maxWidth: wide ? 500 : 392,
+        alignSelf: "center", paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm, gap: theme.spacing.sm }]}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Text accessibilityRole="header" style={[g.sectionHeading, { flex: 1 }]}>{title}</Text>
-          {choices && <ModalCloseButton label="Cancel" disabled={busy} onPress={onCancel} />}
+          <ModalCloseButton label="Close dialog" disabled={busy} onPress={onCancel} />
         </View>
-        {message && <Text style={g.body}>{message}</Text>}
-        {error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
-        {choices ? <View style={{ alignItems: "center", gap: theme.spacing.sm }}>
-          {choices.map((choice, index) => <ActionButton key={choice.label} disabled={busy} style={{ alignSelf: "center" }}
-            selected={selection === index} variant={selection === index ? "primary" : "outline"}
-            onPress={() => setSelection(index)}>{choice.label}</ActionButton>)}
-          <ActionButton disabled={busy} style={{ alignSelf: "center" }} onPress={() => choices[selection].onSelect()}>Confirm</ActionButton>
-        </View> : <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: theme.spacing.sm }}>
-          <ActionButton variant="quiet" disabled={busy} onPress={onCancel}>{cancelLabel}</ActionButton>
-          {alternativeLabel && onAlternative && <ActionButton disabled={busy} onPress={onAlternative}>{alternativeLabel}</ActionButton>}
-          {onConfirm && <ActionButton disabled={busy} onPress={onConfirm}>{confirmLabel}</ActionButton>}
-        </View>}
+        {children}
       </View>
     </View>
   </HistoryModal>;
+}
+
+export function DecisionDialog({ title, message, error, cancelLabel = "Cancel", confirmLabel = "Confirm", busy, onCancel, onConfirm, alternativeLabel, onAlternative, choices, tiles }: {
+  title: string; message?: string; error?: string; cancelLabel?: string; confirmLabel?: string; busy?: boolean;
+  onCancel: () => void; onConfirm?: () => void; choices?: readonly [Choice, Choice]; tiles?: boolean;
+  alternativeLabel?: string; onAlternative?: () => void;
+}) {
+  const [selection, setSelection] = useState(0);
+  const { theme, styles: g } = useAppTheme();
+  return <DecisionFrame title={title} busy={busy} onCancel={onCancel} wide={tiles}>
+    {message && <Text style={g.body}>{message}</Text>}
+    {error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
+    {choices && (tiles
+      ? <DialogChoiceTiles choices={choices.map((choice, index) => ({ ...choice, onSelect: () => setSelection(index) }))} selected={selection} busy={busy} />
+      : <View style={{ alignItems: "center", gap: theme.spacing.sm }}>
+        {choices.map((choice, index) => <ActionButton key={choice.label} disabled={busy} style={{ alignSelf: "center" }}
+          selected={selection === index} variant={selection === index ? "primary" : "outline"}
+          onPress={() => setSelection(index)}>{choice.label}</ActionButton>)}
+      </View>)}
+    <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: theme.spacing.sm }}>
+      {alternativeLabel && onAlternative && <ActionButton disabled={busy} onPress={onAlternative}>{alternativeLabel}</ActionButton>}
+      {choices ? <ActionButton variant={choices[selection].danger ? "danger" : "primary"} disabled={busy}
+        onPress={choices[selection].onSelect}>{confirmLabel}</ActionButton>
+        : onConfirm && <ActionButton disabled={busy} onPress={onConfirm}>{confirmLabel}</ActionButton>}
+      <ActionButton variant="quiet" disabled={busy} onPress={onCancel}>{cancelLabel}</ActionButton>
+    </View>
+  </DecisionFrame>;
 }

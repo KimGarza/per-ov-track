@@ -1,8 +1,6 @@
 import { mixColor } from "@/utils/cycle";
 import { reportError } from "@/src/services/diagnostics";
 import {
-  createContext,
-  useContext,
   useMemo,
   useState,
   useEffect,
@@ -20,10 +18,16 @@ import {
   type ThemeName,
 } from "@/constants/Theme";
 import { useAuth } from "@/src/providers/AuthProvider";
+import { ThemeContext, useAppTheme } from "./AppThemeContext";
+
+export { useAppTheme } from "./AppThemeContext";
+
 function useThemeState() {
   const { session, profile, termsAccepted } = useAuth();
   const account = session && termsAccepted ? profile?.sub : undefined;
   const choice = useRef(0);
+  const pending = useRef<{ account: string; revision: number } | undefined>(undefined);
+  const persisted = useRef<{ account: string; name: ThemeName } | undefined>(undefined);
   const writer = useRef<((name: ThemeName) => Promise<void>) | null>(null);
   const [themeError, setThemeError] = useState("");
   const [todayMarker, setTodayMarker] = useState<"circle" | "heart">("circle");
@@ -40,11 +44,11 @@ function useThemeState() {
       };
     void AsyncStorage.getItem(`crimson-rhythm:theme:v1:${account}`)
       .then((saved) => {
-        if (active && choice.current === revision)
-          setSavedTheme({
-            account,
-            name: resolveThemeName(saved),
-          });
+        if (active && choice.current === revision) {
+          const restored = { account, name: resolveThemeName(saved) };
+          persisted.current = restored;
+          setSavedTheme(restored);
+        }
       })
       .catch((error) => reportError("theme-cache", error));
     return () => {
@@ -54,8 +58,11 @@ function useThemeState() {
   const applyTheme = useCallback(
     (value: string) => {
       if (!account) return;
+      const remote = { account, name: resolveThemeName(value) };
+      persisted.current = remote;
+      if (pending.current?.account === account) return;
       choice.current++;
-      setSavedTheme({ account, name: resolveThemeName(value) });
+      setSavedTheme(remote);
     },
     [account],
   );
@@ -73,23 +80,28 @@ function useThemeState() {
         return;
       }
       const revision = ++choice.current;
-      void writer
-        .current(value)
+      pending.current = { account, revision };
+      setSavedTheme({ account, name: value });
+      setThemeError("");
+      void writer.current(value)
         .then(() => {
-          if (choice.current === revision) {
-            setSavedTheme({ account, name: value });
-            setThemeError("");
+          if (pending.current?.revision === revision) {
+            persisted.current = { account, name: value };
+            pending.current = undefined;
           }
         })
-        .catch((error) => {
+        .catch(error => {
           reportError("theme-save", error);
-          setThemeError(
-            "Your theme could not be saved. Your previous choice is kept.",
-          );
+          if (pending.current?.revision !== revision) return;
+          pending.current = undefined;
+          const previous = persisted.current?.account === account ? persisted.current.name : defaultThemeName;
+          setSavedTheme({ account, name: previous });
+          setThemeError("Your theme could not be saved. Your previous choice is kept.");
         });
     },
     [account],
   );
+
   const nameForSession =
     account && savedTheme?.account === account
       ? savedTheme.name
@@ -108,19 +120,11 @@ function useThemeState() {
     setTodayMarker,
   };
 }
-const ThemeContext = createContext<ReturnType<typeof useThemeState> | null>(
-  null,
-);
 export function AppThemeProvider({ children }: PropsWithChildren) {
   const value = useThemeState();
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
-}
-export function useAppTheme() {
-  const value = useContext(ThemeContext);
-  if (!value) throw new Error("useAppTheme requires AppThemeProvider");
-  return value;
 }
 export function EntryTone({
   tone,

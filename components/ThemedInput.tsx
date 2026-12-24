@@ -35,7 +35,7 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
     if (journal) setFocused(false);
     onBlur?.(event);
   };
-  const masked = !!(maskWithAsterisks && props.secureTextEntry && props.value);
+  const masked = !!(maskWithAsterisks && props.secureTextEntry && props.value && !focused);
   const framed = !!(hasFrame || accessory || leading || frameStyle || texture);
   const input = <TextInput {...props} {...webAttributes} onFocus={focus} onBlur={blur} underlineColorAndroid="transparent" cursorColor={maskWithAsterisks ? "#4C3329" : props.cursorColor}
     aria-invalid={!journal && error ? true : undefined}

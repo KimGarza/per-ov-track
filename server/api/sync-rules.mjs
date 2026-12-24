@@ -1,11 +1,11 @@
 import { hasJournal, mergeDiaryStyle } from "./journal-pages.mjs";
 export { hasJournal, journalLimits } from "./journal-pages.mjs";
 
-export function journalOnly(value) {
+export function journalOnly(value, keepCheckIn = true) {
   if (!value) return null;
   const { mood, symptoms, notes, diary, diaryStyle, reflection } = value;
   const journal = Object.fromEntries(
-    Object.entries({ mood, symptoms, notes, diary, ...(hasJournal(diary, diaryStyle) ? { diaryStyle } : {}), reflection })
+    Object.entries({ ...(keepCheckIn ? { mood, symptoms, notes, reflection } : {}), diary, ...(hasJournal(diary, diaryStyle) ? { diaryStyle } : {}) })
       .filter(([, field]) => field !== undefined && field !== null && field !== ""),
   );
   return Object.keys(journal).length ? journal : null;

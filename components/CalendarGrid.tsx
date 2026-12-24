@@ -255,7 +255,7 @@ export function CalendarGrid({
             : kind === "ovulation" ? c.onFertile
             : kind === "menstrual" ? c.onPeriod
             : c.calendarInk;
-          const detailMarkers = markers.filter(mark => mark !== "missed");
+          const detailMarkers = markers.filter(mark => mark !== "missed" && mark !== "positive");
           const week = pregnancyWeek?.(key);
           const label = [
             new Date(month.getFullYear(), month.getMonth(), day).toDateString(),
@@ -527,7 +527,7 @@ export function CalendarLegend() {
   const c = theme.colors;
   return (
     <View style={s.legend}>
-      {([false, true] as const).map((estimated) => {
+      {([true, false] as const).map((estimated) => {
         const shade = (color: string) => estimated
           ? mixColor(color, c.calendarSurface, theme.opacity.predictionBlend)
           : color;
@@ -543,10 +543,6 @@ export function CalendarLegend() {
           </View>
         );
       })}
-      <View style={s.legendItem}>
-        <FlowerMarker size={13} color={c.calendarFertile} innerOutline={c.fertileMucusOutline} />
-        <Text style={s.legendText}>Stretchy mucus</Text>
-      </View>
       <View style={s.legendItem}>
         <View style={{ width: todayDotSize, height: todayDotSize, borderRadius: todayDotSize / 2, backgroundColor: c.calendarInk }} />
         <Text style={s.legendText}>Today</Text>

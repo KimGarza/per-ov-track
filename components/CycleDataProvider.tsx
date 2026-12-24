@@ -376,7 +376,7 @@ function useCycleState() {
     [sync],
   );
   const resetCycleData = useCallback(
-    async (range: ({ scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) & { mode?: "all" | "cycle" }) => {
+    async (range: ({ scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) & { mode?: "all" | "cycle" | "tracking" }) => {
       await sync.reset(range);
     },
     [sync],

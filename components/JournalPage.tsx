@@ -1,6 +1,6 @@
 import { DetailIcon } from "./DetailIcon";
-import { createElement, type ComponentRef, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { createElement, type ComponentRef, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Text } from "@/components/Themed";
 import { journalLimits } from "@/server/api/sync-rules.mjs";
@@ -39,15 +39,13 @@ export function JournalInputStyles() {
 }
 
 export function JournalPage({ number, displayNumber, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
-  onChange, onDate, onChangeDate, onSelection, onSave, onDiscard, onDelete, exitWarning, warningRevision, onUndoRedo, confirmation }: {
+  onChange, onDate, onChangeDate, onSelection, onSave, onDiscard, onDelete, onUndoRedo, confirmation }: {
   number: number;
   displayNumber: number;
   right: boolean;
   page: DiaryPage;
   formatting: DiaryFormatting;
   editing: boolean;
-  exitWarning?: boolean;
-  warningRevision: number;
   onUndoRedo: (redo: boolean) => void;
   focusField?: JournalTextField;
   resumeEditing?: { field: JournalTextField; revision: number };
@@ -72,28 +70,6 @@ export function JournalPage({ number, displayNumber, right, page, formatting, ed
   const openMenu = (type: "entry" | "date") => (type === "entry" ? options : dateButton).current?.measureInWindow(
     (x, y, width, height) => setMenu({ type, rect: { x, y, width, height } }));
 
-  const [pulse] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    pulse.setValue(0);
-    if (!exitWarning || confirmation) return;
-    let alive = true;
-    let animation: Animated.CompositeAnimation | undefined;
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (!alive || reduced) return;
-      const cycle = () => Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 180, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 230, useNativeDriver: true }),
-      ]);
-      animation = Animated.sequence([cycle(), cycle()]);
-      animation.start();
-    }).catch(() => {});
-    return () => { alive = false; animation?.stop(); pulse.setValue(0); };
-  }, [exitWarning, confirmation, warningRevision, pulse]);
-  const glow = () => exitWarning && <Animated.View pointerEvents="none" style={{
-    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-    borderRadius: 8, backgroundColor: danger + "40", opacity: pulse,
-    shadowColor: danger, shadowOpacity: 0.8, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
-  }} />;
   const location = right ? "Right" : "Left";
   const ink = { color: diaryInk[formatting.ink], fontFamily: diaryFont(formatting.font) };
   const selection = (field: JournalTextField, start: number, end: number) =>
@@ -101,22 +77,20 @@ export function JournalPage({ number, displayNumber, right, page, formatting, ed
   return <View style={[styles.page, right ? styles.right : styles.left]}>
     <View style={styles.pageActions}>
       {editing ? <>
-        {exitWarning && !confirmation && <Text accessibilityRole="alert" style={{ color: danger, flexShrink: 1, fontSize: 10, textAlign: "right" }}>Please save or discard changes</Text>}
         <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit || !!confirmation}
           onPress={onSave} style={styles.iconButton} hitSlop={4}>
-          {glow()}
-          <DetailIcon name="save" size={20} color="#35663D" />
+          <DetailIcon name="save" size={20} color="#596487" />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit || !!confirmation}
           onPress={onDiscard} style={styles.iconButton} hitSlop={4}>
-          {glow()}<Text style={[styles.pageAction, { color: danger }]}>×</Text>
+          <Text style={[styles.pageAction, { color: danger }]}>×</Text>
         </Pressable>
       </> : canEdit && !!(page.title || page.entry) && <Pressable ref={options} accessibilityRole="button" accessibilityLabel="Entry options"
         onPress={() => openMenu("entry")} style={styles.iconButton} hitSlop={4}>
         <Text style={styles.pageAction}>⋮</Text>
       </Pressable>}
     </View>
-    {menu && <OptionPopover anchor={menu.rect} onClose={() => setMenu(undefined)}>
+    {menu && <OptionPopover anchor={menu.rect} align={menu.type === "date" ? "center" : "auto"} onClose={() => setMenu(undefined)}>
       {menu.type === "entry" ? <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onDelete(); }}>
         <Text style={[g.label, { color: danger }]}>Delete entry</Text>
       </Pressable> : <>

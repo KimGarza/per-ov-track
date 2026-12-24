@@ -69,3 +69,13 @@ export function wheelDateText(key: string, monthOnly = false) {
 
 export const wheelMonthText = (month: number) =>
   new Date(2020, month - 1, 1).toLocaleDateString(undefined, { month: "short" });
+
+
+export function jumpDateBounds(today: string, recorded: readonly string[], minimum?: string) {
+  const [year, month, day] = today.split("-").map(Number);
+  const shifted = (offset: number) => keyFor(year + offset, month,
+    Math.min(day, new Date(year + offset, month, 0).getDate()));
+  const past = recorded.reduce((first, date) => date < first ? date : first, shifted(-100));
+  const future = recorded.reduce((last, date) => date > last ? date : last, shifted(10));
+  return { minDate: minimum && minimum > past ? minimum : past, maxDate: future };
+}

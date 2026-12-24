@@ -49,7 +49,7 @@ export function finishPregnancyReport(settings: CycleOnboarding, key: string, ac
   const ownsPause = !reports[key].resolved && !!pause && (pause.reportKey ?? pause.confirmedOn ?? pause.from) === key;
   const resume = ownsPause ? resumePregnancyPause(settings, lastCycle ? today : addDays(today, 1), lastCycle) : {};
   const current = resume.pregnancyReports?.[key] ?? reports[key];
-  if (action === "archive") reports[key] = { ...current, resolved: true, outcome: current.outcome ?? "archived" };
+  if (action === "archive") reports[key] = { ...current, resolved: true, statusBreaks: [...new Set([...(current.statusBreaks ?? []), today])], outcome: current.outcome ?? "archived" };
   else delete reports[key];
   return { ...resume, pregnancyReports: reports, ...(!settings.pregnancyReports?.[key]?.resolved && settings.showPregnancyTracker === undefined ? { showPregnancyTracker: false } : {}),
     ...(action === "delete" ? {

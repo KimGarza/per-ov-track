@@ -609,3 +609,31 @@ test("migration is owner-scoped, resumable and rejects stale writes and server k
     assert.equal((await f.invoke("POST", f.put(name, old, first.value, first.revision))).status, 409);
   } finally { await f.db.close(); }
 });
+
+test("clear all tracking preserves journal pages and closed pregnancy reports", async () => {
+  const f = await fixture();
+  try {
+    const day = "2026-11-01";
+    const historic = { reason: "test", decision: "keep", resolved: true,
+      tests: [{ day: "2026-10-07", result: "negative" }] };
+    const batch = { id: randomUUID(), version: 1, action: "batch", operations: [
+      f.put("day:" + day, { kind: "menstrual", periodPosition: "start", diary: "Keep this page", notes: "Clear this note",
+        mood: "calm", reflection: { pattern: "keep", action: "reflect", completed: [] } }),
+      f.put("settings", { completed: true, cycleLength: 28, periodLength: 5, pregnancyReports: {
+        "2026-10-07": historic,
+        "2026-11-05": { reason: "test", decision: "keep", tests: [{ day: "2026-11-05", result: "positive" }] },
+      } }),
+    ] };
+    assert.equal((await f.invoke("POST", batch)).status, 200);
+    const view = await f.invoke("GET", {});
+    assert.equal((await f.invoke("POST", { action: "reset", id: randomUUID(), version: 1, generation: 0,
+      baseRevision: view.boundary, range: { scope: "all", mode: "tracking" } })).status, 200);
+    const snapshot = await f.invoke("GET", { snapshot: "1" });
+    const kept = snapshot.documents.find(doc => doc.key === "day:" + day).value;
+    assert.equal(kept.diary, "Keep this page");
+    for (const field of ["kind", "notes", "reflection", "mood"]) assert.equal(kept[field], undefined);
+    assert.deepEqual(snapshot.documents.find(doc => doc.key === "settings").value.pregnancyReports, { "2026-10-07": historic });
+  } finally {
+    await f.db.close();
+  }
+});

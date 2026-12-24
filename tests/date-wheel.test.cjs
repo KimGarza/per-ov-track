@@ -52,7 +52,7 @@ const components = load("components/DatePickerDialog.tsx", {
   "./useToday": { useToday: () => "2026-12-22" },
 });
 const jump = load("components/JumpToDateModal.tsx", {
-  "@/utils/cycle": cycle, "./DatePickerDialog": components, "./useToday": { useToday: () => "2026-12-22" },
+  "@/utils/cycle": cycle, "@/utils/dateWheel": calendar, "./DatePickerDialog": components, "./useToday": { useToday: () => "2026-12-22" },
 });
 
 test("embedded fields show a readable date, while Jump to Date opens directly to the wheel", () => {
@@ -81,4 +81,11 @@ test("a month-only dialog has month and year rollers without a day roller", () =
   assert.match(dialog, /Month Nov/);
   assert.match(dialog, /Year 2026/);
   assert.doesNotMatch(dialog, /aria-label="Day/);
+});
+
+test("jump date limits preserve saved history and clamp leap-day anniversaries", () => {
+  const { jumpDateBounds } = calendar;
+  const bounds = jumpDateBounds("2000-02-29", ["1890-01-12"]);
+  assert.equal(bounds.minDate, "1890-01-12");
+  assert.equal(bounds.maxDate, "2010-02-28");
 });

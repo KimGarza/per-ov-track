@@ -475,3 +475,48 @@ test("pregnancy statuses allow same-day changes and skip repeated selections", (
   assert.equal(same.pregnancyReports[key].lastMenstrualStartsByDay[key].day, "2026-09-06");
   assert.throws(() => applyPregnancyEdit(first, { ...input, late: { ...input.late, lastStart: { day: "2026-10-04" } } }), /dates/);
 });
+
+test("a selected tentative return date drives the forecast without a known loss date", () => {
+  const { pregnancyReturnEstimate } = load("utils/cycleAnchors.ts");
+  const chosen = "2026-10-29";
+  const pause = { from: "2026-09-18", through: "2026-10-04", status: "ended",
+    returnEstimate: true, returnEstimateDay: chosen, outcomeDateKnown: false, waitForAnchor: true };
+  assert.equal(pregnancyReturnEstimate(pause), chosen);
+  const { cycleSchedule } = load("utils/cycleModel.ts");
+  const schedule = cycleSchedule({ days: {}, journal: {} }, { ...config, trackingPauses: [pause] }, "2026-10-06");
+  assert.equal(schedule.recoveryEstimate, chosen);
+});
+
+test("daily pregnancy status is calculated, follows transitions, and stops at loss", () => {
+  const { pregnancyStatusForDay } = load("utils/pregnancyEdits.ts");
+  const { pregnancyReportForDay } = load("utils/onboarding.ts");
+  const key = "2026-10-19";
+  const preg = { day: key, status: "pregnant", details: { dueDate: "2027-06-04" } };
+  const report = { reason: "test", decision: "pregnant", statusEvents: [preg, { day: "2026-10-21", status: "unsure" }],
+    tests: [{ day: "2026-10-21", result: "negative" }] };
+  const settings = { ...config, pregnancyReports: { [key]: report } };
+  assert.equal(pregnancyStatusForDay(settings, "2026-10-20").event.status, "pregnant");
+  assert.equal(pregnancyStatusForDay(settings, "2026-10-20").details.dueDate, "2027-06-04");
+  assert.equal(pregnancyReportForDay(settings, "2026-10-20"), undefined);
+  assert.equal(pregnancyStatusForDay(settings, "2026-10-21").event.status, "unsure");
+  assert.equal(pregnancyReportForDay(settings, "2026-10-21").tests.length, 1);
+  const ended = { ...settings, pregnancyReports: { [key]: { ...report, resolved: true, outcome: "ended",
+    statusEvents: [...report.statusEvents, { day: "2026-10-22", status: "ended" }] } } };
+  assert.equal(pregnancyStatusForDay(ended, "2026-10-22").event.status, "ended");
+  assert.equal(pregnancyStatusForDay(ended, "2026-10-23"), undefined);
+  assert.equal(pregnancyStatusForDay(ended, "2026-10-20").event.status, "pregnant");
+});
+
+test("editing an earlier confirmation keeps the latest confirmation and live dates intact", () => {
+  const { applyPregnancyEdit, pregnancyStatusForDay } = load("utils/pregnancyEdits.ts");
+  const key = "2026-10-01";
+  const statusEvents = [{ day: key, status: "pregnant" }, { day: "2026-10-03", status: "unsure" },
+    { day: "2026-10-04", status: "pregnant", details: { dueDate: "2027-06-06" } }];
+  const pause = { from: key, reportKey: key, confirmedOn: "2026-10-04", status: "pregnant", dueDate: "2027-06-06" };
+  const settings = { ...config, pregnancyReports: { [key]: { reason: "test", decision: "pregnant", statusEvents } }, trackingPauses: [pause] };
+  const edited = { ...settings, ...applyPregnancyEdit(settings, { key, today, removedLateDays: [], resumeLastCycle: false,
+    details: { eventIndex: 0, discoveryDay: key, dueDate: "2027-05-19" } }) };
+  assert.equal(pregnancyStatusForDay(edited, key).details.dueDate, "2027-05-19");
+  assert.equal(pregnancyStatusForDay(edited, "2026-10-05").details.dueDate, "2027-06-06");
+  assert.equal(edited.trackingPauses[0].dueDate, "2027-06-06");
+});

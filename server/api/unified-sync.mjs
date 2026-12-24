@@ -307,7 +307,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
       const range = parseResetRange(input.range);
       const ranges = input.range?.scope === "months" ? parseMonthReset(input.range) : range && [range];
       const mode = input.range?.mode ?? "all";
-      if (!ranges || !["all", "cycle"].includes(mode)) {
+      if (!ranges || !["all", "cycle", "tracking"].includes(mode)) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid range" });
       }
@@ -319,7 +319,9 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
         return json(409, { error: "RESET_REVIEW_REQUIRED" });
       }
       const all = range?.scope === "all";
-      const keepJournal = mode === "cycle";
+      const keepJournal = mode !== "all";
+      const keepClosed = keepJournal;
+      const clearCheckIn = mode === "tracking";
       const includesDate = (day) => typeof day === "string" &&
         ranges.some(({ from, through }) => day >= from && day <= through);
       const nextGeneration = generation + ranges.length;
@@ -351,7 +353,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
         );
         await scrubSyncReceipts(c, uid, clearedKeys);
         for (const { key, value } of cleared)
-          await append(c, uid, key, keepJournal ? journalOnly(value) : null, nextGeneration);
+          await append(c, uid, key, keepJournal ? journalOnly(value, !clearCheckIn) : null, nextGeneration);
       }
       // Retire legacy caches too. Old clients cannot write after unified initialization.
       if (all && !keepJournal) {
@@ -366,7 +368,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
           const legacyRange = "WHERE user_id=$1 AND ($2::date IS NULL OR entry_date BETWEEN $2::date AND $3::date)";
           await c.query(
             keepJournal
-              ? `UPDATE cycle_day_entries SET kind=NULL,confirmed=true,flow=NULL,cervical_mucus=NULL ${legacyRange}`
+              ? `UPDATE cycle_day_entries SET kind=NULL,confirmed=true,flow=NULL,cervical_mucus=NULL${clearCheckIn ? ",mood=NULL,symptoms=NULL,notes=NULL,reflection=NULL" : ""} ${legacyRange}`
               : `DELETE FROM cycle_day_entries ${legacyRange}`,
             [uid, from, through],
           );
@@ -391,6 +393,12 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
           if (!next.lastPeriodStart) delete next.lastPeriodApproximate;
           if (all) {
             delete next.predictionExclusions; delete next.predictionRefresh; delete next.trackingPauses; delete next.pregnancyTests; delete next.pregnancyReports;
+            if (keepClosed) {
+              next.pregnancyReports = Object.fromEntries(Object.entries(saved.pregnancyReports ?? {}).filter(([, report]) => report.resolved));
+              const closed = next.pregnancyReports;
+              next.trackingPauses = (saved.trackingPauses ?? []).filter(pause =>
+                pause.through && closed[pause.reportKey ?? pause.from]);
+            }
             delete next.pregnant; delete next.postpartum; delete next.breastfeeding;
             if (next.pregnancyIntent === "pregnant") delete next.pregnancyIntent;
           } else {
@@ -404,8 +412,9 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
             }
             if (next.pregnancyTests) next.pregnancyTests = next.pregnancyTests.filter(t => !includesDate(t.day));
             if (next.pregnancyReports) next.pregnancyReports = Object.fromEntries(Object.entries(next.pregnancyReports)
-              .filter(([day]) => !includesDate(day))
+              .filter(([day, report]) => keepClosed && report.resolved || !includesDate(day))
               .map(([day, report]) => {
+                if (keepClosed && report.resolved) return [day, report];
                 const tests = report.tests?.filter(t => !includesDate(t.day));
                 const lateDays = report.lateDays?.filter(date => !includesDate(date));
                 const expectedPeriodsByDay = report.expectedPeriodsByDay && Object.fromEntries(
@@ -420,6 +429,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
             // Reconcile decisions after the reports and their tests have been
             // cleared. A surviving interval must not retain a deleted confirmation.
             if (next.trackingPauses) next.trackingPauses = next.trackingPauses.flatMap(p => {
+              if (keepClosed && p.through && saved.pregnancyReports?.[p.reportKey ?? p.from]?.resolved) return [p];
               if (p.through && includesDate(p.through)) return [];
               const surviving = Object.entries(next.pregnancyReports ?? {})
                 .filter(([day, report]) => day >= p.from && (!p.through || day <= p.through) && report.decision !== "keep")

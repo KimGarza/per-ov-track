@@ -8,7 +8,8 @@ export const pregnancyStatusLabels = {
   pregnant: "I’m pregnant", unsure: "I’m not sure", notPregnant: "I’m not pregnant",
   ended: "Pregnancy ended", birth: "Baby was born",
 } as const;
-export type PregnancyStatusEvent = { day: string; status: keyof typeof pregnancyStatusLabels };
+export type PregnancyDates = { lastPeriod?: string; conception?: string; dueDate?: string };
+export type PregnancyStatusEvent = { day: string; status: keyof typeof pregnancyStatusLabels; details?: PregnancyDates };
 export type PregnancyReport = {
   reason: "late" | "test" | "notPregnant";
   decision: "keep" | "pause" | "pregnant" | "notYet" | "unsure";
@@ -18,13 +19,14 @@ export type PregnancyReport = {
   expectedPeriodsByDay?: Record<string, string>;
   lastMenstrualStartsByDay?: Record<string, { day: string; estimated?: boolean }>;
   statusEvents?: PregnancyStatusEvent[];
+  statusBreaks?: string[];
   resolved?: boolean;
   outcome?: "ended" | "birth" | "cycleResumed" | "archived";
 };
 export type TrackingPause = {
   from: string; through?: string; status: "pending" | "pregnant" | "ended" | "postpartum" | "resolved";
   reportKey?: string; confirmedOn?: string; conception?: string; dueDate?: string; lastPeriod?: string; birthDate?: string; outcomeRecordedOn?: string;
-  tests?: PregnancyTest[]; returnEstimate?: boolean; outcomeDateKnown?: boolean; waitForAnchor?: boolean;
+  tests?: PregnancyTest[]; returnEstimate?: boolean; returnEstimateDay?: string; outcomeDateKnown?: boolean; waitForAnchor?: boolean;
   frozenThrough?: string; frozenSettings?: { cycleLength: number; periodLength: number; ovulationDay?: number };
 };
 export type CycleOnboarding = {

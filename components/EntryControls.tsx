@@ -3,6 +3,7 @@ import { Text } from './Themed';
 import { OrnamentalDivider } from './DecorativeFrame';
 import { PiFlowerFill } from './PhosphorFlowerFill';
 import { useAppTheme } from './ThemeProvider';
+import { mixColor } from "@/utils/cycle";
 import { dailyVerse } from '@/utils/faith';
 
 export function FormSectionHeading({ title }: { title: string }) {
@@ -20,13 +21,13 @@ export function Encouragement({ day }: { day: string }) {
   return <View style={g.encouragement}><Text style={g.eyebrow}>✝ A little encouragement</Text><Text style={[g.body, { fontFamily: g.sectionHeading.fontFamily }]}>{verse.text}</Text><Text style={g.scriptureReference}>{verse.reference} · KJV</Text></View>;
 }
 export function FlowerMood({ mood, selected = false, small = false, inlineSize }: { mood: string; selected?: boolean; small?: boolean; inlineSize?: number }) {
-  const { theme } = useAppTheme();
+  const { theme, name } = useAppTheme();
   const size = inlineSize ?? (small ? 32 : theme.forms.flowerSize);
   const sleepy = mood === 'Calm' || mood === 'Tired';
   const worried = mood === 'Emotional' || mood === 'Anxious';
   const ink = theme.colors.text;
   return <View accessible={false} style={{ pointerEvents: "none", width: size, height: size }}>
-    <PiFlowerFill size={size} color={selected ? theme.colors.roseSoft : theme.colors.roseWash} />
+    <PiFlowerFill size={size} color={selected ? theme.colors.roseSoft : name === "grace" ? mixColor(theme.colors.roseWash, theme.colors.rose, 0.23) : theme.colors.roseWash} />
     <View style={{ position: 'absolute', left: size * 0.2, top: size * 0.2, width: size * 0.6, height: size * 0.6, borderRadius: size, borderWidth: 0.8, borderColor: ink, backgroundColor: theme.colors.surface, alignItems: 'center' }}>
       <View style={{ flexDirection: 'row', gap: size * 0.11, marginTop: size * 0.19 }}>
         {[0, 1].map(eye => <View key={eye} style={{ width: size * 0.09, height: sleepy ? size * 0.04 : size * 0.065, borderBottomWidth: sleepy ? 1 : 0, borderColor: ink, borderRadius: size, backgroundColor: sleepy ? 'transparent' : ink }} />)}
