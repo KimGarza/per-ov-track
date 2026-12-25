@@ -27,7 +27,10 @@ export function VerseIconButton({ onPress }: { onPress: () => void }) {
 type VerseArtwork = Partial<Record<ThemeName, ImageSourcePropType>>;
 // Optional artwork is configured independently for each theme, including Grace & Bloom.
 const defaultArtwork: VerseArtwork = { sanctuary: require("../assets/faith/moon-moth.png") };
-export function VersePopup({ day, onClose, artwork = defaultArtwork }: { day: string; onClose: () => void; artwork?: VerseArtwork }) {
+const prayerArtwork: VerseArtwork = { ...defaultArtwork, grace: require("../assets/faith/grace-verse-lilies.webp") };
+export function VersePopup({ day, onClose, prayer = false, artwork = prayer ? prayerArtwork : defaultArtwork }: {
+  day: string; onClose: () => void; prayer?: boolean; artwork?: VerseArtwork;
+}) {
   return <VerseModal verse={dailyVerse(day)} title={holidayFor(day)?.name ?? 'A moment with Scripture'} onClose={onClose} artwork={artwork} />;
 }
 export function VerseModal({ verse, title, onClose, artwork = defaultArtwork }: { verse: Verse; title: string; onClose: () => void; artwork?: VerseArtwork }) {
@@ -55,7 +58,7 @@ export function VerseModal({ verse, title, onClose, artwork = defaultArtwork }: 
       <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[g.card, { maxHeight: '90%', width: '100%', maxWidth: 620, alignSelf: 'center', opacity, transform: [{ scale: reducedMotion ? 1 : scale }] }]}>
         <ScrollView contentContainerStyle={{ gap: theme.spacing.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}><Text style={[g.heading, { fontSize: 24, flex: 1 }]}>{title}</Text><ModalCloseButton label="Close verse" onPress={onClose} /></View>
-          {illustration && <View style={{ backgroundColor: theme.colors.background, borderRadius: theme.radius.sm, alignItems: 'center' }}><Image source={illustration} resizeMode="contain" style={{ width: '100%', height: 130 }} /></View>}
+          {illustration && <View style={{ backgroundColor: name === "grace" ? undefined : theme.colors.background, borderRadius: theme.radius.sm, alignItems: 'center' }}><Image source={illustration} resizeMode="contain" style={{ width: '100%', height: 130 }} /></View>}
           <Text accessibilityRole="header" style={[g.heading, { fontSize: 34 }]}>{verse.reference}</Text>
           <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 28, lineHeight: 36 }}>{verse.text}</Text>
           <Text style={g.body}>King James Version</Text>

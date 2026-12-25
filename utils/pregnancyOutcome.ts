@@ -36,3 +36,8 @@ export function recordPregnancyOutcome(settings: CycleOnboarding, effective: Cyc
     pregnancyIntent: settings.pregnancyIntent === "pregnant" ? "unsure" : settings.pregnancyIntent,
   };
 }
+
+
+export function pregnancyOutcomeTarget(key: string, settings: CycleOnboarding, pause?: TrackingPause): OutcomeTarget {
+  return { key, report: JSON.stringify(settings.pregnancyReports?.[key] ?? null), pause: JSON.stringify(pause ?? null) };
+}

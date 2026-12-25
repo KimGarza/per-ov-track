@@ -102,8 +102,10 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
       else delete value[k];
       continue;
     }
-    if (!equal(b[k], r[k]) && !equal(l[k], r[k]) && !metadata.has(k))
+    if (!equal(b[k], r[k]) && !equal(l[k], r[k]) && !metadata.has(k)) {
       conflict = true;
+      if (key === "settings" && k === "trackingPauses") pregnancyConflict = true;
+    }
     if (k in l) value[k] = l[k];
     else delete value[k];
   }

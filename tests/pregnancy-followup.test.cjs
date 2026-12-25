@@ -49,10 +49,10 @@ test("details stay attached to the original confirmation after an earlier entry 
   assert.equal(patch.pregnancyReports[day].statusEvents[0].details.lastPeriod, "2025-11-28");
 });
 
-test("review date clamps month ends and only stops carry-forward", () => {
+test("review date clamps month ends and does not stop carry-forward", () => {
   assert.equal(pregnancyReviewDate("2025-01-31"), "2025-11-30");
   assert.equal(pregnancyStatusForDay(settings(), "2026-10-30").event.status, "pregnant");
-  assert.equal(pregnancyStatusForDay(settings(), "2026-10-31"), undefined);
+  assert.equal(pregnancyStatusForDay(settings(), "2026-10-31").event.status, "pregnant");
   assert.equal(pregnancyStatusForDay(settings(), day).event.status, "pregnant");
 });
 
@@ -103,4 +103,56 @@ test("outcome saves only against the original report and pause", () => {
   assert.throws(() => recordPregnancyOutcome(before, { ...before, trackingPauses: [] }, {}, target, outcome), /report changed/);
   before.pregnancyReports[day].tests.push({ id: "other-device", day, result: "negative" });
   assert.throws(() => recordPregnancyOutcome(before, before, {}, target, outcome), /report changed/);
+});
+
+test("an old possible report stays open and a later confirmation can reuse it or explicitly replace it", () => {
+  const { possibleReportNeedsReview, reportReviewSnapshot } = load("utils/pregnancyReportReview.ts");
+  const key = "2026-01-01", today = "2026-03-01";
+  const previous = { reason: "late", decision: "keep", lateDays: [key], tests: [testEntry] };
+  const input = { cycleLength: 28, periodLength: 5, pregnancyReports: { [key]: previous } };
+  assert.equal(possibleReportNeedsReview(previous, key, "2026-01-29", 28), false);
+  assert.equal(possibleReportNeedsReview(previous, key, today, 28), true);
+  assert.equal(input.pregnancyReports[key].resolved, undefined);
+  const confirmation = { today, status: "pregnant", statusDay: today, removedLateDays: [], resumeLastCycle: false };
+  const reuse = applyPregnancyEdit(input, { ...confirmation, key });
+  assert.equal(reuse.pregnancyReports[key].tests[0], testEntry);
+  assert.equal(reuse.pregnancyReports[key].statusEvents[0].day, today);
+  const replacement = { key, action: "archive", snapshot: reportReviewSnapshot(input, key) };
+  const archive = applyPregnancyEdit(input, { ...confirmation, key: today, replacement });
+  assert.equal(archive.pregnancyReports[key].resolved, true);
+  assert.equal(archive.pregnancyReports[key].tests[0], testEntry);
+  assert.equal(archive.pregnancyReports[today].tests.length, 0);
+  assert.equal(archive.trackingPauses[0].confirmedOn, today);
+  const discard = applyPregnancyEdit(input, { ...confirmation, key: today, replacement: { ...replacement, action: "delete" } });
+  assert.equal(discard.pregnancyReports[key], undefined);
+  assert.equal(input.pregnancyReports[key].resolved, undefined);
+  assert.throws(() => applyPregnancyEdit({ ...input, pregnancyReports: { [key]: { ...previous, tests: [] } } },
+    { ...confirmation, key: today, replacement }), /report changed/);
+});
+
+test("a period edit targets only newly qualifying dates that overlap pregnancy", () => {
+  const { pregnancyEndTarget, applyPregnancyEndConsent } = load("utils/menstrualPregnancySave.ts");
+  const cfg = settings();
+  const later = "2026-01-01";
+  const spotting = { kind: "menstrual", flow: "spotting", bleedingType: "spotting" };
+  const regular = { kind: "menstrual", flow: "normal", bleedingType: "period" };
+  const before = { days: { [later]: "menstrual" }, observations: { [later]: spotting } };
+  const target = pregnancyEndTarget(cfg, before, [later], "menstrual", regular);
+  assert.equal(target.day, later);
+  assert.throws(() => applyPregnancyEndConsent(cfg, target), /Review the entry/);
+  assert.equal(applyPregnancyEndConsent(cfg, target, target.consent).pregnancyReports[day].resolved, true);
+  assert.equal(pregnancyEndTarget(cfg, before, [later], "menstrual", spotting), undefined);
+  assert.equal(pregnancyEndTarget(cfg, { ...before, observations: { [later]: regular } }, [later], "menstrual", regular), undefined);
+  assert.equal(pregnancyEndTarget(cfg, { days: {} }, ["2025-12-30", day, later], "menstrual", regular).day, day);
+  assert.equal(pregnancyEndTarget(cfg, before, [later], "menstrual", regular, false), undefined);
+});
+
+test("a remotely edited report cannot be silently archived or reopened by a competing save", async () => {
+  const { mergePregnancyReport } = await import("../server/api/merge-pregnancy-entries.mjs");
+  const base = settings().pregnancyReports[day];
+  const closed = { ...base, resolved: true, outcome: "archived" };
+  const edited = { ...base, tests: [...base.tests, { id: "remote", day, result: "negative" }] };
+  const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  assert.equal(mergePregnancyReport(base, closed, edited, equal), undefined);
+  assert.equal(mergePregnancyReport(base, edited, closed, equal), undefined);
 });

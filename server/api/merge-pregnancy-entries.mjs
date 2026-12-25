@@ -31,6 +31,9 @@ export function mergePregnancyEntries(base, local, remote, equal) {
 
 export function mergePregnancyReport(base, local, remote, equal) {
   if (!base || !local || !remote) return undefined;
+  if (Boolean(local.resolved) !== Boolean(remote.resolved) &&
+      (Boolean(local.resolved) !== Boolean(base.resolved) || Boolean(remote.resolved) !== Boolean(base.resolved)))
+    return undefined;
   const result = { ...remote };
   for (const field of new Set([...Object.keys(base), ...Object.keys(local)])) {
     if (equal(base[field], local[field])) continue;

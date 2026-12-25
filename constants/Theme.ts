@@ -55,8 +55,8 @@ export const themes = {
     onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
     calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#D5BBB2', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#ffffff', onFertile: '#ffffff', mutedOnFertile: '#71534B',
-    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#72130c',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(248, 148, 147)', backgroundDeep: '#f69c9b',
+    border: '#ae6c61', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#72130c',
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(255, 147, 147)', backgroundDeep: '#942f2f',
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }, { mode: 'double', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   burgundy: defineTheme({
     primaryAction: '#842438', primaryActionGradientEnd: '#9F2838', primaryActionText: '#FFF7F0',

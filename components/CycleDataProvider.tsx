@@ -1,3 +1,5 @@
+import { loggedDay, useCycleLogWrites } from "@/hooks/useCycleLogWrites";
+import { applyPregnancyEndConsent, isRegularFlow, pregnancyEndTarget } from "@/utils/menstrualPregnancySave";
 import {
   createContext,
   useContext,
@@ -5,7 +7,7 @@ import {
   useCallback,
   type PropsWithChildren,
 } from "react";
-import { applyMenstrualStartToPregnancy, confirmedMenstrualPregnancyEnding } from "@/utils/cycleAnchors";
+import { applyMenstrualStartToPregnancy } from "@/utils/cycleAnchors";
 import { blockedCalendarReviews, blockedCycleKeys, type DraftCommit, type Store } from "@/src/services/sync/engine";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import {
@@ -18,9 +20,6 @@ import {
   applyLoggedRange,
   dateKey,
   emptyCycleData,
-  parseDate,
-  otherSymptoms,
-  type CycleObservation,
   type DiaryStyle,
   type DiaryFormatting,
   type CycleData,
@@ -92,8 +91,8 @@ function useCycleState() {
           const o = next.observations?.[day];
           const previous = before.observations?.[day];
           if (next.days[day] === "menstrual" && !next.pendingDays?.[day] &&
-              o?.kind === "menstrual" && o.periodPosition === "start" && o.bleedingType !== "spotting" &&
-              (previous?.kind !== "menstrual" || previous.periodPosition !== "start" || before.pendingDays?.[day])) {
+              o?.kind === "menstrual" && o.periodPosition === "start" && isRegularFlow("menstrual", o) &&
+              (previous?.kind !== "menstrual" || previous.periodPosition !== "start" || !isRegularFlow(before.days[day], previous) || before.pendingDays?.[day])) {
             Object.assign(patched, applyMenstrualStartToPregnancy(patched, day, before));
           }
           if (patched.lastPeriodStart === day && before.days[day] === "menstrual" &&
@@ -108,160 +107,17 @@ function useCycleState() {
     },
     [sync],
   );
-  const past = (day: string) => {
-    const key = dateKey(parseDate(day));
-    if (key > dateKey(new Date()))
-      throw new Error("Future days are view-only.");
-    return key;
-  };
-  const saveRange = useCallback(
-    (
-      kind: CycleKind | null,
-      start: string,
-      end: string,
-      observation?: CycleObservation,
-      pregnancyConsent?: string,
-    ) => {
-      past(start);
-      past(end);
-      return commit((p) => {
-        const next = applyLoggedRange(
-          p,
-          kind,
-          start,
-          end,
-          dateKey(new Date()),
-          observation,
-        );
-        if (
-          kind === "menstrual" &&
-          observation?.kind === "menstrual" &&
-          observation.periodPosition === "start" &&
-          !observation.unexpected
-        ) {
-          for (const date of Object.keys(next.days).filter(
-            (d) => d >= start && d <= end,
-          ))
-            next.observations![date] = {
-              ...observation,
-              bleedingType: observation.bleedingType ?? "period",
-              periodStart: start,
-              periodEnd: date === end ? true : undefined,
-              periodPosition:
-                date === start ? "start" : date === end ? "end" : "ongoing",
-            };
-        }
-        return next;
-      }, settings => kind === "menstrual" && observation?.kind === "menstrual" && observation.bleedingType !== "spotting"
-        ? confirmedMenstrualPregnancyEnding(settings, start, pregnancyConsent) : {});
-    },
-    [commit],
-  );
+  const { saveDay, saveRange } = useCycleLogWrites(commit);
   const saveJournal = useCallback(
     (day: string, entry: JournalEntry) => {
-      const key = past(day);
+      const key = loggedDay(day);
       return commit((p) => ({ ...p, journal: { ...p.journal, [key]: entry } }));
-    },
-    [commit],
-  );
-  const saveDay = useCallback(
-    (
-      day: string,
-      kind: CycleKind | null,
-      entry: JournalEntry,
-      confirmed = true,
-      observation?: CycleObservation,
-      replacesStart?: string,
-      draft?: DraftCommit,
-      earlierBleeding?: string,
-      pregnancyConsent?: string,
-      checkInSettings?: (settings: CycleOnboarding) => Partial<CycleOnboarding>,
-    ) => {
-      const key = past(day);
-      if (observation?.kind === "menstrual" && observation.periodStart) {
-        parseDate(observation.periodStart);
-        if (observation.periodStart > key)
-          throw new Error(
-            "The period start cannot be after this bleeding day.",
-          );
-      }
-      return commit(
-        (p) => {
-          let source = p;
-          if (
-            replacesStart &&
-            replacesStart !== key &&
-            observation?.kind === "menstrual" &&
-            observation.periodPosition === "start"
-          ) {
-            parseDate(replacesStart);
-            const observations = { ...p.observations };
-            for (const [date, old] of Object.entries(observations))
-              if (
-                old.kind === "menstrual" &&
-                (date === replacesStart || old.periodStart === replacesStart)
-              )
-                observations[date] = {
-                  ...old,
-                  periodPosition:
-                    date === replacesStart ? (old.periodEnd ? "end" : "unknown") : old.periodPosition,
-                  periodStart: date >= key ? key : undefined,
-                  anchorDecision: date < key ? "related" : old.anchorDecision,
-                };
-            source = { ...p, observations };
-          }
-          if (earlierBleeding && kind === "menstrual" && earlierBleeding < key) {
-            const amount = otherSymptoms(source.observations?.[earlierBleeding]).bleeding;
-            if (!source.days[earlierBleeding] && amount && !otherSymptoms(source.observations?.[earlierBleeding]).discharge) {
-              source = applyLoggedRange(source, "menstrual", earlierBleeding, earlierBleeding, dateKey(new Date()), {
-                kind: "menstrual", flow: (["spotting", "light", "normal", "heavy"] as const)[amount - 1],
-                bleedingType: amount === 1 ? "spotting" : "period", periodPosition: "start", periodStart: earlierBleeding,
-              });
-            } else throw new Error("Earlier bleeding was changed. Review this check-in.");
-          }
-          let next = applyLoggedRange(
-            source,
-            kind,
-            key,
-            key,
-            dateKey(new Date()),
-            observation?.kind === "menstrual" && replacesStart && observation.periodPosition === "start"
-              ? { ...observation, anchorDecision: "confirmed" } : observation,
-          );
-          if (p.days[key] === "menstrual" && (kind !== "menstrual" ||
-              (p.observations?.[key]?.kind === "menstrual" && (p.observations[key] as Extract<CycleObservation, { kind: "menstrual" }>).periodPosition === "start" &&
-                !(observation?.kind === "menstrual" && observation.periodPosition === "start")))) {
-            const observations = { ...next.observations };
-            for (const [date, old] of Object.entries(observations))
-              if (old.kind === "menstrual" && old.periodStart === key) observations[date] = { ...old, periodStart: undefined };
-            next = { ...next, observations };
-          }
-          if (kind && !confirmed)
-            next.pendingDays = { ...next.pendingDays, [key]: true };
-          return { ...next, journal: { ...p.journal, [key]: entry } };
-        },
-        (settings, before) => {
-          const patch = checkInSettings?.(settings);
-          const updated = { ...settings, ...patch };
-          const ending = kind === "menstrual" && confirmed && observation?.kind === "menstrual" &&
-            observation.bleedingType !== "spotting" && observation.flow !== "spotting" &&
-            (pregnancyConsent || before.days[key] !== "menstrual" || before.pendingDays?.[key])
-            ? confirmedMenstrualPregnancyEnding(updated, key, pregnancyConsent) : {};
-          return {
-            ...patch,
-            ...ending,
-            ...(replacesStart && updated.lastPeriodStart === replacesStart ? { lastPeriodStart: undefined, lastPeriodApproximate: undefined } : {}),
-            ...(!kind && before.days[key] ? { predictionExclusions: addPredictionExclusion(updated, { from: key, through: key, kind: before.days[key] }) } : {}),
-          };
-        },
-        draft,
-      );
     },
     [commit],
   );
   const saveReflection = useCallback(
     (day: string, entry: ReflectionEntry, draft?: DraftCommit) => {
-      const key = past(day);
+      const key = loggedDay(day);
       return commit((p) => ({
         ...p,
         reflections: { ...p.reflections, [key]: entry },
@@ -270,7 +126,7 @@ function useCycleState() {
     [commit],
   );
   const saveContentsStyle = useCallback((day: string, slot: number, changes: Partial<DiaryFormatting>) => {
-    const key = past(day);
+    const key = loggedDay(day);
     const defaults: DiaryFormatting = { font: "theme", ink: "text", highlight: "none" };
     return commit(current => {
       const style = current.diaryStyles?.[key];
@@ -285,7 +141,7 @@ function useCycleState() {
 
   const saveDiary = useCallback(
     (day: string, entry: string, style?: DiaryStyle, draft?: DraftCommit) => {
-      const key = past(day);
+      const key = loggedDay(day);
       return commit((p) => ({
         ...p,
         diary: { ...p.diary, [key]: entry },
@@ -315,7 +171,7 @@ function useCycleState() {
   const removeCycleMark = useCallback((dates: string[]) => commit(p => {
     let next = p;
     for (const day of dates) {
-      past(day);
+      loggedDay(day);
       next = applyLoggedRange(next, null, day, day, dateKey(new Date()));
     }
     const observations = { ...next.observations };
@@ -327,17 +183,18 @@ function useCycleState() {
     for (const day of dates) current = { ...current, predictionExclusions: addPredictionExclusion(current, { from: day, through: day }) };
     return { predictionExclusions: current.predictionExclusions };
   }), [commit]);
-  const confirmPredictions = useCallback((dates: string[], kind: CycleKind) => commit(p => {
+  const confirmPredictions = useCallback((dates: string[], kind: CycleKind, consent?: string) => commit(p => {
     let next = p;
     for (const day of dates) {
-      past(day);
+      loggedDay(day);
       if (!next.days[day] && !next.observations?.[day]) {
         next = applyLoggedRange(next, kind, day, day, dateKey(new Date()), kind === "menstrual"
           ? { kind, bleedingType: "period", ...(day === dates[0] ? { periodPosition: "start" as const } : {}) } : { kind });
       }
     }
     return next;
-  }), [commit]);
+  }, (settings, before) => applyPregnancyEndConsent(settings,
+    pregnancyEndTarget(settings, before, dates.filter(day => !before.days[day] && !before.observations?.[day]), kind), consent)), [commit]);
   const saveCycleSettings = useCallback(
     async (answers: CycleOnboarding) => {
       await sync.write({ settings: JSON.parse(JSON.stringify(answers)) });
