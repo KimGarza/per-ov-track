@@ -30,7 +30,7 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
             {headerAction}
             <ModalCloseButton label="Close editor" disabled={busy} onPress={onClose} />
           </View>
-          <ScrollView style={primary ? { flex: 1 } : { flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingRight: 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
+          <ScrollView style={primary ? { flex: 1 } : { flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingLeft: dateHeader ? 3 : 0, paddingRight: dateHeader ? 7 : 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
           {footer && <View style={{ marginTop: theme.spacing.sm }}>{footer}</View>}
         </View>
       </KeyboardAvoidingView>

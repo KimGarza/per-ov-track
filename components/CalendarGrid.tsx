@@ -177,7 +177,7 @@ export function CalendarGrid({
   const phases = phaseDays ?? {};
   const holidays = useMemo(() => christianDays(month.getFullYear()), [month]);
   const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
-  const showGrid = name === "grace" && !datePicker;
+  const showGrid = (name === "grace" || name === "sanctuary") && !datePicker;
   const totalDays = new Date(
     month.getFullYear(),
     month.getMonth() + 1,
@@ -595,11 +595,11 @@ const createStyles = (theme: Theme) => {
     },
     columnDivider: {
       pointerEvents: "none", position: "absolute", right: 0, top: "20%", bottom: "20%",
-      width: 1, backgroundColor: c.agendaDayDivider, opacity: 0.64,
+      width: 1, backgroundColor: c.calendarInk, opacity: 0.24,
     },
     rowDivider: {
       pointerEvents: "none", position: "absolute", bottom: 0, left: "16%", right: "16%",
-      height: 1, backgroundColor: c.agendaDayDivider, opacity: 0.64,
+      height: 1, backgroundColor: c.calendarInk, opacity: 0.24,
     },
     day: {
       width: "100%",

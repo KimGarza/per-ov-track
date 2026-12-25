@@ -1,10 +1,9 @@
-import { PregnancyIcon, PregnancyTestIcon } from "./PregnancyIcons";
+import { DayPregnancySummary, dayPregnancySummary } from "./DayPregnancySummary";
 import { DecisionDialog } from "./DecisionDialog";
 import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
-import { pregnancyReportForDay, pregnancyTestTypes } from "@/utils/onboarding";
 import { isAtypicalEntry, menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
-import { applyPregnancyEdit, pregnancyStatusForDay, type PregnancyEdit } from "@/utils/pregnancyEdits";
+import { applyPregnancyEdit, type PregnancyEdit } from "@/utils/pregnancyEdits";
 import { addPredictionExclusion } from "@/utils/predictionActions";
 import { PeriodTiming } from "./PeriodTiming";
 import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
@@ -61,7 +60,7 @@ function DayEditorForm({
   predictionWindow?: { from: string; through: string };
 }) {
   const { theme, styles: g, name } = useAppTheme();
-  const { data, saveDay, ready, onboarding } = useCycleData();
+  const { data, saveDay, ready, onboarding, pregnancyConflict, reviewPregnancyConflict } = useCycleData();
   const today = useToday();
   const past = day < today && !recentCycleDay(data, onboarding, day, today);
   const future = day > today;
@@ -200,9 +199,9 @@ function DayEditorForm({
     return patch;
   };
   let pregnancyPreview = onboarding;
-  let pregnancyConflict = false;
+  let pregnancyDraftConflict = false;
   try { pregnancyPreview = { ...onboarding, ...applyPregnancyDraft(onboarding) }; }
-  catch { pregnancyConflict = true; }
+  catch { pregnancyDraftConflict = true; }
   const [pregnancyConsent, setPregnancyConsent] = useState<string>();
   const suspicious = kind && (record.kind !== kind || (record.observation?.kind === "menstrual" && observation?.kind === "menstrual" && record.observation.flow !== observation.flow)) ? isAtypicalEntry(data, onboarding, day, kind) : undefined;
   const needsAnchorChoice = !!suspicious && !!kind && (observation?.kind !== "menstrual" || observation.periodPosition !== "start") &&
@@ -252,7 +251,7 @@ function DayEditorForm({
   };
   const save = async (consent?: string) => {
     if (busy || !ready || !editing || future || needsStartChoice || needsAnchorChoice) return;
-    if (pregnancyConflict) { setError("The pregnancy data changed. Cancel this draft and reopen the check-in to edit the latest data."); return; }
+    if (pregnancyDraftConflict) { setError("The pregnancy data changed. Cancel this draft and reopen the check-in to edit the latest data."); return; }
     const confirmPregnancy = !menstrualPregnancyConfirmation(onboarding, today) &&
       !!menstrualPregnancyConfirmation(pregnancyPreview, today);
     if (confirmPregnancy && kind === "menstrual" && confirmed &&
@@ -299,44 +298,10 @@ function DayEditorForm({
       setBusy(false);
     }
   };
-  const pregnancyReport = pregnancyReportForDay(pregnancyPreview, day);
-  const lateRecorded = !!pregnancyReport?.lateDays?.includes(day);
-  const pregnancyStatus = pregnancyStatusForDay(pregnancyPreview, day);
-  const expectedPeriod = pregnancyReport?.expectedPeriodsByDay?.[day] ?? pregnancyReport?.expectedPeriod;
-  const lastMenstrualStart = pregnancyReport?.lastMenstrualStartsByDay?.[day];
-  const tests = pregnancyReport?.tests ?? [];
-  const hasPregnancyContent = lateRecorded || !!pregnancyStatus || tests.length > 0;
+  const pregnancy = dayPregnancySummary(pregnancyPreview, day);
+  const { pregnancyReport, hasDatedPregnancyContent, hasPregnancyContent } = pregnancy;
   const hasRecord = hasPregnancyContent || !!data.journal[day] || !!data.days[day] || !!data.observations?.[day];
-  const formattedDay = (value: string) => parseDate(value).toLocaleDateString();
-  const pregnancyRow = (parts: string[], icon?: React.ReactNode) =>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 15, rowGap: 3 }}>
-      {icon}{parts.filter(Boolean).map((part, index) => <Text key={index} style={[g.tagText, { textAlign: "center" }]}>{part}</Text>)}
-    </View>;
-  const dateDetails = pregnancyStatus?.details;
-  const statusText = pregnancyStatus && {
-    pregnant: "Pregnancy status: Pregnant", unsure: "Pregnancy status: Uncertain", notPregnant: "Pregnancy status: Not pregnant",
-    ended: "Pregnancy loss recorded", birth: "Birth recorded",
-  }[pregnancyStatus.event.status];
-  const pregnancySummary = hasPregnancyContent && <View style={{ gap: 7 }}>
-    <FormSectionHeading title="Possible pregnancy / Missed period" />
-    {lateRecorded && <Text style={[g.tagText, { textAlign: "center" }]}>
-      <Text style={{ fontSize: 16 }}>I’m late</Text>
-      {expectedPeriod ? " · Missed on " + formattedDay(expectedPeriod) : ""}
-      {lastMenstrualStart ? " · Last menstrual start " + formattedDay(lastMenstrualStart.day) : ""}
-    </Text>}
-    {statusText && pregnancyRow([statusText, dateDetails?.lastPeriod ? "Last menstrual start " + formattedDay(dateDetails.lastPeriod) : "",
-      dateDetails?.conception ? "Conception " + formattedDay(dateDetails.conception) : "",
-      dateDetails?.dueDate ? "Estimated delivery " + formattedDay(dateDetails.dueDate) : "",
-    ], pregnancyStatus?.event.status === "pregnant" ? <PregnancyIcon color={theme.colors.text} size={20} /> : undefined)}
-    {tests.map((test, index) => <View key={index}
-      style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 8 }}>
-      <PregnancyTestIcon size={21} />
-      <Text style={[g.tagText, { width: 142, maxWidth: "56%" }]}>
-        {test.result === "positive" ? "Positive test" : test.result === "negative" ? "Negative test" : "Unclear / invalid test"}
-      </Text>
-      {!!test.type && <Text style={[g.tagText, { flexShrink: 1 }]}>{pregnancyTestTypes[test.type]}</Text>}
-    </View>)}
-  </View>;
+  const pregnancySummary = hasPregnancyContent && <DayPregnancySummary summary={pregnancy} />;
   if (future)
     return (
       <EditSheet
@@ -419,6 +384,10 @@ function DayEditorForm({
       footer={footer}
     >
       <View style={g.stack}>
+        {pregnancyConflict && <View style={g.stack}>
+          <Text accessibilityRole="alert" style={g.errorText}>A pregnancy edit from this device conflicts with a synced report.</Text>
+          <ActionButton onPress={() => void reviewPregnancyConflict().then(onClose).catch(() => setError("Could not load the synced report."))}>Review synced report</ActionButton>
+        </View>}
         <DraftReview draft={draft}>
           <Text style={g.body}>
             {record.kind === "menstrual"
@@ -551,8 +520,8 @@ function DayEditorForm({
                 <Pressable accessibilityRole="button" accessibilityState={{ selected: !!discharge }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1 }, !!discharge && g.filledSelection]} onPress={() => updateOther({ discharge: discharge ? undefined : "discharge" })}>
                   <Text style={g.tagText}>{discharge ? "✓  " : ""}Discharge</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityState={{ selected: hasPregnancyContent }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1, flexDirection: "column", gap: 0 }, hasPregnancyContent && g.filledSelection]} onPress={() => setPregnancyOpen(true)}>
-                  <Text style={[g.tagText, { textAlign: "center" }]}>{hasPregnancyContent ? "✓  " : ""}Missed period</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: hasDatedPregnancyContent }} disabled={disabled} style={[g.borderlessChoice, g.choiceHighlight, { flex: 1, flexDirection: "column", gap: 0 }, hasDatedPregnancyContent && g.filledSelection]} onPress={() => setPregnancyOpen(true)}>
+                  <Text style={[g.tagText, { textAlign: "center" }]}>{hasDatedPregnancyContent ? "✓  " : ""}Missed period</Text>
                   <Text style={[g.caption, { textAlign: "center" }]}>Possible pregnancy</Text>
                 </Pressable>
               </View>

@@ -8,21 +8,22 @@ import { useAppTheme } from "./ThemeProvider";
 
 type Choice = { label: string; description?: string; danger?: boolean; onSelect: () => void };
 
-export function DialogChoiceTiles({ choices, selected, busy, compact }: { choices: readonly Choice[]; selected?: number; busy?: boolean; compact?: boolean }) {
+export function DialogChoiceTiles({ choices, selected, busy, compact, square }: { choices: readonly Choice[]; selected?: number; busy?: boolean; compact?: boolean; square?: boolean }) {
   const { theme, styles: g } = useAppTheme();
   const { width } = useWindowDimensions();
-  return <View style={{ flexDirection: width < 360 ? "column" : "row", alignItems: "stretch", gap: theme.spacing.sm }}>
+  return <View style={{ flexDirection: !square && width < 360 ? "column" : "row", alignItems: "stretch", gap: theme.spacing.sm }}>
     {choices.map(({ label, description, danger, onSelect }, index) =>
       <Pressable key={label} accessibilityRole={selected === undefined ? "button" : "radio"}
         accessibilityState={{ checked: selected === undefined ? undefined : selected === index, disabled: !!busy }}
         disabled={busy} onPress={onSelect}
         style={[g.card, { flex: 1, minHeight: 104, padding: theme.spacing.sm, justifyContent: "center", gap: theme.spacing.xs },
           compact && { minHeight: 88, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.xs },
+          square && { aspectRatio: 1, minHeight: 0, padding: theme.spacing.sm, gap: theme.spacing.sm },
           danger && { borderColor: theme.colors.danger },
-          (selected === index || selected === undefined && !danger) && { backgroundColor: theme.colors.roseWash },
+          (selected === index || !square && selected === undefined && !danger) && { backgroundColor: theme.colors.roseWash },
           selected === index && { borderWidth: 2 }]}>
-        <Text style={[g.label, danger && { color: theme.colors.danger }]}>{label}{selected === index ? " ✓" : ""}</Text>
-        {description && <Text style={g.caption}>{description}</Text>}
+        <Text style={[g.label, square && { textAlign: "center", position: "absolute", top: 8, left: 5, right: 5 }, danger && { color: theme.colors.danger }]}>{label}{selected === index ? " ✓" : ""}</Text>
+        {description && <Text style={[g.caption, square && { fontStyle: "italic", textAlign: "center", marginTop: 22 }]}>{description}</Text>}
       </Pressable>)}
   </View>;
 }

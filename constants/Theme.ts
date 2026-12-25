@@ -1,5 +1,4 @@
 import { Platform, StyleSheet } from 'react-native';
-import graceAndBloom from './grace-and-bloom.json';
 
 type ThemeFrame = {
   mode: 'none' | 'single' | 'double';
@@ -49,15 +48,15 @@ export const themes = {
     primaryAction: '#a51b37', primaryActionGradientEnd: '#9D3348', primaryActionText: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
     viewOptions: { border: '#E6C0AD', text: '#4a101d', selected: '#F7DDD4', action: '#8B2332', actionBorder: '#D99D90' },
-    authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#81665048', cycleDataButtonFill: '#FFE3DF', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
-    background: graceAndBloom.background, surface: '#FFE6DA', calendarSurface: '#FFF9F3', calendarEdge: '#EF796D', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
+    authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#b47064', cycleDataButtonFill: '#eeaa9e', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
+    background: '#f6a5a4', surface: '#ffcbc2', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffcbc2', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(208, 57, 92)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#9ECC93', fertileMucusOutline: '#4D8548', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
     calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#D5BBB2', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#ffffff', onFertile: '#ffffff', mutedOnFertile: '#71534B',
-    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#ab5c07',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: '#cb967c', backgroundDeep: '#ffa89b',
+    border: '#E6C0AD', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#72130c',
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(248, 148, 147)', backgroundDeep: '#f69c9b',
   }, 'dark', 'botanical', { ...designTokens.fonts, journal: 'CormorantGaramond' }, { mode: 'double', inset: 6, stroke: 0.75, outerInset: 1, outerStroke: 1, cardStroke: 1 }),
   burgundy: defineTheme({
     primaryAction: '#842438', primaryActionGradientEnd: '#9F2838', primaryActionText: '#FFF7F0',
@@ -105,7 +104,7 @@ export function resolveThemeName(value: unknown): ThemeName {
 export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme === themes.grace ? 'transparent' : theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
-  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: theme.frame.cardStroke, borderColor: theme.colors.border, boxShadow: `0 3px 11px ${theme.colors.cardShadow}48` },
+  card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: theme.frame.cardStroke, borderColor: theme.colors.border, boxShadow: theme === themes.grace ? `0 1px 31px ${theme.colors.cardShadow}70` : `0 3px 11px ${theme.colors.cardShadow}48` },
   framedCard: { backgroundColor: theme.colors.calendarInterior, borderWidth: 0 },
   cardContour: {
     position: 'absolute',
