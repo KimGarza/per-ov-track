@@ -1,3 +1,5 @@
+import { CardContour } from "./DecorativeFrame";
+import { VelvetSurface } from "./FaithBackdrop";
 import { ModalCloseButton } from "./ModalCloseButton";
 import { HistoryModal } from "./HistoryModal";
 import { BackButton } from "./SurfacePage";
@@ -8,11 +10,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from './ThemeProvider';
 
 export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth, titleSuffix, titleIcon, headerAction }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number; titleSuffix?: ReactNode; titleIcon?: ReactNode; headerAction?: ReactNode }>) {
-  const { theme, styles: g } = useAppTheme();
+  const { name, theme, styles: g } = useAppTheme();
   const content = <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.overlay }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.sm }}>
         <Pressable accessible={false} importantForAccessibility="no" tabIndex={-1} disabled={busy} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal onAccessibilityEscape={() => { if (!busy) onClose(); }} style={[g.card, { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', maxHeight: '95%', height: primary ? '90%' : undefined, padding: theme.spacing.md }]}>
+          <VelvetSurface rounded />
+          {dateHeader && name === 'grace' && <CardContour strengthened />}
           {onBack && <View style={{ alignSelf: "flex-start" }}><BackButton onPress={() => { if (!busy) onBack(); }} /></View>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
             <View style={{ flex: 1, gap: theme.spacing.xs }}>

@@ -1,3 +1,4 @@
+import { VelvetSurface } from "./FaithBackdrop";
 import { router, Stack } from "expo-router";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,6 +30,7 @@ export function SurfaceHeader({ onBack, children }: { onBack: () => void; childr
 export function SurfacePage({ children, onBack = backToPreviousScreen }: { children: ReactNode; onBack?: () => void }) {
   const { theme } = useAppTheme();
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+    <VelvetSurface />
     <Stack.Screen options={{ headerShown: false }} />
     <SurfaceHeader onBack={onBack} />
     {children}

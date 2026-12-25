@@ -37,9 +37,12 @@ const cardEdges = [
   { direction: "270deg", style: { top: 0, bottom: 0, right: 0, width: edgeFade } },
 ] as const;
 
-export function CardContour() {
-  const { theme, styles: g } = useAppTheme();
+export function CardContour({ strengthened = false }: { strengthened?: boolean }) {
+  const { name, theme, styles: g } = useAppTheme();
   const color = theme.colors.calendarEdge;
+  const contourColor = strengthened && name === "grace" ? {
+    borderColor: theme.colors.frameGold + "80", borderWidth: 1.25,
+  } : undefined;
   return (
     <View
       accessible={false}
@@ -53,8 +56,8 @@ export function CardContour() {
           ...(Platform.OS === "web" ? { backgroundImage: gradient } : { experimental_backgroundImage: gradient }),
         }} />;
       })}
-      {theme.frame.mode === "double" && <View style={g.cardOuterContour} />}
-      {theme.frame.mode !== "none" && <View testID="card-contour" style={g.cardContour} />}
+      {theme.frame.mode === "double" && <View style={[g.cardOuterContour, contourColor]} />}
+      {theme.frame.mode !== "none" && <View testID="card-contour" style={[g.cardContour, contourColor]} />}
     </View>
   );
 }
@@ -127,6 +130,7 @@ export function CalendarArtwork() {
   if (name !== "grace") return null;
   const inset = theme.frame.inset + theme.frame.stroke;
   const corner = Math.min(114, width * 0.16);
+  const lowerCorner = Math.min(134, width * 0.19);
   return (
     <View aria-hidden onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
       style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset, pointerEvents: "none" }]}>
@@ -135,7 +139,7 @@ export function CalendarArtwork() {
       <Image source={calendarCornerArtwork} resizeMode="contain"
         style={{ position: "absolute", top: 0, left: 0, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
       <Image source={calendarLilyArtwork} resizeMode="contain"
-        style={{ position: "absolute", bottom: 0, right: 0, width: corner, height: corner, transform: [{ scaleX: -1 }] }} />
+        style={{ position: "absolute", bottom: 0, right: 0, width: lowerCorner, height: lowerCorner, transform: [{ scaleX: -1 }] }} />
     </View>
   );
 }
@@ -168,13 +172,15 @@ export function ShadowedCross({ style }: { style: StyleProp<ViewStyle> }) {
   const { name, theme } = useAppTheme();
   const source = name === "sanctuary" ? gothicCrossArtwork : brandCrossArtwork;
   const color = theme.colors.crossShadow ?? theme.colors.cardShadow;
+  const offsetY = name === "grace" ? 2 : 1;
+  const blur = name === "grace" ? 2 : 1.5;
   const supportsFilter = Platform.OS === "web" || (Platform.OS === "android" && Number(Platform.Version) >= 31);
   const filter = Platform.OS === "web"
-    ? `drop-shadow(0px 1px 1.5px ${color})`
-    : [{ dropShadow: { offsetX: 0, offsetY: 1, standardDeviation: 1.5, color } }];
+    ? `drop-shadow(0px ${offsetY}px ${blur}px ${color})`
+    : [{ dropShadow: { offsetX: 0, offsetY, standardDeviation: blur, color } }];
   return <View style={[{ pointerEvents: "none" }, style, supportsFilter && { filter }]}>
     {!supportsFilter && <Image accessible={false} source={source} resizeMode="contain"
-      style={{ position: "absolute", top: 1, left: 0, width: "100%", height: "100%", tintColor: color }} />}
+      style={{ position: "absolute", top: offsetY, left: 0, width: "100%", height: "100%", tintColor: color }} />}
     <Image accessible={false} source={source} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
   </View>;
 }

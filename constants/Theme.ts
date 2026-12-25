@@ -50,7 +50,7 @@ export const themes = {
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
     viewOptions: { border: '#E6C0AD', text: '#4a101d', selected: '#F7DDD4', action: '#8B2332', actionBorder: '#D99D90' },
     authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#81665048', cycleDataButtonFill: '#FFE3DF', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
-    background: graceAndBloom.background, surface: '#ffe3df', calendarSurface: '#FFF9F3', calendarEdge: '#ff7d69', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
+    background: graceAndBloom.background, surface: '#FFE6DA', calendarSurface: '#FFF9F3', calendarEdge: '#EF796D', calendarInterior: '#ffe3df', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#E6D5C7',
     calendarPeriod: 'rgb(208, 57, 92)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#9ECC93', fertileMucusOutline: '#4D8548', calendarInk: '#692230', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
     onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
