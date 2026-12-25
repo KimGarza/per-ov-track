@@ -1,11 +1,10 @@
 import { DayVisual } from "./CalendarDayVisual";
 import { calendarGridStyles, calendarTodayDotSize as todayDotSize } from "./calendarGridStyles";
-export { CalendarLegend, MoonDisc } from "./CalendarDayVisual";
 import { fieldWebProps } from "./FieldBox";
 import { PregnancyCalendarMarker } from "./PregnancyCalendarMarker";
 import { pregnancyMarkerLabel, type PregnancyMarker } from "@/utils/pregnancyCalendar";
 import { useMemo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "@/components/Themed";
 import { calendarMarkerColors } from "@/constants/Theme";
 import {
@@ -20,6 +19,8 @@ import {
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
 import { bleedingColor, botanicalPeriodColor, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
+
+export { CalendarLegend, MoonDisc } from "./CalendarDayVisual";
 export { MonthNavigation } from "./CalendarMonthNavigation";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

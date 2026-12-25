@@ -4,7 +4,6 @@ import { CheckInWellbeingFields } from "./CheckInWellbeingFields";
 import { pregnancyEndTarget } from "@/utils/menstrualPregnancySave";
 import { DayPregnancySummary, dayPregnancySummary } from "./DayPregnancySummary";
 import { DecisionDialog } from "./DecisionDialog";
-import { ThemedInput } from "./ThemedInput";
 import { PregnancyMenu } from "./PregnancyMenu";
 import { menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
 import { applyPregnancyEdit, type PregnancyEdit } from "@/utils/pregnancyEdits";
@@ -16,7 +15,7 @@ import { useRecordDraft } from "@/hooks/useRecordDraft";
 import { DraftResetError } from "@/src/services/sync/engine";
 import { useToday } from "./useToday";
 import { useState, useEffect, useRef } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "@/components/Themed";
 import { holidayFor } from "@/utils/faith";
 import {

@@ -31,9 +31,11 @@ export function pregnancyEditorControls(theme: Theme, g: ReturnType<typeof creat
 }
 
 export function pregnancyDateInput(day: string, today: string, busy: boolean) {
-  return (label: string, value: string, setter: (v: string) => void, options: {
+  return function renderPregnancyDate(label: string, value: string, setter: (v: string) => void, options: {
     optional?: boolean; minDate?: string; maxDate?: string; future?: boolean; hideLabel?: boolean;
-  } = {}) => <DatePickerField label={label} value={value} initialDate={day > today ? today : day} disabled={busy}
+  } = {}) {
+    return <DatePickerField label={label} value={value} initialDate={day > today ? today : day} disabled={busy}
     minDate={options.minDate} maxDate={options.maxDate ?? (options.future ? undefined : today)} optional={options.optional} hideLabel={options.hideLabel}
-    onChange={date => setter(date ?? "")} />;
+      onChange={date => setter(date ?? "")} />;
+  };
 }
