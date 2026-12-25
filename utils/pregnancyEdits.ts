@@ -1,3 +1,4 @@
+import { replacePregnancyReport, type ReportReplacement } from "./pregnancyReportReview";
 import { addDays } from "./cycle";
 import { resumePregnancyPause } from "./cycleAnchors";
 import { reportVisibleOnDay, reportLateDays, type CycleOnboarding, type PregnancyReport, type PregnancyStatusEvent, type PregnancyTest, type TrackingPause } from "./onboarding";
@@ -6,6 +7,7 @@ import { editLateReport, finishPregnancyReport, isEmptyPossibleReport, removeDup
 export type PregnancyEdit = {
   key: string;
   today: string;
+  replacement?: ReportReplacement;
   late?: { original?: string; day?: string; expected: string; lastStart?: { day: string; estimated?: boolean } };
   removedLateDays: string[];
   tests?: { before: PregnancyTest[]; after: PregnancyTest[] };
@@ -58,7 +60,6 @@ export function pregnancyStatusForDay(settings: CycleOnboarding, day: string, re
     const closing = report.resolved ? dated.filter(isTerminal).at(-1) : undefined;
     const event = closing ?? dated.at(-1);
     if (!event) return [];
-    if (!reportKey && !report.resolved && event.status === "pregnant" && day >= pregnancyReviewDate(event.day)) return [];
     const pause = settings.trackingPauses?.filter(item => (item.reportKey ?? item.from) === key).at(-1);
     const terminal = events.some(isTerminal);
     const legacyLimit = report.resolved && !terminal && !report.statusBreaks?.length
@@ -73,6 +74,13 @@ export function pregnancyStatusForDay(settings: CycleOnboarding, day: string, re
 }
 
 export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdit): Partial<CycleOnboarding> {
+  if (edit.replacement) {
+    if (!edit.late?.day && edit.status !== "pregnant" && !edit.tests?.after.length)
+      throw new Error("Add an entry before starting a new report.");
+    const closure = replacePregnancyReport(settings, edit.replacement, edit.key);
+    const next = applyPregnancyEdit({ ...settings, ...closure }, { ...edit, replacement: undefined });
+    return { ...closure, ...next, showPregnancyTracker: true };
+  }
   const { key, today, late, removedLateDays, tests, tracking, status, resumeLastCycle } = edit;
   const previous = settings.pregnancyReports?.[key];
   if (edit.reopen && (!previous?.resolved || !canReopenPregnancy(settings, key)))

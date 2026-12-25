@@ -1,3 +1,4 @@
+/* global __dirname */
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
@@ -36,12 +37,16 @@ function render(day, { data, starts = [] } = {}) {
     return output;
   };
   const dependency = (name) => {
+        if (name === "./CheckInCycleFields") return loadComponent("CheckInCycleFields.tsx");
+        if (name === "./CheckInWellbeingFields") return loadComponent("CheckInWellbeingFields.tsx");
+        if (name === "./Themed") return { Text: text };
         if (name === "./DecisionDialog") return { DecisionDialog: () => null };
         if (name === "./ThemedInput") return { ThemedInput: ({ value, accessibilityLabel, editable }) => React.createElement("textarea", { "aria-label": accessibilityLabel, defaultValue: value, disabled: editable === false }) };
         if (name === "@/utils/onboarding") return { pregnancyReportForDay: () => undefined, pregnancyReportLabels: () => [] };
         if (name === "./PregnancyIcons") return { PregnancyStatusIcon: () => null, PregnancyTestIcon: () => null, PregnancyIcon: () => null };
         if (name === "./DayPregnancySummary") return loadComponent("DayPregnancySummary.tsx");
         if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };
+        if (name === "@/utils/menstrualPregnancySave") return { pregnancyEndTarget: () => undefined };
         if (name === "@/utils/pregnancyEdits") return { applyPregnancyEdit: () => ({}), pregnancyStatusForDay: () => undefined };
         if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };
         if (name === "@/utils/predictionActions") return { addPredictionExclusion: () => [] };

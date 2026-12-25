@@ -83,6 +83,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
   const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
+  const divider = <View style={{ height: 1, backgroundColor: theme.colors.border, marginHorizontal: compact ? 6 : 12 }} />;
   const inactive = open || mounted || externalOverlay;
   const softenCalendar = (open && !!panel) || externalOverlay;
   const nativeBlur = Platform.OS === 'android' && Number(Platform.Version) >= 31;
@@ -111,8 +112,10 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
                 {item.id === 'themes' && <Text accessible={false} style={{ color: theme.colors.rose, fontSize: 17 }}>{themesOpen ? '⌃' : '⌄'}</Text>}
               </Pressable>
               {item.id === 'themes' && themesOpen && <ThemeChoices />}
+              {(item.id === 'themes' || item.id === 'insights') && <View style={{ marginTop: 10 }}>{divider}</View>}
               </View>)}
-              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ marginTop: 20, padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
+              {divider}
+              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
             </ScrollView>
           </View>
           {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ flex: 1 }} />}

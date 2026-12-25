@@ -1,5 +1,5 @@
+import { pregnancyEndTarget } from "@/utils/menstrualPregnancySave";
 import { DecisionDialog } from "./DecisionDialog";
-import { menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
 import { DatePickerDialog, DatePickerField } from "./DatePickerDialog";
 import { CycleOptions } from "./CycleOptions";
 import { useState } from "react";
@@ -75,8 +75,6 @@ export function CycleEditor({
   };
   const save = async (consent?: string) => {
     if (!range.start || busy) return;
-    const required = kind === "menstrual" && flow !== "spotting" ? menstrualPregnancyConfirmation(onboarding, range.start) : undefined;
-    if (required && consent !== required) { setPregnancyConsent(required); return; }
     setPregnancyConsent(undefined);
     setError(null);
     setBusy(true);
@@ -87,22 +85,12 @@ export function CycleEditor({
         return;
       }
       const dates = rangeDates(range.start, end);
-      await saveRange(
-        kind,
-        range.start,
-        end,
-        kind === "menstrual"
-          ? {
-              kind,
-              flow,
-              bleedingType: flow === "spotting" ? "spotting" : "period",
-              periodPosition: position,
-            }
-          : kind === "ovulation"
-            ? { kind, mucus }
-            : undefined,
-        consent,
-      );
+      const observation = kind === "menstrual"
+        ? { kind, flow, bleedingType: flow === "spotting" ? "spotting" as const : "period" as const, periodPosition: position }
+        : kind === "ovulation" ? { kind, mucus } : undefined;
+      const target = pregnancyEndTarget(onboarding, data, dates, kind, observation);
+      if (target && consent !== target.consent) { setPregnancyConsent(target.consent); return; }
+      await saveRange(kind, range.start, end, observation, consent);
       setMessage(
         `${dates.length} ${dates.length === 1 ? "day" : "days"} ${kind ? "saved" : "cleared"}. Choose another range or switch to the other marking.`,
       );

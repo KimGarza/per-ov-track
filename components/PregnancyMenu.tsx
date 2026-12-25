@@ -1,3 +1,5 @@
+import { PregnancyReviewNotice } from "./PregnancyReviewNotice";
+import { reportReviewSnapshot, type ReportReplacement, type ReviewEntry } from "@/utils/pregnancyReportReview";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
@@ -17,11 +19,18 @@ export { PregnancyIcon } from "./PregnancyIcons";
 
 export function PregnancyMenu(props: PregnancyMenuProps) {
   const [owner, setOwner] = useState<string>();
-  return <PregnancyReportMenu key={owner ?? "default"} {...props} owner={owner} setOwner={setOwner} />;
+  const [draft, setDraft] = useState<{ key: string; replacement: ReportReplacement; seed?: ReviewEntry }>();
+  return <PregnancyReportMenu key={draft ? "replacement:" + draft.key : owner ?? "default"}
+    {...props} replacement={draft?.replacement} seed={draft?.seed} owner={draft?.key ?? owner} setOwner={setOwner} onReplace={setDraft} />;
 }
 
-function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOwner: (key: string) => void }) {
+function PregnancyReportMenu(props: PregnancyMenuProps & {
+  owner?: string; setOwner: (key: string) => void;
+  replacement?: ReportReplacement; seed?: ReviewEntry;
+  onReplace: (draft: { key: string; replacement: ReportReplacement; seed?: ReviewEntry }) => void;
+}) {
   const {
+    requestReview, newLate, reviewEntry, setReviewEntry, reviewDismissed, setReviewDismissed,
     canBack, goBack, historyDepth, stage, outcome, reportMode, activeReport, theme, savedReport, editingReport,
     busy, setEditingReport, onClose, g, finish, estimateSelected, confirmed, saveDetails, editingFooter,
     removeReport, showHistory, setEndDialog, setStage, editingDetails, pregnancyConflict, saveChanges,
@@ -29,7 +38,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
     deleteHistory, setDeleteHistory, run, key, today, endDialog, endReport, pendingEdit, setPendingEdit,
     reviewPregnancyConflict, setError, otherTestOwners, lateDirty, stagedTests, testDraft, status,
     statusEventsDraft, stagedDetails, removedLateDays, setOwner, error, closedReports, displayEntries, closed,
-    statusExpanded, setStatusExpanded, statusHeading, reviewDue, lateDraft, choiceButton, currentStatus,
+    statusExpanded, setStatusExpanded, statusHeading, reviewDue, canAddAnotherLate, lateDraft, choiceButton, currentStatus,
     selectedStatus, setStatus, setAcknowledgedBackdate, recordedExpected, data, onboarding, statusDay,
     setStatusExpected, setStatusLastStart, recordedStart, inferStart, day, retainedPeriod, dateRow, setStatusDay,
     statusEvents, acknowledgedBackdate, statusExpected, statusLastStart, hideLate, visibleLateDays, visibleTests,
@@ -41,8 +50,17 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
     setConception, setDueDate, justConfirmed, verse, legacyPostpartum, captureOutcomeTarget, setOutcome,
     setOutcomeDay, startLoss, outcomeDay, setEstimateSelected, estimateDay, setEstimateDay,
   } = usePregnancyReportEditor(props);
-  return <EditSheet primary onBack={canBack ? goBack : undefined} historyDepth={historyDepth}
-    title={stage === "outcome" && outcome === "ended" ? "Pregnancy loss" : stage === "history" ? "Pregnancy history" : reportMode ? "Missed period / Possible pregnancy" : "Pregnancy tracking"}
+
+  const replacementDay = reportMode ? day : today;
+  const showNotice = stage === "home" && !props.replacement && !reviewDismissed && (reviewDue || reviewEntry);
+  const dismiss = () => { setReviewDismissed(true); setReviewEntry(undefined); };
+  return <EditSheet primary aboveTitle={showNotice && <PregnancyReviewNotice opened={dateLabel(key)}
+    canStart={replacementDay > key && !onboarding.pregnancyReports?.[replacementDay] &&
+      !testDraft && !stagedTests && !statusEventsDraft && !stagedDetails && !removedLateDays.length}
+    onKeep={dismiss} onDismiss={dismiss}
+    onReplace={action => props.onReplace({ key: replacementDay, seed: reviewEntry,
+      replacement: { key, action, snapshot: reportReviewSnapshot(onboarding, key) } })} />} onBack={canBack ? goBack : undefined} historyDepth={historyDepth}
+    title={props.replacement && stage === "home" ? "New pregnancy report" : stage === "outcome" && outcome === "ended" ? "Pregnancy loss" : stage === "history" ? "Pregnancy history" : reportMode ? "Missed period / Possible pregnancy" : "Pregnancy tracking"}
     titleSuffix={stage === "outcome" && outcome === "ended" ? undefined : activeReport ? <Text style={{ fontStyle: "italic", color: theme.colors.text }}> — Active</Text> : undefined}
     titleIcon={stage === "outcome" && outcome === "ended" &&
       <SymbolView name={{ ios: "heart.slash", android: "heart_broken", web: "heart_broken" }} size={27} tintColor={theme.colors.rose} />}
@@ -123,7 +141,6 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
             </Text>
           </Text>
         </Pressable>
-        {reviewDue && <ActionButton onPress={() => setStage("details")}>Review pregnancy report</ActionButton>}
         {stage === "home" && editingReport && !closed && statusExpanded && <View style={[g.tagRow, { justifyContent: "space-between" }]}>
           {(["pregnant", "notPregnant"] as const)
             .filter(choice => choice === "pregnant" || !!savedReport || !!stagedTests?.length || lateDraft.selected)
@@ -132,9 +149,10 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
                 if (selectedStatus === undefined && currentStatus?.event.status === choice) { setStatus(undefined); return; }
                 setAcknowledgedBackdate(false);
                 setStatus(choice);
-                if (choice === "pregnant" && selectedStatus === undefined && !recordedExpected) {
+                if (choice === "pregnant" && selectedStatus === undefined) requestReview("pregnant");
+                if (choice === "pregnant" && selectedStatus === undefined) {
                   const expected = lateDateLimits(data, onboarding, statusDay).suggested;
-                  setStatusExpected(expected || undefined);
+                  setStatusExpected(recordedExpected ?? (expected || undefined));
                   setStatusLastStart(recordedStart ?? (expected ? inferStart(expected)?.day : retainedPeriod));
                 }
               }))}
@@ -147,8 +165,8 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
             Keep the later status in effect
           </ActionButton>}
         {stage === "home" && status === "pregnant" && statusExpanded && !confirmed && selectedStatus === undefined && <>
-          {!recordedExpected && dateRow("Missed expected period", statusExpected ?? "", date => setStatusExpected(date), { optional: true })}
-          {!recordedStart && dateRow("Last menstrual start", statusLastStart ?? "", date => setStatusLastStart(date), { optional: true })}
+          {dateRow("Missed expected period", statusExpected ?? "", date => setStatusExpected(date), { optional: true })}
+          {dateRow("Last menstrual start", statusLastStart ?? "", date => setStatusLastStart(date), { optional: true })}
         </>}
         {hideLate && stage === "home" && !closed && <View style={g.stack}>
           {[
@@ -221,6 +239,9 @@ function PregnancyReportMenu(props: PregnancyMenuProps & { owner?: string; setOw
               </Pressable>
               {lateDraft.selected && !lateExpanded && pencil("Edit missed period", () => setLateExpanded(true))}
             </View>
+            {canAddAnotherLate && !lateDirty && <ActionButton variant="quiet" onPress={() => {
+              newLate(); requestReview("late");
+            }}>Log another missed period</ActionButton>}
             {!reportMode && editingReport && visibleLateDays.filter(date => date !== lateDraft.original).map(date =>
               <View key={date} style={centered}>
                 {option(dateLabel(date), false, () => { editLate(date); setLateExpanded(true); }, lateDirty)}

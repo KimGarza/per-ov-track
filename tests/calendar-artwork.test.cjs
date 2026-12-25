@@ -45,7 +45,7 @@ test("Grace keeps both original corners over the line art, and Gothic tints the 
 });
 
 test("month grid uses one ovulation flower, an explicit forecast outline, and a border-only follicular marker", () => {
-  const source = readFileSync("components/CalendarGrid.tsx", "utf8") + "\nexport { DayVisual };";
+  const source = readFileSync("components/CalendarDayVisual.tsx", "utf8");
   const exports = {};
   const view = ({ style, children }) => React.createElement("div", { style: Object.assign({}, ...[style].flat()) }, children);
   vm.runInNewContext(ts.transpileModule(source, {

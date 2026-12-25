@@ -1,16 +1,16 @@
-import { recordPregnancyOutcome, type OutcomeTarget } from "@/utils/pregnancyOutcome";
+import { pregnancyDateInput, pregnancyEditorControls } from "./pregnancyEditorControls";
+import { possibleReportNeedsReview, type ReportReplacement, type ReviewEntry } from "@/utils/pregnancyReportReview";
+import { pregnancyOutcomeTarget, recordPregnancyOutcome, type OutcomeTarget } from "@/utils/pregnancyOutcome";
 import { randomUUID } from "expo-crypto";
 import { PregnancyTestEditor, type TestDraft } from "./PregnancyTestEditor";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { SymbolView } from "expo-symbols";
+import { View } from "react-native";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 import { expectedForLateDay, finishPregnancyReport, lateDateLimits, reportOwnsPossiblePause } from "@/utils/pregnancyReportEdits";
 import { applyPregnancyEdit, canReopenPregnancy, pregnancyReviewDate, pregnancyStatusForDay, pregnancyStatusEvents, type PregnancyEdit } from "@/utils/pregnancyEdits";
 import { ActionButton } from "./ActionButton";
-import { DatePickerField } from "./DatePickerDialog";
 import { Text } from "./Themed";
 import { addDays, daysBetween, parseDate } from "@/utils/cycle";
 import { cycleSchedule } from "@/utils/cycleModel";
@@ -30,7 +30,7 @@ export type PregnancyMenuProps = {
 };
 
 export function usePregnancyReportEditor({ day, onClose, reportMode = false, preview, onApply, onOpenTracker,
-  showDetails = false, owner, setOwner }: PregnancyMenuProps & { owner?: string; setOwner: (key: string) => void }) {
+  showDetails = false, owner, setOwner, replacement, seed }: PregnancyMenuProps & { owner?: string; setOwner: (key: string) => void; replacement?: ReportReplacement; seed?: ReviewEntry }) {
   const { data, onboarding: persistedSettings, changeTrackingSettings, pregnancyConflict, reviewPregnancyConflict } = useCycleData();
   const onboarding = preview ?? persistedSettings;
   const { styles: g, theme } = useAppTheme();
@@ -42,6 +42,8 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   const [initialKey] = useState(() => owner ?? (reportMode ? pregnancyReportKey(onboarding, day) : undefined) ?? openKey ?? day);
   const key = selectedReport ?? initialKey;
   const savedReport = onboarding.pregnancyReports?.[key];
+  const [replacementApplied, setReplacementApplied] = useState(false);
+  const pendingReplacement = replacementApplied ? undefined : replacement;
   const savedTests = savedReport?.tests ?? (onboarding.pregnancyTests ?? []).filter(t => t.day === key);
   const lateDays = savedReport ? reportLateDays(savedReport, key) : [];
   const [removedLateDays, setRemovedLateDays] = useState<string[]>([]);
@@ -57,18 +59,18 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
     .filter(({ test }) => !reportMode || test.day === day);
   const legacyPostpartum = !existing && !onboarding.trackingPauses?.length && (onboarding.postpartum || onboarding.breastfeeding);
   const legacyPregnant = !existing && !onboarding.trackingPauses?.length && (onboarding.pregnant || onboarding.pregnancyIntent === "pregnant");
-  const confirmed = existing?.status === "pregnant" || legacyPregnant;
-  const postpartum = existing?.status === "postpartum" || legacyPostpartum;
+  const confirmed = !pendingReplacement && (existing?.status === "pregnant" || legacyPregnant);
+  const postpartum = !pendingReplacement && (existing?.status === "postpartum" || legacyPostpartum);
   const [stage, setStage] = useState<Stage>(showDetails ? "details" : "home");
   const [justConfirmed, setJustConfirmed] = useState(showDetails);
-  const [lateExpanded, setLateExpanded] = useState(false);
-  const [statusExpanded, setStatusExpanded] = useState(false);
+  const [lateExpanded, setLateExpanded] = useState(seed === "late");
+  const [statusExpanded, setStatusExpanded] = useState(seed === "pregnant");
   const [expandedDetails, setExpandedDetails] = useState<number>();
   const [editingDetails, setEditingDetails] = useState(false);
   const [stagedDetails, setStagedDetails] = useState<PregnancyEdit["details"]>();
   const [estimateSelected, setEstimateSelected] = useState(false);
   const [estimateDay, setEstimateDay] = useState("");
-  const [editingReport, setEditingReport] = useState(reportMode);
+  const [editingReport, setEditingReport] = useState(reportMode || !!replacement);
   const [endDialog, setEndDialog] = useState(false);
   const [pendingEdit, setPendingEdit] = useState<((lastCycle: boolean) => void) | null>(null);
   const [testDraft, setTestDraft] = useState<TestDraft>();
@@ -94,8 +96,12 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   const recordedExpected = savedReport && (lateContextDay && expectedForLateDay(savedReport, lateContextDay) || savedReport.expectedPeriod);
   const recordedStart = lateContextDay ? savedReport?.lastMenstrualStartsByDay?.[lateContextDay]?.day : undefined;
   const hideLate = confirmed && (!reportMode || day >= (existing?.confirmedOn ?? currentStatus?.event.day ?? day));
-  const reviewDue = !reportMode && !closed && currentStatus?.event.status === "pregnant" && today >= pregnancyReviewDate(currentStatus.event.day);
-  const [status, setStatus] = useState<PregnancyEdit["status"]>();
+  const reviewDue = !reportMode && !closed && (currentStatus?.event.status === "pregnant"
+    ? today >= pregnancyReviewDate(currentStatus.event.day)
+    : possibleReportNeedsReview(savedReport, key, today, onboarding.cycleLength));
+  const [status, setStatus] = useState<PregnancyEdit["status"]>(seed === "pregnant" ? seed : undefined);
+  const [reviewEntry, setReviewEntry] = useState<ReviewEntry>();
+  const [reviewDismissed, setReviewDismissed] = useState(false);
   const [resumeLastCycle, setResumeLastCycle] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [detailsExpected, setDetailsExpected] = useState(recordedExpected ?? "");
@@ -111,7 +117,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   const [discoveryDay, setDiscoveryDay] = useState(discovery);
   const unknownOutcome = !outcomeDay;
   const [lateDraft, setLateDraft] = useState(() => ({
-    selected: late, original: reportMode ? (late ? activeLateDay : undefined) : lateDays.at(-1),
+    selected: late || seed === "late", original: reportMode ? (late ? activeLateDay : undefined) : lateDays.at(-1),
     day: reportMode ? (late ? activeLateDay ?? day : day) : lateDays.at(-1) ?? today,
     expected: late && savedReport ? expectedForLateDay(savedReport, reportMode ? activeLateDay! : lateDays.at(-1)!) ?? "" : "",
     pause: reportOwnsPossiblePause(onboarding, key) || savedReport?.decision === "pause",
@@ -126,7 +132,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
     return reported && savedReport ? savedReport.lastMenstrualStartsByDay?.[reported] ??
       (!savedReport.lastMenstrualStartsByDay ? inferStart(expectedForLateDay(savedReport, reported) ?? reported) : undefined) : undefined;
   });
-  const [lateDirty, setLateDirty] = useState(false);
+  const [lateDirty, setLateDirty] = useState(seed === "late");
   const limits = lateDateLimits(data, onboarding, lateDraft.day);
   const editLate = (original?: string) => {
     const reported = original ?? (reportMode ? day : today);
@@ -137,7 +143,20 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
     setLateStart(original && savedReport ? savedReport.lastMenstrualStartsByDay?.[original] : inferStart(defaults.suggested));
     setLateDirty(true);
   };
+  const newLate = () => {
+    setEditingReport(true);
+    setLateExpanded(true);
+    editLate();
+  };
+  const requestReview = (entry: ReviewEntry) => {
+    const eventDay = entry === "late" ? (reportMode ? day : today) : statusDay;
+    if (!pendingReplacement && !confirmed && possibleReportNeedsReview(savedReport, key, eventDay, onboarding.cycleLength)) {
+      setReviewDismissed(false);
+      setReviewEntry(entry);
+    }
+  };
   const toggleLate = () => {
+    if (!lateDraft.selected) requestReview("late");
     setEditingReport(true);
     setLateExpanded(true);
     if (!lateDraft.selected) { editLate(lateDraft.original); return; }
@@ -190,14 +209,14 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
       return;
     }
     const edit: PregnancyEdit = {
-      key, today,
+      key, today, replacement: pendingReplacement,
       late: lateDirty ? { original: lateDraft.original, day: lateDraft.selected ? lateDraft.day : undefined, expected, lastStart: lateStart } : undefined,
       removedLateDays,
       tests: openTest || stagedTests ? { before: savedTests, after: openTest ?? stagedTests! } : undefined,
       tracking: lateDirty && lateDraft.selected && !confirmed && !postpartum ? lateDraft.pause ? "pause" : "keep" : undefined,
       status: selectedStatus === undefined ? status : undefined,
-      statusDay, statusId, expectedPeriod: status === "pregnant" ? recordedExpected || statusExpected || undefined : undefined, reopen, statusChanges: editedEvents ? { before: savedEvents, after: editedEvents } : undefined,
-      resumeLastCycle, lastPeriod: recordedStart ?? (statusLastStart || undefined) ?? lateStart?.day ?? retainedPeriod, details: stagedDetails,
+      statusDay, statusId, expectedPeriod: status === "pregnant" ? statusExpected === undefined ? recordedExpected || undefined : statusExpected || undefined : undefined, reopen, statusChanges: editedEvents ? { before: savedEvents, after: editedEvents } : undefined,
+      resumeLastCycle, lastPeriod: statusLastStart === undefined ? recordedStart ?? lateStart?.day ?? retainedPeriod : statusLastStart || undefined, details: stagedDetails,
     };
     const change = (settings: CycleOnboarding) => applyPregnancyEdit(settings, edit);
     const openDetails = status === "pregnant" && !confirmed &&
@@ -206,9 +225,13 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
     if (openDetails) {
       setJustConfirmed(true);
       setDiscoveryDay(statusDay);
-      if (!lastPeriod) setLastPeriod(retainedPeriod ?? "");
+      setLastPeriod(edit.lastPeriod ?? "");
+      setDetailsExpected(edit.expectedPeriod ?? "");
     }
-    void run(change, openDetails ? "details" : undefined);
+    void run(change, () => {
+      if (pendingReplacement) setReplacementApplied(true);
+      return openDetails ? "details" : undefined;
+    });
   };
   const endReport = (action: "archive" | "delete") => {
     setEndDialog(false);
@@ -263,11 +286,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
       });
     });
   };
-  const dateInput = (label: string, value: string, setter: (v: string) => void, options: {
-    optional?: boolean; minDate?: string; maxDate?: string; future?: boolean; hideLabel?: boolean;
-  } = {}) => <DatePickerField label={label} value={value} initialDate={day > today ? today : day} disabled={busy}
-    minDate={options.minDate} maxDate={options.maxDate ?? (options.future ? undefined : today)} optional={options.optional} hideLabel={options.hideLabel}
-    onChange={date => setter(date ?? "")} />;
+  const dateInput = pregnancyDateInput(day, today, busy);
   const button = (label: string, action: () => void, primary = false) => <ActionButton style={{ flexGrow: 1, maxWidth: "100%" }} disabled={busy} variant={primary ? "primary" : "outline"} onPress={() => { setError(""); action(); }}>{label}</ActionButton>;
   const goBack = () => {
     setError("");
@@ -322,22 +341,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   const displayEntries = stage === "home" || stage === "archived";
   const activeReport = !reportMode && stage === "home" && (!!savedReport && !savedReport.resolved || confirmed || postpartum);
   const centered = [g.tagRow, { justifyContent: "center" as const }];
-  const insetDivider = { borderTopWidth: 1, borderColor: theme.colors.border, opacity: 0.55, marginHorizontal: 8 };
-  const option = (label: string, selected: boolean, onPress: () => void, disabled = false) =>
-    <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected, disabled: busy || disabled }}
-      disabled={busy || disabled} onPress={onPress} style={[{ paddingHorizontal: 8, paddingVertical: 12 },
-        selected && { borderBottomWidth: 2, borderBottomColor: theme.colors.rose }]}>
-      <Text style={[g.body, { color: selected ? theme.colors.rose : theme.colors.text }]}>{label}{selected ? " ✓" : ""}</Text>
-    </Pressable>;
-  const choiceButton = (label: string, selected: boolean, onPress: () => void) =>
-    <ActionButton key={label} selected={selected} disabled={busy}
-      style={selected ? { backgroundColor: theme.colors.roseWash, borderColor: theme.colors.primaryAction, borderWidth: 2 } : undefined}
-      onPress={onPress}>{label}{selected ? " ✓" : ""}</ActionButton>;
-  const trash = (label: string, onPress: () => void, disabled = false) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy || disabled} onPress={onPress}
-      style={{ width: 44, height: 44, justifyContent: "center", alignItems: "center", opacity: disabled ? 0.5 : 1 }}>
-      <SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={20} tintColor={theme.colors.text} />
-    </Pressable>;
+  const { insetDivider, option, choiceButton, trash, pencil } = pregnancyEditorControls(theme, g, busy);
   const testForm = testDraft && <PregnancyTestEditor testDraft={testDraft} setTestDraft={setTestDraft}
     today={today} busy={busy} testError={testError} closeTest={closeTest} saveTest={saveTest} />;
   const linkedPause = stage === "archived" || closed
@@ -368,14 +372,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
     { label: "Conception date", date: detailsFor(index)?.conception },
     { label: "Estimated delivery date", date: detailsFor(index)?.dueDate },
   ];
-  const pencil = (label: string, onPress: () => void) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={onPress}
-      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <SymbolView name={{ ios: "pencil", android: "edit", web: "edit" }} size={21} tintColor={theme.colors.text} />
-    </Pressable>;
-  const captureOutcomeTarget = () => setOutcomeTarget({
-    key, report: JSON.stringify(savedReport ?? null), pause: JSON.stringify(existing ?? null),
-  });
+  const captureOutcomeTarget = () => setOutcomeTarget(pregnancyOutcomeTarget(key, onboarding, existing));
   const startLoss = () => {
     captureOutcomeTarget();
     setOutcome("ended"); setOutcomeDay(""); setEstimateSelected(false);
@@ -383,18 +380,19 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   };
   const removeReport = stage === "home" && !closed && !reportMode && !!savedReport;
   const showHistory = !reportMode && stage === "home" && !editingReport;
+  const canAddAnotherLate = !hideLate && late && !lateDays.includes(reportMode ? day : today) && possibleReportNeedsReview(savedReport, key, reportMode ? day : today, onboarding.cycleLength);
   const editingFooter = stage === "home" && (reportMode || editingReport || lateDirty || !!stagedTests || removedLateDays.length > 0);
   const closedReports = Object.entries(onboarding.pregnancyReports ?? {}).filter(([, report]) => report.resolved).sort(([a], [b]) => b.localeCompare(a));
   const verse = verses[Math.abs(daysBetween("2000-01-01", day)) % verses.length];
   return {
     canBack, goBack, historyDepth, stage, outcome, reportMode, activeReport, theme, savedReport, editingReport,
     busy, setEditingReport, onClose, g, finish, estimateSelected, confirmed, saveDetails, editingFooter,
-    removeReport, showHistory, setEndDialog, setStage, editingDetails, pregnancyConflict, saveChanges,
+    removeReport, showHistory, setEndDialog, newLate, requestReview, reviewEntry, setReviewEntry, reviewDismissed, setReviewDismissed, setStage, editingDetails, pregnancyConflict, saveChanges,
     reopenDialog, setReopenDialog, setReopen, blockedReopen, onOpenTracker, setBlockedReopen, setSelectedReport,
     deleteHistory, setDeleteHistory, run, key, today, endDialog, endReport, pendingEdit, setPendingEdit,
     reviewPregnancyConflict, setError, otherTestOwners, lateDirty, stagedTests, testDraft, status,
     statusEventsDraft, stagedDetails, removedLateDays, setOwner, error, closedReports, displayEntries, closed,
-    statusExpanded, setStatusExpanded, statusHeading, reviewDue, lateDraft, choiceButton, currentStatus,
+    statusExpanded, setStatusExpanded, statusHeading, reviewDue, canAddAnotherLate, lateDraft, choiceButton, currentStatus,
     selectedStatus, setStatus, setAcknowledgedBackdate, recordedExpected, data, onboarding, statusDay,
     setStatusExpected, setStatusLastStart, recordedStart, inferStart, day, retainedPeriod, dateRow, setStatusDay,
     statusEvents, acknowledgedBackdate, statusExpected, statusLastStart, hideLate, visibleLateDays, visibleTests,
