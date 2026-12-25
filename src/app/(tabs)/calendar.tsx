@@ -33,7 +33,7 @@ import {
   gothicBibleArtwork,
   verseRailArtwork,
 } from "@/components/DecorativeFrame";
-import { FaithBackdrop } from "@/components/FaithBackdrop";
+import { FaithBackdrop, VelvetSurface } from "@/components/FaithBackdrop";
 import { GothicMoonlight } from "@/components/GothicMoonlight";
 import { FreeAccessNotice } from "@/components/FreeAccessNotice";
 import { JournalIconButton } from "@/components/JournalBook";
@@ -403,7 +403,8 @@ export default function HomeScreen() {
                 }
               >
                 <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
-                  <CardContour />
+                  <VelvetSurface rounded />
+                  <CardContour strengthened />
                   <CalendarArtwork />
                   {calendarMoonlight}
                   <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
@@ -436,7 +437,8 @@ export default function HomeScreen() {
                 </View>
               </CalendarSwipeArea> : (
                 <View style={[g.card, g.framedCard, s.agenda]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
-                  <CardContour />
+                  <VelvetSurface rounded />
+                  <CardContour strengthened />
                   {calendarMoonlight}
                   {calendarHeader}
                   <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} pregnancyMarkers={pregnancyDatesByDay} onSelect={openDay} onLongSelect={longSelect} />
@@ -448,7 +450,8 @@ export default function HomeScreen() {
                 onPress={() => setVerseOpen(true)}
                 style={[g.card, g.framedCard, s.verse]}
               >
-                <CardContour />
+                <VelvetSurface rounded />
+                <CardContour strengthened />
                 <Image accessible={false} source={verseRailArtwork} resizeMode="contain" style={s.verseLily} />
                 <ShadowedCross style={s.verseCross} />
                 <View style={s.verseCopy}>

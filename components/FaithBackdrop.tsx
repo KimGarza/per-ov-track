@@ -15,10 +15,22 @@ export function FaithBackdrop() {
   return <View accessible={false} style={[{ pointerEvents: "none" }, StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
     {name === 'grace' && <PaperOverlay />}
     {name === 'burgundy' && <StainedGlassOverlay />}
-    {name === 'sanctuary' && <View style={[StyleSheet.absoluteFill, { mixBlendMode: 'soft-light' }]}>
-      <Image accessible={false} source={require('../assets/images/gothic-sanctuary/velvet.webp')} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
-    </View>}
+    {name === 'sanctuary' && <VelvetOverlay />}
   </View>;
+}
+
+function VelvetOverlay({ opacity = 1, radius = 0 }: { opacity?: number; radius?: number }) {
+  return <View accessible={false} aria-hidden style={[StyleSheet.absoluteFill, {
+    pointerEvents: 'none', mixBlendMode: 'soft-light', opacity, borderRadius: radius, overflow: 'hidden',
+  }]}>
+    <Image accessible={false} source={require('../assets/images/gothic-sanctuary/velvet.webp')}
+      resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+  </View>;
+}
+
+export function VelvetSurface({ rounded = false }: { rounded?: boolean }) {
+  const { name, theme } = useAppTheme();
+  return name === 'grace' ? <VelvetOverlay opacity={0.22} radius={rounded ? theme.radius.card : 0} /> : null;
 }
 
 function StainedGlassOverlay() {

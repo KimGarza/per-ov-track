@@ -176,6 +176,8 @@ export function CalendarGrid({
   const c = theme.colors;
   const phases = phaseDays ?? {};
   const holidays = useMemo(() => christianDays(month.getFullYear()), [month]);
+  const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+  const showGrid = name === "grace" && !datePicker;
   const totalDays = new Date(
     month.getFullYear(),
     month.getMonth() + 1,
@@ -183,8 +185,7 @@ export function CalendarGrid({
   ).getDate();
   const count =
     Math.ceil(
-      (new Date(month.getFullYear(), month.getMonth(), 1).getDay() +
-        totalDays) /
+      (firstWeekday + totalDays) /
         7,
     ) * 7;
   return (
@@ -204,10 +205,7 @@ export function CalendarGrid({
       </View>
       <View style={s.grid}>
         {Array.from({ length: count }, (_, index) => {
-          const day =
-            index -
-            new Date(month.getFullYear(), month.getMonth(), 1).getDay() +
-            1;
+          const day = index - firstWeekday + 1;
           if (day < 1 || day > totalDays)
             return onBlankPress ? <Pressable key={index} accessible={false} tabIndex={-1} onPress={onBlankPress} style={[s.cell, { height: rowHeight }]} /> : <View key={index} style={[s.cell, { height: rowHeight }]} />;
           const key = dateKey(
@@ -290,6 +288,8 @@ export function CalendarGrid({
                 isToday && { paddingBottom: 8 },
               ]}
             >
+              {showGrid && index % 7 !== 6 && day < totalDays && <View aria-hidden style={s.columnDivider} />}
+              {showGrid && day + 7 <= totalDays && <View aria-hidden style={s.rowDivider} />}
               <Pressable
                 {...(datePicker ? fieldWebProps : {})}
                 accessibilityRole="button"
@@ -592,6 +592,14 @@ const createStyles = (theme: Theme) => {
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 2,
+    },
+    columnDivider: {
+      pointerEvents: "none", position: "absolute", right: 0, top: "20%", bottom: "20%",
+      width: 1, backgroundColor: c.agendaDayDivider, opacity: 0.64,
+    },
+    rowDivider: {
+      pointerEvents: "none", position: "absolute", bottom: 0, left: "16%", right: "16%",
+      height: 1, backgroundColor: c.agendaDayDivider, opacity: 0.64,
     },
     day: {
       width: "100%",
