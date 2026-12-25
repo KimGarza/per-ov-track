@@ -1,6 +1,6 @@
 import { addDays } from "./cycle";
 import { resumePregnancyPause } from "./cycleAnchors";
-import { reportLateDays, type CycleOnboarding, type PregnancyReport, type PregnancyStatusEvent, type PregnancyTest, type TrackingPause } from "./onboarding";
+import { reportVisibleOnDay, reportLateDays, type CycleOnboarding, type PregnancyReport, type PregnancyStatusEvent, type PregnancyTest, type TrackingPause } from "./onboarding";
 import { editLateReport, finishPregnancyReport, isEmptyPossibleReport, removeDuplicateLateDays } from "./pregnancyReportEdits";
 
 export type PregnancyEdit = {
@@ -12,15 +12,17 @@ export type PregnancyEdit = {
   tracking?: "pause" | "keep";
   status?: "pregnant" | "notPregnant" | "unsure";
   statusDay?: string;
+  statusId?: string;
   statusChanges?: { before: PregnancyStatusEvent[]; after: PregnancyStatusEvent[] };
   reopen?: boolean;
   resumeLastCycle: boolean;
   lastPeriod?: string;
-  details?: { eventIndex?: number; discoveryDay: string; lastPeriod?: string; conception?: string; dueDate?: string };
+  expectedPeriod?: string;
+  details?: { eventIndex?: number; originalEvent?: PregnancyStatusEvent; originalDay?: string; expectedPeriod?: string; discoveryDay: string; lastPeriod?: string; conception?: string; dueDate?: string };
 };
 
 export function canReopenPregnancy(settings: CycleOnboarding, key: string) {
-  return !Object.entries(settings.pregnancyReports ?? {}).some(([id, report]) => id !== key && !report.resolved) &&
+  return !settings.pregnancyReports?.[key]?.calendarArchived && !Object.entries(settings.pregnancyReports ?? {}).some(([id, report]) => id !== key && !report.resolved) &&
     !settings.trackingPauses?.some(pause => !pause.through && (pause.reportKey ?? pause.from) !== key);
 }
 
@@ -40,16 +42,23 @@ export function pregnancyStatusEvents(settings: CycleOnboarding, key: string): P
 
 const byStatusDay = (a: PregnancyStatusEvent, b: PregnancyStatusEvent) => a.day.localeCompare(b.day);
 
+export function pregnancyReviewDate(confirmedDay: string) {
+  const [year, month, date] = confirmedDay.split("-").map(Number);
+  const end = new Date(Date.UTC(year, month + 10, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month + 9, Math.min(date, end))).toISOString().slice(0, 10);
+}
+
 /** Timeline projection only. No daily check-in is written for a carried status. */
 export function pregnancyStatusForDay(settings: CycleOnboarding, day: string, reportKey?: string) {
   const candidates = Object.entries(settings.pregnancyReports ?? {}).flatMap(([key, report]) => {
-    if (reportKey && key !== reportKey) return [];
+    if (reportKey && key !== reportKey || !reportKey && !reportVisibleOnDay(report, day)) return [];
     const events = pregnancyStatusEvents(settings, key);
     const dated = [...events].filter(item => item.day <= day).sort(byStatusDay);
     const isTerminal = (item: PregnancyStatusEvent) => item.status === "notPregnant" || item.status === "ended" || item.status === "birth";
     const closing = report.resolved ? dated.filter(isTerminal).at(-1) : undefined;
     const event = closing ?? dated.at(-1);
     if (!event) return [];
+    if (!reportKey && !report.resolved && event.status === "pregnant" && day >= pregnancyReviewDate(event.day)) return [];
     const pause = settings.trackingPauses?.filter(item => (item.reportKey ?? item.from) === key).at(-1);
     const terminal = events.some(isTerminal);
     const legacyLimit = report.resolved && !terminal && !report.statusBreaks?.length
@@ -88,14 +97,15 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
   const editedLatest = [...events].sort(byDay).at(-1);
   if (status || edit.statusChanges) {
     if (status && [...events].sort(byDay).filter(event => event.day <= statusDay).at(-1)?.status !== status)
-      events.push({ day: statusDay, status, ...(status === "pregnant" && edit.lastPeriod ? { details: { lastPeriod: edit.lastPeriod } } : {}) });
+      events.push({ ...(edit.statusId ? { id: edit.statusId } : {}), day: statusDay, status, ...(status === "pregnant" && edit.lastPeriod ? { details: { lastPeriod: edit.lastPeriod } } : {}) });
     if (events.length > 100 || events.some(event => event.day > today))
       throw new Error("Check the pregnancy status dates.");
-    report = { ...report, statusEvents: events };
+    report = { ...report, statusEvents: events, ...(edit.expectedPeriod ? { expectedPeriod: edit.expectedPeriod } : {}) };
   }
   if (tests) {
     if (JSON.stringify(report.tests ?? []) !== JSON.stringify(tests.before))
       throw new Error("Your pregnancy tests changed on another device. Reopen this editor and try again.");
+    if (tests.after.length > 100) throw new Error("This report can hold up to 100 tests.");
     report = { ...report, tests: tests.after };
   }
   for (const day of removedLateDays) report = editLateReport(report, key, day, undefined, "");
@@ -114,7 +124,7 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
   const correctedStatus = edit.statusChanges && editedLatest?.status !== previousLatest?.status ? editedLatest?.status : undefined;
   const confirms = currentStatus === "pregnant" || correctedStatus === "pregnant" &&
     editedLatest !== undefined && !beforeEvents.some(event => event.status === "pregnant" && event.day === editedLatest.day);
-  if (currentStatus === "notPregnant") {
+  if (currentStatus === "notPregnant" || correctedStatus === "notPregnant") {
     if (!previous && !report.tests?.length && !reportLateDays(report, key).length)
       throw new Error("Start a pregnancy report before marking it not pregnant.");
     const resume = ownsPause || !open ? resumePregnancyPause(settings, resumeDay, resumeLastCycle) : {};
@@ -129,10 +139,13 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
   }
   if (open?.status !== "pregnant" && open?.status !== "postpartum" && (!open || ownsPause)) {
     if (confirms || tracking === "pause") {
+      const confirmationDay = currentStatus === "pregnant" ? statusDay : editedLatest?.day ?? statusDay;
+      if (confirms && settings.trackingPauses?.some(interval => interval.through && interval.through >= confirmationDay))
+        throw new Error("The confirmation date overlaps a previous tracking interval.");
       const pause: TrackingPause = {
         ...open,
-        from: open?.from ?? today, reportKey: key, status: confirms ? "pregnant" : "pending",
-        ...(confirms ? { confirmedOn: today, lastPeriod: edit.lastPeriod } : {
+        from: confirms ? (open?.from && open.from < confirmationDay ? open.from : confirmationDay) : open?.from ?? today, reportKey: key, status: confirms ? "pregnant" : "pending",
+        ...(confirms ? { confirmedOn: confirmationDay, lastPeriod: edit.lastPeriod } : {
           frozenThrough: late?.expected || open?.frozenThrough,
           frozenSettings: { cycleLength: settings.cycleLength, periodLength: settings.periodLength, ovulationDay: settings.ovulationDay },
         }),
@@ -150,7 +163,7 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
     }
   }
   if (edit.statusChanges && ownsPause && open?.status === "pregnant" &&
-      (!editedLatest || correctedStatus === "notPregnant")) {
+      !editedLatest) {
     reports[key] = { ...report, decision: "keep" };
     return { ...resumePregnancyPause(settings, resumeDay, resumeLastCycle), ...patch };
   }
@@ -159,9 +172,17 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
     const updatedEvents = [...(reports[key].statusEvents ?? beforeEvents)];
     const latest = updatedEvents.map((event, index) => ({ event, index })).filter(({ event }) => event.status === "pregnant")
       .sort((a, b) => byDay(a.event, b.event)).at(-1)?.index;
-    const index = edit.details.eventIndex ?? latest;
+    const original = edit.details.originalEvent;
+    const matches = original ? updatedEvents.flatMap((event, index) =>
+      (original.id ? event.id === original.id : JSON.stringify(event) === JSON.stringify(original)) ? [index] : []) : [];
+    const index = original ? (matches.length === 1 ? matches[0] : undefined) :
+      edit.details.originalDay ? updatedEvents.findIndex(event => event.status === "pregnant" && event.day === edit.details!.originalDay) :
+      edit.details.eventIndex ?? latest;
     if (index === undefined || updatedEvents[index]?.status !== "pregnant")
       throw new Error("This pregnancy confirmation changed. Reopen the editor and try again.");
+    const affected = updatedEvents[index];
+    if (affected.day !== discoveryDay && updatedEvents.some(event => event.day === discoveryDay && event.status === "pregnant"))
+      throw new Error("A confirmation already exists on that date.");
     updatedEvents[index] = { ...updatedEvents[index], day: discoveryDay, details: { lastPeriod, conception, dueDate } };
     reports[key] = { ...reports[key], statusEvents: updatedEvents };
     return { ...patch, trackingPauses: settings.trackingPauses?.map(pause =>

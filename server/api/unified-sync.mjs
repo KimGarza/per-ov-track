@@ -1,3 +1,4 @@
+import { clearPregnancyCalendar } from "./pregnancy-calendar-reset.mjs";
 import { updateDeviceVault } from "./journal-device-vault.mjs";
 import { journalAddress, journalVault, migrateLegacyJournal,
   readLegacyJournal, readVault, splitLegacyJournal, writeEncryptedJournal } from './encrypted-journal.mjs';
@@ -307,7 +308,9 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
       const range = parseResetRange(input.range);
       const ranges = input.range?.scope === "months" ? parseMonthReset(input.range) : range && [range];
       const mode = input.range?.mode ?? "all";
-      if (!ranges || !["all", "cycle", "tracking"].includes(mode)) {
+      const pregnancy = input.range?.pregnancy;
+      if (!ranges || !["all", "cycle", "tracking"].includes(mode) ||
+          pregnancy !== undefined && (!["keep", "calendar"].includes(pregnancy) || mode === "all")) {
         await c.query("ROLLBACK");
         return json(400, { error: "Invalid range" });
       }
@@ -391,7 +394,22 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
           for (const key of ["lastPeriodStart", "lastOvulation", "predictionStart"])
             if (all || includesDate(next[key])) delete next[key];
           if (!next.lastPeriodStart) delete next.lastPeriodApproximate;
-          if (all) {
+          if (pregnancy !== undefined) {
+            delete next.predictionRefresh;
+            if (all) delete next.predictionExclusions;
+            else if (next.predictionExclusions) {
+              const shift = (day, offset) => new Date(Date.parse(day + "T12:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
+              for (const { from, through } of ranges) next.predictionExclusions = next.predictionExclusions.flatMap(x =>
+                x.from > through || x.through < from ? [x] : [
+                  ...(x.from < from ? [{ ...x, through: shift(from, -1) }] : []),
+                  ...(x.through > through ? [{ ...x, from: shift(through, 1) }] : []),
+                ]);
+            }
+            if (pregnancy === "calendar") {
+              try { clearPregnancyCalendar(next, ranges, new Date().toISOString().slice(0, 10)); }
+              catch { await c.query("ROLLBACK"); return json(400, { error: "Too many cleared calendar ranges." }); }
+            }
+          } else if (all) {
             delete next.predictionExclusions; delete next.predictionRefresh; delete next.trackingPauses; delete next.pregnancyTests; delete next.pregnancyReports;
             if (keepClosed) {
               next.pregnancyReports = Object.fromEntries(Object.entries(saved.pregnancyReports ?? {}).filter(([, report]) => report.resolved));
@@ -595,6 +613,12 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
             ? { value: normalizeDocument(key, value) }
             : mergeDocument(protectedDay ? splitLegacyJournal(base) : base, value,
                 protectedDay ? splitLegacyJournal(remote.value) : remote.value, key, true);
+      const activeReports = doc => Object.values(doc?.pregnancyReports ?? {}).filter(report => !report.resolved).length;
+      const competingReports = key === "settings" && activeReports(merged.value) > Math.max(1, activeReports(value), activeReports(remote.value));
+      if ((merged.pregnancyConflict || competingReports || (key === "settings" && !validateDocument(key, merged.value))) && input.pregnancyMergeVersion === 1) {
+        await c.query("ROLLBACK");
+        return json(409, { error: "PREGNANCY_REPORT_CONFLICT", remote: { key, value: remote.value, revision: Number(remote.revision) } });
+      }
       // Last submitted explicit save applies changed fields; retain both alternatives privately.
       if (!validateDocument(key, merged.value))
         merged = { value: normalizeDocument(key, value), archived: true };

@@ -234,9 +234,10 @@ export function edit(account: string, updates: Updates, commit?: DraftCommit) {
     if (commit && s.generation !== commit.generation)
       throw new DraftResetError();
     const batchId = randomUUID();
-    for (const [key, value] of Object.entries(
-      typeof updates === "function" ? await updates(s) : updates,
-    )) {
+    const next = typeof updates === "function" ? await updates(s) : updates;
+    if (Object.hasOwn(next, "settings") && s.conflicts.settings?.reason === "pregnancy-edit")
+      throw new Error("Review the synced pregnancy report before saving.");
+    for (const [key, value] of Object.entries(next)) {
       // A new explicit save supersedes this entity's old conflict without asking the user.
       if (s.conflicts[key]) {
         if (isJournalPage(key)) throw new Error("Resolve the journal conflict before saving.");
@@ -291,6 +292,10 @@ export function resolveConflict(
     const current = s.documents[key];
     if (!current || current.revision < c.remote.revision)
       s.documents[key] = c.remote;
+    if (c.reason === "pregnancy-edit") {
+      s.recovery ??= {};
+      (s.recovery[key] ??= []).push(c);
+    }
     delete s.conflicts[key];
     if (choice === "local") enqueue(s, key, c.operation.value);
     await save(account, s);
@@ -617,7 +622,7 @@ export function synchronize(
     await pull();
     await mutate((s) => {
       for (const [key, c] of Object.entries(s.conflicts)) {
-        if (isJournalPage(key)) continue;
+        if (isJournalPage(key) || c.reason === "pregnancy-edit") continue;
         s.recovery ??= {};
         (s.recovery[key] ??= []).push(c);
         const latest =
@@ -692,7 +697,9 @@ export function synchronize(
         delete v.afterReset;
         delete v.afterCycleReset;
         delete (v as Operation & { legacyId?: string }).legacyId;
-        return v;
+        const changesPregnancy = v.key === "settings" && ["pregnancyReports", "trackingPauses"].some(key =>
+          JSON.stringify(v.base?.[key]) !== JSON.stringify(v.value?.[key]));
+        return changesPregnancy ? { ...v, pregnancyMergeVersion: 1 } : v;
       });
       let r;
       try {
@@ -735,6 +742,22 @@ export function synchronize(
       if (takeFault(account, "drop")) throw new SyncError(null, "Development response dropped");
       if (r.status === 409 && r.body.error === "RESET_GENERATION_CHANGED") {
         await pull();
+        continue;
+      }
+      if (r.status === 409 && r.body.error === "PREGNANCY_REPORT_CONFLICT" && r.body.remote?.key === "settings") {
+        const { value, revision } = r.body.remote;
+        await mutate((s) => {
+          const operation = operations.find(p => p.key === "settings");
+          if (!operation) return;
+          s.conflicts.settings = { operation, remote: { value, revision }, reason: "pregnancy-edit" };
+          s.recovery ??= {};
+          for (const pending of operations) {
+            if (pending.key === "settings") continue;
+            const remote = s.documents[pending.key] ?? { value: null, revision: 0 };
+            (s.recovery[pending.key] ??= []).push({ operation: pending, remote, reason: "pregnancy-edit" });
+          }
+          s.pending = s.pending.filter(p => !operations.some(item => item.id === p.id));
+        });
         continue;
       }
       if (r.status === 409 && r.body.error === "ENTRY_CONFLICT" &&
@@ -826,7 +849,7 @@ export async function resetOnline(
           return date ? r.scope === "all" ||
             (r.scope === "months" && r.months?.includes(date.slice(0, 7))) ||
             (!!r.from && date >= r.from && date <= (r.through ?? "9999-12-31"))
-            : key === "settings" && r.scope === "all";
+            : key === "settings";
         })
         .sort()
         .map((key) => [key, visible(s, key)]),

@@ -1,3 +1,4 @@
+import { mergePregnancyReport } from "./merge-pregnancy-entries.mjs";
 import { hasJournal, mergeDiaryStyle } from "./journal-pages.mjs";
 export { hasJournal, journalLimits } from "./journal-pages.mjs";
 
@@ -67,6 +68,7 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
       : { conflict: true, value: undefined };
   const value = { ...r };
   let conflict = false;
+  let pregnancyConflict = false;
   const metadata = new Set([
     "profileVersion",
     "questionnaireStatus",
@@ -81,7 +83,12 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
       const reports = { ...remote };
       for (const date of new Set([...Object.keys(old), ...Object.keys(local)])) {
         if (equal(old[date], local[date])) continue;
-        if (!equal(old[date], remote[date]) && !equal(local[date], remote[date])) conflict = true;
+        if (!equal(old[date], remote[date]) && !equal(local[date], remote[date])) {
+          const mergedReport = mergePregnancyReport(old[date], local[date], remote[date], equal);
+          if (mergedReport) { reports[date] = mergedReport; continue; }
+          conflict = true;
+          pregnancyConflict = true;
+        }
         if (date in local) reports[date] = local[date];
         else delete reports[date];
       }
@@ -152,5 +159,6 @@ export function mergeDocument(base, local, remote, key, automatic = false) {
     : {
         value: normalizeDocument(key, value),
         ...(conflict ? { archived: true } : {}),
+        ...(pregnancyConflict ? { pregnancyConflict: true } : {}),
       };
 }

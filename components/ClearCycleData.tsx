@@ -32,6 +32,7 @@ export function ClearCycleData() {
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const selectedMonths = months.filter((month) => monthKeys.includes(month));
   const [pending, setPending] = useState<{ scope: Scope; fingerprint: string; range: Parameters<typeof resetCycleData>[0] }>();
+  const [pregnancyChoice, setPregnancyChoice] = useState<"cycle" | "tracking">();
   const [busy, setBusy] = useState(false);
   const clearing = useRef(false);
   const [message, setMessage] = useState("");
@@ -67,9 +68,14 @@ export function ClearCycleData() {
   };
   const dismiss = () => {
     setPending(undefined);
+    setPregnancyChoice(undefined);
   };
-  const clear = async (mode: "cycle" | "tracking") => {
+  const clear = async (mode: "cycle" | "tracking", pregnancy?: "keep" | "calendar") => {
     if (!pending || clearing.current) return;
+    if (!pregnancy && (Object.keys(onboarding.pregnancyReports ?? {}).length || onboarding.pregnancyTests?.length || onboarding.trackingPauses?.length || onboarding.pregnant || onboarding.postpartum)) {
+      setPregnancyChoice(mode);
+      return;
+    }
     const rangeChanged = pending.range.scope === "from" &&
       (pending.range.from !== current || pending.range.through !== today);
     if (rangeChanged || pending.fingerprint !== JSON.stringify([data, onboarding])) {
@@ -81,7 +87,7 @@ export function ClearCycleData() {
     setBusy(true);
     setMessage("");
     try {
-      await resetCycleData({ ...pending.range, mode });
+      await resetCycleData({ ...pending.range, mode, pregnancy: pregnancy ?? "keep" });
       setMonths([]);
       dismiss();
       setMessage(mode === "cycle" ? "Cycle data cleared." : "Tracking data cleared.");
@@ -165,16 +171,24 @@ export function ClearCycleData() {
         {action("Clear all cycle data", () => request("all", { scope: "all" }), !!dates.length)}
       </View>
       {!!message && <Text accessibilityLiveRegion="polite" style={g.body}>{message}</Text>}
-      {pending && (
+      {pending && pregnancyChoice && (
+        <DecisionFrame title="Keep pregnancy entries on your calendar?" busy={busy} onCancel={dismiss}>
+          <Text style={g.body}>Clearing from the calendar keeps the dated pregnancy report in the tracker.</Text>
+          <ActionButton disabled={busy} onPress={() => void clear(pregnancyChoice, "keep")}>Keep pregnancy entries</ActionButton>
+          <ActionButton disabled={busy} onPress={() => void clear(pregnancyChoice, "calendar")}>Clear from calendar</ActionButton>
+          <ActionButton disabled={busy} style={{ alignSelf: "flex-end" }} onPress={dismiss}>Cancel</ActionButton>
+        </DecisionFrame>
+      )}
+      {pending && !pregnancyChoice && (
         <DecisionFrame title="What would you like to clear?" busy={busy} onCancel={dismiss} wide>
           <Text style={g.body}>
             {pending.range.scope === "from" ? `${dateLabel(pending.range.from)} – ${dateLabel(pending.range.through)}`
               : pending.range.scope === "months" ? `${pending.range.months.length} selected ${pending.range.months.length === 1 ? "month" : "months"}` : "All tracked dates"}
           </Text>
-          <DialogChoiceTiles compact busy={busy} choices={[
+          <DialogChoiceTiles square busy={busy} choices={[
             { label: "Clear only cycle data", description: "Clear cycle logs in the selected dates.", onSelect: () => void clear("cycle") },
-            { label: "Clear all tracking data", description: "Clear cycle logs, attached notes, daily reflections, and active pregnancy entries.",
-              danger: true, onSelect: () => void clear("tracking") },
+            { label: "Clear all tracking data", description: "Clear cycle logs, notes, and daily reflections.",
+              onSelect: () => void clear("tracking") },
           ]} />
           {busy && <Text accessibilityLiveRegion="polite" style={g.body}>Clearing…</Text>}
           <ActionButton disabled={busy} style={{ alignSelf: "flex-end" }} onPress={dismiss}>Cancel</ActionButton>

@@ -3,13 +3,13 @@ import { cycleTimeline } from './cycleModel';
 export type PregnancyIntent = 'trying' | 'struggling' | 'no' | 'pregnant' | 'unsure';
 export type PredictionExclusion = { from: string; through: string; kind?: CycleKind };
 export const pregnancyTestTypes = { analog: "Analog", digital: "Digital", blood: "Blood", doctor: "Doctor’s test", other: "Other" } as const;
-export type PregnancyTest = { day: string; result: "positive" | "negative" | "unclear"; type?: keyof typeof pregnancyTestTypes };
+export type PregnancyTest = { id?: string; day: string; result: "positive" | "negative" | "unclear"; type?: keyof typeof pregnancyTestTypes };
 export const pregnancyStatusLabels = {
   pregnant: "I’m pregnant", unsure: "I’m not sure", notPregnant: "I’m not pregnant",
   ended: "Pregnancy ended", birth: "Baby was born",
 } as const;
 export type PregnancyDates = { lastPeriod?: string; conception?: string; dueDate?: string };
-export type PregnancyStatusEvent = { day: string; status: keyof typeof pregnancyStatusLabels; details?: PregnancyDates };
+export type PregnancyStatusEvent = { id?: string; day: string; status: keyof typeof pregnancyStatusLabels; details?: PregnancyDates };
 export type PregnancyReport = {
   reason: "late" | "test" | "notPregnant";
   decision: "keep" | "pause" | "pregnant" | "notYet" | "unsure";
@@ -20,6 +20,8 @@ export type PregnancyReport = {
   lastMenstrualStartsByDay?: Record<string, { day: string; estimated?: boolean }>;
   statusEvents?: PregnancyStatusEvent[];
   statusBreaks?: string[];
+  calendarClears?: { from: string; through: string }[];
+  calendarArchived?: boolean;
   resolved?: boolean;
   outcome?: "ended" | "birth" | "cycleResumed" | "archived";
 };
@@ -64,6 +66,10 @@ export type CycleOnboarding = {
   showPregnancyTracker?: boolean;
   showPregnancyWeeks?: boolean;
 };
+export function reportVisibleOnDay(report: PregnancyReport, day: string) {
+  return !report.calendarArchived && !report.calendarClears?.some(range => range.from <= day && range.through >= day);
+}
+
 export function reportLateDays(report: PregnancyReport, start: string) {
   return report.lateDays ? [...new Set(report.lateDays)] : report.reason === "late" ? [start] : [];
 }
@@ -71,11 +77,11 @@ export function reportLateDays(report: PregnancyReport, start: string) {
 export function pregnancyReportKey(settings: CycleOnboarding, day: string, useOpen = false) {
   const reports = Object.entries(settings.pregnancyReports ?? {}).sort(([a], [b]) => b.localeCompare(a));
   const matches = ([key, report]: [string, PregnancyReport]) =>
-    reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day) || report.statusEvents?.some(event => event.day === day);
+    reportVisibleOnDay(report, day) && (reportLateDays(report, key).includes(day) || report.tests?.some(test => test.day === day) || report.statusEvents?.some(event => event.day === day));
   return reports.find(entry => !entry[1].resolved && matches(entry))?.[0] ??
-    reports.find(entry => reportLateDays(entry[1], entry[0]).includes(day))?.[0] ??
+    reports.find(entry => reportVisibleOnDay(entry[1], day) && reportLateDays(entry[1], entry[0]).includes(day))?.[0] ??
     reports.find(matches)?.[0] ??
-    reports.find(([key, report]) => key === day && report.reason === "notPregnant" && !!report.resolved && report.statusEvents === undefined && !report.outcome)?.[0] ??
+    reports.find(([key, report]) => reportVisibleOnDay(report, day) && key === day && report.reason === "notPregnant" && !!report.resolved && report.statusEvents === undefined && !report.outcome)?.[0] ??
     (useOpen ? reports.find(([, report]) => !report.resolved)?.[0] : undefined);
 }
 
@@ -83,7 +89,7 @@ export function pregnancyReportForDay(settings: CycleOnboarding, day: string): P
   const key = pregnancyReportKey(settings, day);
   const report = key ? settings.pregnancyReports?.[key] : undefined;
   const tests = [
-    ...Object.values(settings.pregnancyReports ?? {}).flatMap(report => report.tests?.filter(t => t.day === day) ?? []),
+    ...Object.values(settings.pregnancyReports ?? {}).flatMap(report => reportVisibleOnDay(report, day) ? report.tests?.filter(t => t.day === day) ?? [] : []),
     ...(settings.pregnancyTests ?? []).filter(t => t.day === day),
   ];
   const late = !!(key && report && reportLateDays(report, key).includes(day));

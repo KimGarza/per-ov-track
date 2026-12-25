@@ -376,7 +376,7 @@ function useCycleState() {
     [sync],
   );
   const resetCycleData = useCallback(
-    async (range: ({ scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) & { mode?: "all" | "cycle" | "tracking" }) => {
+    async (range: ({ scope: "all" } | { scope: "from"; from: string; through: string } | { scope: "months"; months: string[] }) & { mode?: "all" | "cycle" | "tracking"; pregnancy?: "keep" | "calendar" }) => {
       await sync.reset(range);
     },
     [sync],
@@ -389,6 +389,8 @@ function useCycleState() {
     onboarding,
     syncStatus,
     blockedChanges,
+    pregnancyConflict: store?.conflicts.settings?.reason === "pregnancy-edit",
+    reviewPregnancyConflict: () => sync.resolve("settings", "remote"),
     blockedReviews,
     syncNow: sync.retry,
     resetCycleData,
