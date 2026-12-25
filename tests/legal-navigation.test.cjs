@@ -193,7 +193,9 @@ test("legal routes offer Back with history and an entry-route exit on direct lin
       "./PrivacyNotices": { PrivacyNotice: "privacy-notice" },
       "./ThemeProvider": { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) },
     };
-    const surface = load("components/SurfacePage.tsx", dependencies);
+    const surface = load("components/SurfacePage.tsx", {
+      ...dependencies, "./FaithBackdrop": { VelvetSurface: () => null },
+    });
     const modal = load("components/ModalCloseButton.tsx", dependencies);
     const { LegalPage } = load("components/LegalPage.tsx", {
       ...dependencies, "./SurfacePage": surface, "./ModalCloseButton": modal,
