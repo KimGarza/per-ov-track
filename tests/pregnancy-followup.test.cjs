@@ -156,3 +156,49 @@ test("a remotely edited report cannot be silently archived or reopened by a comp
   assert.equal(mergePregnancyReport(base, closed, edited, equal), undefined);
   assert.equal(mergePregnancyReport(base, edited, closed, equal), undefined);
 });
+
+test("tracker save resets the editor only after persistence succeeds", async () => {
+  const calls = [];
+  const state = [];
+  let cursor = 0;
+  let release;
+  const persisted = new Promise(resolve => { release = resolve; });
+  const exports = {};
+  const fixtures = {
+    react: {
+      useState(initial) {
+        const index = cursor++;
+        if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial;
+        return [state[index], value => { state[index] = value; }];
+      },
+    },
+    "./CycleDataProvider": { useCycleData: () => ({
+      data: { days: {}, observations: {} }, onboarding: settings(), changeTrackingSettings: () => persisted,
+    }) },
+    "./ThemeProvider": { useAppTheme: () => ({ styles: {}, theme: { fonts: {} } }) },
+    "./useToday": { useToday: () => "2026-01-15" },
+    "./pregnancyEditorControls": { pregnancyDateInput: () => () => null, pregnancyEditorControls: () => ({}) },
+    "expo-crypto": { randomUUID: () => "test-id" },
+    "@/utils/cycleAnchors": { effectiveTrackingSettings: (_, value) => value },
+    "@/utils/cycleModel": { cycleSchedule: () => ({ events: [] }) },
+    "@/data/pregnancy-verses.json": { default: [{}] },
+    "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
+  };
+  vm.runInNewContext(ts.transpileModule(readFileSync("components/usePregnancyReportEditor.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, {
+    exports,
+    require: name => fixtures[name] ?? (name.startsWith("@/utils/") ? load(name.slice(2) + ".ts") : {}),
+  });
+  const props = { day, setOwner() {}, onClose: () => calls.push("closed"), onSaved: key => calls.push(key) };
+  const render = () => {
+    cursor = 0;
+    return exports.usePregnancyReportEditor(props);
+  };
+  render().setStagedTests([]);
+  render().saveChanges();
+  assert.deepEqual(calls, []);
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [day]);
+});

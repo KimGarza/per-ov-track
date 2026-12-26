@@ -79,9 +79,9 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
                   <View style={s.optionsInner}>
                     <View style={s.optionsTitle}>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
-                      <Text accessibilityRole="header" style={s.optionsHeading}>View Options</Text>
+                      <Text accessibilityRole="header" style={s.optionsHeading}>Change Layout</Text>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
-                      <Pressable accessibilityRole="button" accessibilityLabel="Close view options"
+                      <Pressable accessibilityRole="button" accessibilityLabel="Close change layout"
                         hitSlop={6} onPress={onClose} style={s.closeViewOptions}>
                         <Text style={[g.label, s.optionsText, { fontSize: 26 }]}>×</Text>
                       </Pressable>

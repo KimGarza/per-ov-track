@@ -22,6 +22,7 @@ export function MonthNavigation({
   headerActions?: {
     leading: ReactNode;
     trailing: ReactNode;
+    notice?: ReactNode;
     compact: boolean;
     titleSize: number;
     actionInset: number;
@@ -100,6 +101,7 @@ export function MonthNavigation({
       {headerActions && (
         <View style={[s.monthActions, { marginHorizontal: headerActions.actionInset }]}>
           {headerActions.leading}
+          {headerActions.notice}
           {headerActions.trailing}
         </View>
       )}

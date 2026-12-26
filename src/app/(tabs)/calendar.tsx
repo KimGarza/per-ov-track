@@ -192,7 +192,6 @@ export default function HomeScreen() {
       <MonthNavigation
         month={month}
         onChange={changeMonth}
-        onTitlePress={view === "cycle" ? undefined : () => setJumpOpen(true)}
         navigation={view === "cycle" ? {
           unit: "cycle", title: cycleTitle, subtitle: cycleSubtitle,
           previous: cycle?.previous ? () => moveCycle(cycle.previous!) : !cycle && previousAvailableCycle ? () => moveCycle(previousAvailableCycle.start) : undefined,
@@ -207,10 +206,17 @@ export default function HomeScreen() {
           titleSize: monthTitleSize,
           actionInset: calendarHeaderInset,
           titleInset,
+          notice: view === "month" && !monthHasCycleData(data, schedule, month)
+            ? <Text style={[g.caption, s.headerNotice]}>No logged cycles</Text> : undefined,
           leading: (
-            <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
-              <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={s.calendarIcon}>
+                <SymbolView name={{ ios: "calendar", android: "calendar_today", web: "calendar_today" }} size={21} tintColor={theme.colors.rose} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Change layout" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={s.calendarIcon}>
+                <SymbolView name={{ ios: "rectangle.split.2x1", android: "dashboard", web: "dashboard" }} size={20} tintColor={theme.colors.rose} />
+              </Pressable>
+            </View>
           ),
           trailing: (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
@@ -256,6 +262,8 @@ export default function HomeScreen() {
           <CalendarScreenHeader s={s} cardWidth={cardWidth} today={today}
             onVerse={() => setVerseOpen("verse")} onPrayer={() => setVerseOpen("prayer")}
             onJournal={() => router.push({ pathname: "/(tabs)/journal", params: { day: today } })} />
+          {expanded && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss change layout"
+            onPress={() => setExpanded(false)} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} />}
           {!ready ? (
             <View style={g.card}>
               <Text accessibilityLiveRegion="polite" style={g.body}>
@@ -306,9 +314,7 @@ export default function HomeScreen() {
                   <CardContour strengthened />
                   <CalendarArtwork />
                   {calendarMoonlight}
-                  <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
-                    {!monthHasCycleData(data, schedule, month) && <Text style={[g.caption, s.predictionNotice, { fontStyle: "italic" }]}>No logged cycles</Text>}
                     {calendarHeader}
                     <View style={s.gridContent}>
                       <CalendarGrid
@@ -325,7 +331,6 @@ export default function HomeScreen() {
                         selected={selected}
                         rowHeight={rowHeight}
                         historicalBefore={timeline.anchor}
-                        onBlankPress={() => setJumpOpen(true)}
                         onSelect={(day) => openDay(day)}
                         onLongSelect={longSelect}
                       />
@@ -357,7 +362,10 @@ export default function HomeScreen() {
         initial={month}
         {...dateBounds}
         onClose={() => setJumpOpen(false)}
-        onJump={changeMonth}
+        onJump={value => {
+          if (view === "cycle") dispatchView({ type: "select", value: "month" });
+          changeMonth(value);
+        }}
       />
       {verseOpen && (
         <VersePopup day={today} prayer={verseOpen === "prayer"} onClose={() => setVerseOpen(undefined)} />
