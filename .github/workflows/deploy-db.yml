@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - dev
-      # - stage
+      - stage
       # - prod
     paths:
       - 'server/api/migrations/[0-9][0-9][0-9]_*.sql'
