@@ -4,25 +4,40 @@ on:
   push:
     branches:
       - dev
+      # - stage
+      # - prod
     paths:
       - 'server/api/migrations/[0-9][0-9][0-9]_*.sql'
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Check or apply migrations against the selected branch's database
+        type: choice
+        options: [check, apply]
+        default: check
+        required: true
 
 permissions:
   actions: read
+  contents: read
   id-token: write
 
 concurrency:
-  group: deploy-crimson-dev-db
+  group: deploy-crimson-${{ github.ref_name }}-db
   cancel-in-progress: false
 
 jobs:
   deploy-db:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage", "prod"]'), github.ref_name)
     runs-on: ubuntu-latest
-    environment: dev
+    environment: ${{ github.ref_name }}
+    env:
+      TARGET_ENV: ${{ github.ref_name }}
+      DB_OPERATION: ${{ github.event_name == 'push' && 'apply' || inputs.operation }}
     steps:
-      - name: Wait for the matching dev migration artifact
+      - uses: actions/checkout@v4
+
+      - name: Wait for the matching environment migration artifact
         if: github.event_name == 'push'
         timeout-minutes: 45
         env:
@@ -47,17 +62,26 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
-      - name: Apply pending dev database migrations
+      - name: Check or apply database migrations
         run: |
+          set -euo pipefail
+          case "$DB_OPERATION" in
+            check) operation=migration-status ;;
+            apply) operation=migrate ;;
+            *) exit 1 ;;
+          esac
+          manifest=$(cd server/api/migrations && LC_ALL=C sha256sum [0-9][0-9][0-9]_*.sql | sha256sum | cut -d' ' -f1)
+          payload=$(jq -cn --arg operation "$operation" --arg manifest "$manifest" '{internalOperation:$operation,expectedManifest:$manifest}')
           aws lambda invoke \
-            --function-name crimrhyth-dev-database-migrator \
+            --function-name "crimrhyth-$TARGET_ENV-database-migrator" \
             --cli-read-timeout 150 \
             --cli-binary-format raw-in-base64-out \
-            --payload '{"internalOperation":"migrate"}' \
+            --payload "$payload" \
             "$RUNNER_TEMP/db-response.json" > "$RUNNER_TEMP/db-invocation.json"
           if ! jq -e '.StatusCode == 200 and .FunctionError == null' "$RUNNER_TEMP/db-invocation.json" >/dev/null ||
              ! jq -e '.statusCode == 200' "$RUNNER_TEMP/db-response.json" >/dev/null; then
-            echo "::error::The dev database migration Lambda failed. See its CloudWatch logs."
+            jq -r '.body | fromjson? | .error // empty' "$RUNNER_TEMP/db-response.json" || true
+            echo "::error::The selected environment’s database migration Lambda failed. See its CloudWatch logs."
             exit 1
           fi
-          jq -r '.body | fromjson | "Migrations applied: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/db-response.json"
+          jq -r '.body | fromjson | if has("pending") then "Pending migrations: \(.pending | join(", ")) (total: \(.total))" else "Migrations applied: \(.applied | join(", ")) (total: \(.total))" end' "$RUNNER_TEMP/db-response.json"

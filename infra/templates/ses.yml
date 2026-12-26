@@ -4,8 +4,11 @@ Parameters:
     Type: String
     AllowedValues: [dev, stage, prod]
   SenderEmail: {Type: String}
+Conditions:
+  ManageIdentity: !Equals [!Ref env, dev]
 Resources:
   Identity:
+    Condition: ManageIdentity
     Type: AWS::SES::EmailIdentity
     Properties: {EmailIdentity: !Select [1, !Split ['@', !Ref SenderEmail]]}
   ConfigurationSet:

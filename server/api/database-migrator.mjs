@@ -2,7 +2,7 @@ import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import pg from 'pg';
-import { applyMigrations } from './migrate.mjs';
+import { applyMigrations, migrationManifest, migrationStatus } from './migrate.mjs';
 
 const secrets = new SecretsManagerClient({});
 async function readCredential(secretId) {
@@ -21,8 +21,13 @@ function passwordVerifier(password) {
 }
 
 export async function handler(event) {
-  if (event?.internalOperation !== 'migrate' || event.requestContext) {
+  const checkOnly = event?.internalOperation === 'migration-status';
+  if ((!checkOnly && event?.internalOperation !== 'migrate') || event.requestContext) {
     return { statusCode: 403, body: JSON.stringify({ error: 'Migration invocation required' }) };
+  }
+
+  if (event.expectedManifest !== undefined && event.expectedManifest !== migrationManifest()) {
+    return { statusCode: 409, body: JSON.stringify({ error: 'Migration artifact differs from the selected commit. Deploy infrastructure for that branch first.' }) };
   }
 
   let adminPool;
@@ -31,10 +36,10 @@ export async function handler(event) {
   try {
     const [admin, runtime] = await Promise.all([
       readCredential(process.env.DB_SECRET_ARN),
-      readCredential(process.env.DB_RUNTIME_SECRET_ARN),
+      checkOnly ? undefined : readCredential(process.env.DB_RUNTIME_SECRET_ARN),
     ]);
-    if (runtime.username !== 'crimson_api_runtime' ||
-        !/^[a-zA-Z0-9]{40}$/.test(runtime.password ?? '')) {
+    if (!checkOnly && (runtime.username !== 'crimson_api_runtime' ||
+        !/^[a-zA-Z0-9]{40}$/.test(runtime.password ?? ''))) {
       throw new Error('Invalid runtime credential');
     }
     const connection = {
@@ -49,6 +54,10 @@ export async function handler(event) {
     };
 
     adminPool = new pg.Pool({ ...connection, user: admin.username, password: admin.password });
+    if (checkOnly) {
+      step = 'check migration status';
+      return { statusCode: 200, body: JSON.stringify(await migrationStatus(adminPool)) };
+    }
     step = 'apply migrations';
     const migrations = await applyMigrations(adminPool);
     step = 'configure runtime database login';
