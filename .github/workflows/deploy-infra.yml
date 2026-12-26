@@ -5,8 +5,8 @@ on:
   push:
     branches:
       - dev
-      - stage
-      - prod
+      # - stage
+      # - prod
     paths:
       - 'server/api/**'
       - 'infra/**'
@@ -14,12 +14,15 @@ on:
       - 'scripts/verify-api-artifact.mjs'
       - '.github/workflows/deploy-infra.yml'
 
+  workflow_dispatch:
+
 permissions:
   id-token: write
   contents: read
 
 jobs:
   deploy-infra:
+    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage", "prod"]'), github.ref_name)
     runs-on: ubuntu-latest
 
     strategy:
@@ -44,7 +47,7 @@ jobs:
             network:
               - 'infra/templates/network.yml'
               - 'infra/overrides/${{ matrix.environment }}/network.json'
-              - 'infra/overrides/${{ matrix.environment }}/_global.json'
+              - 'infra/overrides/${{ matrix.environment }}/global.json'
             security:
               - 'infra/templates/security.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
@@ -180,12 +183,12 @@ jobs:
           echo "Network override present: $(test -f "infra/overrides/$TARGET_ENV/network.json" && echo yes || echo no)"
           echo "::endgroup::"
 
-      - name: Merge _global + network and Deploy
+      - name: Merge global + network and Deploy
         if: steps.filter.outputs.network == 'true' || steps.stack.outputs.exists == 'false'
         run: |
           ENV_DIR="infra/overrides/${{ matrix.environment }}"
 
-          jq -n --slurpfile global "$ENV_DIR/_global.json" --slurpfile network "$ENV_DIR/network.json" \
+          jq -n --slurpfile global "$ENV_DIR/global.json" --slurpfile network "$ENV_DIR/network.json" \
             '($global[0].Parameters + $network[0].Parameters) | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > merged.json
 
           echo "Merged params:"
@@ -547,10 +550,11 @@ jobs:
           TARGET_ENV: ${{ matrix.environment }}
           BUCKET: ${{ steps.artifacts.outputs.bucket }}
           SOURCE_CHANGED: ${{ steps.filter.outputs.lambda }}
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix lambda/ --query 'sort_by(Contents || `[]`, &LastModified)[-1].Key' --output text)
-          if [[ "$SOURCE_CHANGED" == "true" || -z "$KEY" || "$KEY" == "None" ]]; then
+          if [[ "$MANUAL_RUN" == "true" || "$SOURCE_CHANGED" == "true" || -z "$KEY" || "$KEY" == "None" ]]; then
             KEY="lambda/api-${GITHUB_SHA}.zip"
             npm ci --prefix server/api --omit=dev --no-audit --no-fund
             curl --fail --silent --show-error --location https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem --output server/api/rds-ca.pem
@@ -577,7 +581,9 @@ jobs:
             --region us-east-1 \
             --no-fail-on-empty-changeset
 
-      - name: Prepare PostgreSQL before switching the API database login
+      # Keep the existing dev rollout order. Stage and prod use Deploy DB explicitly.
+      - name: Prepare dev PostgreSQL before switching the API database login
+        if: matrix.environment == 'dev'
         shell: bash
         run: |
           set -euo pipefail
@@ -603,11 +609,33 @@ jobs:
           fi
           jq -r '.body | fromjson | "Migrations applied: \(.applied | join(", ")) (total: \(.total))"' "$RUNNER_TEMP/migrations-response.json"
 
+      - name: Check stage or production schema readiness
+        id: database
+        if: matrix.environment != 'dev'
+        shell: bash
+        env:
+          TARGET_ENV: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          aws lambda invoke --function-name "crimrhyth-$TARGET_ENV-database-migrator" \
+            --cli-read-timeout 150 --cli-binary-format raw-in-base64-out \
+            --payload '{"internalOperation":"migration-status"}' \
+            "$RUNNER_TEMP/schema-status.json" > "$RUNNER_TEMP/schema-invoke.json"
+          jq -e '.StatusCode == 200 and .FunctionError == null' "$RUNNER_TEMP/schema-invoke.json" >/dev/null
+          jq -e '.statusCode == 200' "$RUNNER_TEMP/schema-status.json" >/dev/null
+          if jq -e '.body | fromjson | (.pending | length) == 0' "$RUNNER_TEMP/schema-status.json" >/dev/null; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Run Deploy DB with Apply on this branch, then rerun infrastructure manually to finish the API rollout."
+          fi
+
       - name: Deploy lambda when changed or missing
+        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true')
         shell: bash
         env:
           FILES_CHANGED: ${{ steps.filter.outputs['lambda'] }}
           TARGET_ENV: ${{ matrix.environment }}
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
           ARTIFACT_BUCKET: ${{ steps.artifacts.outputs.bucket }}
           ARTIFACT_KEY: ${{ steps.api_artifact.outputs.key }}
           REVENUECAT_SECRET_ARN: ${{ vars.REVENUECAT_SECRET_ARN }}
@@ -621,7 +649,7 @@ jobs:
               echo "::error::$STACK is in status $STATUS; resolve it before deployment."
               exit 1
             fi
-            if [[ "$FILES_CHANGED" != "true" ]]; then
+            if [[ "$FILES_CHANGED" != "true" && "$MANUAL_RUN" != "true" ]]; then
               echo "SKIP $STACK: already exists and no matching files changed."
               exit 0
             fi
@@ -663,6 +691,7 @@ jobs:
             --no-fail-on-empty-changeset
 
       - name: Verify the API connects with the restricted PostgreSQL login
+        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true')
         shell: bash
         run: |
           set -euo pipefail
@@ -697,7 +726,7 @@ jobs:
           echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
 
       - name: Verify RevenueCat environment and test fixture
-        if: matrix.environment != 'dev' || vars.REVENUECAT_TEST_CUSTOMER_ID != ''
+        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true') && (matrix.environment != 'dev' || vars.REVENUECAT_TEST_CUSTOMER_ID != '')
         shell: bash
         env:
           TARGET_ENV: ${{ matrix.environment }}
@@ -716,6 +745,7 @@ jobs:
           jq -e '.statusCode == 200 and (.body | fromjson | .status == "ok")' "$RUNNER_TEMP/billing-health-response.json" > /dev/null
 
       - name: Reconcile and verify API routing
+        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true')
         shell: bash
         env:
           FILES_CHANGED: ${{ steps.filter.outputs['routing'] }}
@@ -723,6 +753,7 @@ jobs:
         run: bash infra/scripts/deploy-routing.sh
 
       - name: Verify public API health when routing exists
+        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true')
         shell: bash
         env:
           TARGET_ENV: ${{ matrix.environment }}
@@ -740,6 +771,7 @@ jobs:
           echo "API health check passed (GET /health)."
 
       - name: Deploy monitoring when changed or missing
+        if: matrix.environment == 'dev' || steps.database.outputs.ready == 'true'
         shell: bash
         env:
           FILES_CHANGED: ${{ steps.filter.outputs['monitoring'] }}
