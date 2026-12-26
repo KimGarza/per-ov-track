@@ -48,6 +48,7 @@ function harness(file, modules, { native = {}, env = {} } = {}) {
       }
     },
   };
+  react.useLayoutEffect = react.useEffect;
   const exports = {},
     timers = [],
     foreground = [];
@@ -813,4 +814,49 @@ test("sign-out removes the canonical journal key even for a linked login", async
   await h.flush();
   assert.deepEqual(removed, ["canonical"]);
   assert.equal(h.render("AuthProvider").session, null);
+});
+
+test("account switching hides the old sync snapshot and ignores its delayed reply", async () => {
+  let account = "first";
+  let canEnter = true;
+  let completeSync;
+  const stores = Object.fromEntries(["first", "second"].map(sub => [sub, {
+    device: sub, documents: { [sub]: true }, drafts: {}, pending: [], conflicts: {}, hydrated: true,
+  }]));
+  const h = harness("src/providers/SyncProvider.tsx", name => {
+    if (name === "./AuthProvider") return { useAuth: () => ({
+      profile: account ? { sub: account } : null,
+      session: account ? { idToken: account } : null, termsAccepted: true,
+    }) };
+    if (name === "./SubscriptionProvider") return { useSubscription: () => ({ canEnter }) };
+    if (name === "expo-network") return { addNetworkStateListener: () => ({ remove() {} }) };
+    if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async () => null } };
+    if (name.endsWith("/sync/engine")) return {
+      load: async sub => stores[sub],
+      subscribe: () => () => {},
+      synchronize: async () => new Promise(resolve => { completeSync = resolve; }),
+    };
+    return {};
+  }, { env: { EXPO_PUBLIC_API_URL: "https://api.example.test" } });
+  const render = () => h.render("SyncProvider");
+  assert.equal(render().store, null);
+  await h.flush();
+  const first = render();
+  assert.equal(first.store.device, "first");
+  const pending = first.retry();
+  await h.flush();
+  canEnter = false;
+  account = null;
+  assert.equal(render().store, null, "sign-out hides cached records immediately");
+  account = "second";
+  assert.equal(render().store, null, "the next account never renders the previous snapshot");
+  await h.flush();
+  assert.equal(render().store.device, "second");
+  completeSync({ ...stores.first, device: "stale" });
+  await pending;
+  assert.equal(render().store.device, "second");
+  account = "first";
+  assert.equal(render().store, null);
+  await h.flush();
+  assert.equal(render().store.device, "first");
 });

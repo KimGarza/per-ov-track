@@ -72,20 +72,36 @@ export async function requestDeletion(db, sub, username = null, { reopenComplete
   });
 }
 
-export async function claimPendingDeletion(db) {
+export async function claimPendingDeletion(db, sub = null) {
   const { rows } = await db.query(
     `UPDATE account_deletions SET retry_at=NOW()+INTERVAL '5 minutes'
      WHERE cognito_sub=(
        SELECT cognito_sub FROM account_deletions
        WHERE completed_at IS NULL AND retry_at<=NOW()
          AND (account_sub IS NULL OR account_sub=cognito_sub)
+         AND ($1::text IS NULL OR cognito_sub=(
+           SELECT COALESCE(account_sub,cognito_sub) FROM account_deletions WHERE cognito_sub=$1
+         ))
        ORDER BY retry_at,requested_at,cognito_sub LIMIT 1 FOR UPDATE SKIP LOCKED
-     ) RETURNING cognito_sub`,
+     ) RETURNING cognito_sub`, [sub],
   );
   return rows[0]?.cognito_sub;
 }
 
 export async function finishDeletion(db, sub, deleteIdentity) {
+  const claimed = await claimPendingDeletion(db, sub);
+  if (!claimed) return false;
+  try {
+    await finishClaimedDeletion(db, claimed, deleteIdentity);
+    return true;
+  } catch (error) {
+    // A user-initiated retry can reclaim the job once this attempt has ended.
+    await db.query('UPDATE account_deletions SET retry_at=NOW() WHERE cognito_sub=$1 AND completed_at IS NULL', [claimed]).catch(() => {});
+    throw error;
+  }
+}
+
+export async function finishClaimedDeletion(db, sub, deleteIdentity) {
   const { rows: [job] } = await db.query(
     'SELECT COALESCE(account_sub,cognito_sub) AS account_sub FROM account_deletions WHERE cognito_sub=$1 AND completed_at IS NULL',
     [sub],
@@ -98,7 +114,13 @@ export async function finishDeletion(db, sub, deleteIdentity) {
     [accountSub],
   );
   const subjects = rows.map(row => row.cognito_sub);
-  for (const identity of rows) await deleteIdentity(identity.cognito_sub, identity.cognito_username);
+  for (const identity of rows) {
+    try {
+      await deleteIdentity(identity.cognito_sub, identity.cognito_username);
+    } catch (error) {
+      if (error.name !== 'UserNotFoundException') throw error;
+    }
+  }
 
   await transaction(db, async (client) => {
     await lockAccountLifecycle(client, accountSub);

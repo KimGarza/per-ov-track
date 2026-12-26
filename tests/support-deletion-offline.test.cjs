@@ -57,13 +57,14 @@ test('support retries retain one request and deletion saga resumes after externa
       (await db.query('SELECT status FROM support_messages')).rows[0].status,
       'sent',
     );
-    const { requestDeletion, finishDeletion, claimPendingDeletion } =
+    const { requestDeletion, finishDeletion, finishClaimedDeletion, claimPendingDeletion } =
       await import('../server/api/account-deletion.mjs');
     await requestDeletion(adapter, 'one');
     assert.equal(await claimPendingDeletion(adapter), 'one');
     assert.equal(await claimPendingDeletion(adapter), undefined);
+    assert.equal(await finishDeletion(adapter, 'one', async () => assert.fail('already leased')), false);
     await assert.rejects(
-      finishDeletion(adapter, 'one', async () => {
+      finishClaimedDeletion(adapter, 'one', async () => {
         throw Error('unavailable');
       }),
     );
@@ -78,8 +79,13 @@ test('support retries retain one request and deletion saga resumes after externa
     );
     await requestDeletion(adapter, 'later-account');
     assert.equal(await claimPendingDeletion(adapter), 'later-account');
-    await finishDeletion(adapter, 'later-account', async () => {});
-    await finishDeletion(adapter, 'one', async () => {});
+    await finishClaimedDeletion(adapter, 'later-account', async () => {});
+    await db.query("UPDATE account_deletions SET retry_at=NOW()-INTERVAL '1 minute' WHERE completed_at IS NULL");
+    await finishDeletion(adapter, 'one', async () => {
+      const error = new Error('Already absent');
+      error.name = 'UserNotFoundException';
+      throw error;
+    });
     assert.equal((await db.query('SELECT * FROM users')).rows.length, 0);
     assert.equal(
       (await db.query('SELECT * FROM support_messages')).rows.length,

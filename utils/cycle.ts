@@ -339,6 +339,8 @@ export function applyLoggedRange(
   }
   return { ...next, pendingDays };
 }
+export const ovulationMarkerTint = 0.1;
+
 export function mixColor(
   color: string,
   surface: string,

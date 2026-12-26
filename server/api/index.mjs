@@ -1,3 +1,4 @@
+import { legacyCycleWritable, legacyCycleWrite } from './legacy-cycle-write.mjs';
 import { notificationDelivery } from './notification-delivery.mjs';
 import { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } from './dev-subscription-preview.mjs';
 import { deliverAccountNotifications } from './account-notifications.mjs';
@@ -7,7 +8,7 @@ import { acceptTermsVersion, currentTerms, termsStatus } from './terms.mjs';
 import { exportAccountPage } from './account-export.mjs';
 import { compactSync } from './sync-retention.mjs';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
-import { requestDeletion, finishDeletion, hasDeletionRecord, claimPendingDeletion, processBillingDeletion } from './account-deletion.mjs';
+import { requestDeletion, finishDeletion, finishClaimedDeletion, hasDeletionRecord, claimPendingDeletion, processBillingDeletion } from './account-deletion.mjs';
 import { receiveSupport, deliverSupport } from './support.mjs';
 import { provisionAccount, emailAccessKey, accountForSubject, accountSignInMethods, freeAccessFor, hasAppleIdentity, verifiedEmail } from './accounts.mjs';
 import { isCalendarDate, parseResetRange } from './reset-range.mjs';
@@ -196,7 +197,8 @@ export async function handler(event) {
       if (action === 'delete') {
         await requestDeletion(db, sub, null, { reopenCompleted: true });
         // Resolve by stable subject so missing or stale usernames cannot block cleanup.
-        await finishDeletion(db, sub, (subject) => deleteIdentity(subject, null));
+        if (!await finishDeletion(db, sub, (subject) => deleteIdentity(subject, null)))
+          return json(409, { error: 'Account deletion is still pending' });
         return json(200, { deleted: true });
       }
       if (source === 'pool') return json(200, await relay('list-dev-reset-subjects', { cursor }));
@@ -226,7 +228,7 @@ export async function handler(event) {
     let processed = 0;
     let failed = false;
     try {
-      if (subject) { await finishDeletion(db, subject, deleteIdentity); processed++; }
+      if (subject) { await finishClaimedDeletion(db, subject, deleteIdentity); processed++; }
     } catch (error) {
       failed = true;
       console.error('Scheduled deletion deferred', { name: error.name, code: error.code });
@@ -577,20 +579,6 @@ export async function handler(event) {
     }
     return handleUnifiedSync(await pool(), userId, method, input);
   }
-  // A migrated account has exactly one write protocol. Old apps must update.
-  if (
-    (method === 'PUT' || method === 'PATCH' || method === 'POST') &&
-    /\/(cycle|users\/me\/preferences)(\/|$)/.test(path)
-  ) {
-    const migrated = await (
-      await rawPool()
-    ).query(
-      'SELECT 1 FROM sync_accounts WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)',
-      [userId],
-    );
-    if (migrated.rows.length)
-      return json(409, { error: 'APP_UPDATE_REQUIRED' });
-  }
   if (method === 'GET' && path.endsWith('/users/me/export')) {
     try {
       const result = await exportAccountPage(await rawPool(), userId, event.queryStringParameters?.cursor);
@@ -735,7 +723,14 @@ export async function handler(event) {
       return json(503, { error: 'Deletion could not be confirmed. Try again.' });
     }
     try {
-      await finishDeletion(db, authSubject, deleteIdentity);
+      if (!await finishDeletion(db, authSubject, deleteIdentity)) {
+        const { rows } = await db.query(
+          'SELECT completed_at FROM account_deletions WHERE cognito_sub=$1',
+          [authSubject],
+        );
+        if (!rows[0]?.completed_at)
+          return json(202, { deleted: false, pending: true, ...(appleDisconnectRequired && { appleDisconnectRequired }) });
+      }
       return json(200, { deleted: true, ...(appleDisconnectRequired && { appleDisconnectRequired }), ...(process.env.APP_ENV === 'prod' && { billingCleanupQueued: true }) });
     } catch (error) {
       console.error('Account deletion pending', { name: error.name });
@@ -794,12 +789,14 @@ export async function handler(event) {
       const input = JSON.parse(event.body || '{}');
       if (!['grace', 'petal', 'burgundy', 'sanctuary'].includes(input.theme))
         return json(400, { error: 'Unknown theme' });
-      const { rows } = await db.query(
+      const result = await legacyCycleWrite(db, userId, (client) => client.query(
         `INSERT INTO user_preferences(user_id,theme)
         SELECT id,$2 FROM users WHERE cognito_sub=$1
         ON CONFLICT(user_id) DO UPDATE SET theme=EXCLUDED.theme,updated_at=NOW() RETURNING theme`,
         [userId, input.theme],
-      );
+      ));
+      if (!result) return json(409, { error: 'APP_UPDATE_REQUIRED' });
+      const { rows } = result;
       return rows.length
         ? json(200, { preferences: rows[0] })
         : json(404, { error: 'Account unavailable' });
@@ -818,6 +815,10 @@ export async function handler(event) {
       const client = await db.connect();
       try {
         await client.query('BEGIN');
+        if (!await legacyCycleWritable(client, userId)) {
+          await client.query('ROLLBACK');
+          return json(409, { error: 'APP_UPDATE_REQUIRED' });
+        }
         const user = await client.query(
           'SELECT id FROM users WHERE cognito_sub=$1',
           [userId],
@@ -952,15 +953,6 @@ export async function handler(event) {
         );
         return json(200, { entries: rows });
       }
-      // Older app versions cannot bypass reset generations and resurrect deleted entries.
-      const legacy = await db.query(
-        'SELECT generation FROM cycle_sync_accounts WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)',
-        [userId],
-      );
-      if (legacy.rows.length && Number(legacy.rows[0].generation) > 0)
-        return json(409, {
-          error: 'Please update Crimson Rhythm to synchronize cycle data',
-        });
       const input = JSON.parse(event.body || '{}');
       if (
         !isCalendarDate(input?.date) ||
@@ -979,29 +971,38 @@ export async function handler(event) {
           !['dry', 'sticky', 'creamy', 'watery', 'stretchy'].includes(mucus))
       )
         return json(400, { error: 'Invalid observation' });
-      const { rows } = await db.query(
-        `INSERT INTO cycle_day_entries (id, user_id, entry_date, kind, confirmed, flow, cervical_mucus, mood, symptoms, notes, diary, diary_style, reflection)
-         SELECT $2, id, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb FROM users WHERE cognito_sub = $1
-         ON CONFLICT (user_id, entry_date) DO UPDATE SET kind=EXCLUDED.kind, confirmed=EXCLUDED.confirmed, flow=EXCLUDED.flow,
-         cervical_mucus=EXCLUDED.cervical_mucus, mood=EXCLUDED.mood, symptoms=EXCLUDED.symptoms, notes=EXCLUDED.notes,
-         diary=EXCLUDED.diary, diary_style=EXCLUDED.diary_style, reflection=EXCLUDED.reflection, updated_at=NOW()
-         RETURNING id`,
-        [
-          userId,
-          randomUUID(),
-          input.date,
-          input.kind ?? null,
-          input.confirmed !== false,
-          flow,
-          mucus,
-          string(input.mood, 200),
-          string(input.symptoms),
-          string(input.notes),
-          string(input.diary, 20000),
-          input.diaryStyle ? JSON.stringify(input.diaryStyle) : null,
-          input.reflection ? JSON.stringify(input.reflection) : null,
-        ],
-      );
+      const result = await legacyCycleWrite(db, userId, async (client) => {
+        const { rows: [legacy] } = await client.query(
+          'SELECT generation FROM cycle_sync_accounts WHERE user_id=(SELECT id FROM users WHERE cognito_sub=$1)',
+          [userId],
+        );
+        if (Number(legacy?.generation ?? 0) > 0) return null;
+        return client.query(
+          `INSERT INTO cycle_day_entries (id, user_id, entry_date, kind, confirmed, flow, cervical_mucus, mood, symptoms, notes, diary, diary_style, reflection)
+           SELECT $2, id, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb FROM users WHERE cognito_sub = $1
+           ON CONFLICT (user_id, entry_date) DO UPDATE SET kind=EXCLUDED.kind, confirmed=EXCLUDED.confirmed, flow=EXCLUDED.flow,
+           cervical_mucus=EXCLUDED.cervical_mucus, mood=EXCLUDED.mood, symptoms=EXCLUDED.symptoms, notes=EXCLUDED.notes,
+           diary=EXCLUDED.diary, diary_style=EXCLUDED.diary_style, reflection=EXCLUDED.reflection, updated_at=NOW()
+           RETURNING id`,
+          [
+            userId,
+            randomUUID(),
+            input.date,
+            input.kind ?? null,
+            input.confirmed !== false,
+            flow,
+            mucus,
+            string(input.mood, 200),
+            string(input.symptoms),
+            string(input.notes),
+            string(input.diary, 20000),
+            input.diaryStyle ? JSON.stringify(input.diaryStyle) : null,
+            input.reflection ? JSON.stringify(input.reflection) : null,
+          ],
+        );
+      });
+      if (!result) return json(409, { error: 'APP_UPDATE_REQUIRED' });
+      const { rows } = result;
       return rows.length
         ? json(200, { saved: true })
         : json(404, { error: 'Account not initialized' });
