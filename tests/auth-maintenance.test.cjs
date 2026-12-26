@@ -35,7 +35,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
   };
   const unused = new Set([
     './journal-account-key.mjs', './billing.mjs', './dev-subscription-preview.mjs', '@aws-sdk/client-lambda', './accounts.mjs', './reset-range.mjs', './subscription-access.mjs',
-    './account-notifications.mjs', './account-profile.mjs', './signup-flags.mjs', './terms.mjs', './account-security-routes.mjs', './account-deletion-verification.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs',
+    './account-notifications.mjs', './account-profile.mjs', './signup-flags.mjs', './terms.mjs', './account-security-routes.mjs', './account-deletion-verification.mjs', './offline-access.mjs', './unified-sync.mjs', './cycle-sync.mjs', './account-export.mjs', './legacy-cycle-write.mjs',
   ]);
   const exports = {};
   const file = join(__dirname, '../server/api/index.mjs');
