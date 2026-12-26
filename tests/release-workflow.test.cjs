@@ -2,38 +2,39 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const YAML = require('yaml');
-test('dev merge cannot trigger an EAS build or submission', () => {
-  const mobile = YAML.parse(
-    fs.readFileSync('.github/workflows/build-mobile.yml', 'utf8'),
-  );
-  assert.deepEqual(Object.keys(mobile.on), ['workflow_dispatch']);
-  const infra=YAML.parse(fs.readFileSync('.github/workflows/deploy-infra.yml','utf8'));
-  assert.ok(infra.on.push.paths.includes('server/api/**'));
-  assert.ok(infra.on.push.paths.includes('infra/**'));
-  assert.ok(!infra.on.push.paths.includes('src/**'));
-  const simulator = YAML.parse(
-    fs.readFileSync('.github/workflows/build-ios-simulator.yml', 'utf8'),
-  );
-  assert.deepEqual(Object.keys(simulator.on), ['workflow_dispatch']);
+
+const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
+
+test('only the three required workflows are installed and only dev has push triggers', () => {
+  const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
+  assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'tests.yml']);
+  for (const name of ['deploy-db', 'deploy-infra', 'tests'])
+    assert.deepEqual(workflow(name).on.push.branches, ['dev']);
+  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
+  assert.ok(workflow('deploy-infra').on.push.paths.includes('server/api/**'));
+  assert.ok(!workflow('deploy-infra').on.push.paths.includes('src/**'));
+  assert.equal(workflow('deploy-db').on.workflow_dispatch.inputs.operation.default, 'check');
+  assert.deepEqual(workflow('deploy-db').on.workflow_dispatch.inputs.operation.options, ['check', 'apply']);
 });
 
-test('only dev pushes deploy infrastructure and migrations and EAS runs only validation', () => {
-  const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
-  const infra = workflow('deploy-infra');
-  const db = workflow('deploy-db');
-  const mobile = workflow('build-mobile');
-  assert.deepEqual(infra.on.push.branches, ['dev']);
-  assert.deepEqual(db.on.push.branches, ['dev']);
-  assert.equal(db.on.workflow_dispatch.inputs.operation.default, 'check');
-  assert.deepEqual(db.on.workflow_dispatch.inputs.operation.options, ['check', 'apply']);
-  assert.deepEqual(Object.keys(mobile.jobs), ['validate-eas-profile']);
-  assert.doesNotMatch(JSON.stringify(mobile.jobs), /eas-cli|EXPO_TOKEN|auto-submit/);
+test('stage owns shared secret shells while dev and nondev keep separate database credentials', () => {
+  const read = name => fs.readFileSync(`infra/templates/${name}.yml`, 'utf8');
+  const shared = read('shared-provider-secrets');
+  const infra = workflow('deploy-infra').jobs['deploy-infra'];
+  const step = infra.steps.find(step => step.name === 'Create the shared provider secret shells in staging');
+  assert.equal(step.if, "matrix.environment == 'stage'");
+  for (const name of ['google', 'apple', 'revenuecat'])
+    assert.match(shared, new RegExp(`Name: crimrhyth/shared/${name}`));
+  assert.doesNotMatch(shared, /SecretString:/);
+  assert.doesNotMatch(read('nondev-secrets'), /GoogleLoginSecret|AppleLoginSecret/);
+  assert.match(read('nondev-secrets'), /GenerateSecretString:/);
+  assert.match(read('nondev-cognito-finalize'), /crimrhyth\/shared\/apple/);
+  assert.match(read('cognito-finalize'), /crimrhyth\/\$\{env\}\/apple/);
   for (const env of ['stage', 'prod']) {
-    const read = file => JSON.parse(fs.readFileSync(`infra/overrides/${env}/${file}.json`, 'utf8')).Parameters;
-    assert.equal(read('global').env, env);
-    assert.equal(read('cognito-base').UseSesEmail, 'false');
-    assert.equal(read('cognito-finalize').LocalWebCallbackUrl, undefined);
-    assert.ok(read('cognito-finalize').CallbackUrl);
-    assert.ok(read('ses').SenderEmail);
+    const parameters = name => JSON.parse(fs.readFileSync(`infra/overrides/${env}/${name}.json`, 'utf8')).Parameters;
+    assert.equal(parameters('global').env, env);
+    assert.ok(parameters('cognito-finalize').CallbackUrl);
+    assert.equal(parameters('cognito-finalize').LocalWebCallbackUrl, undefined);
+    assert.ok(parameters('ses').SenderEmail);
   }
 });

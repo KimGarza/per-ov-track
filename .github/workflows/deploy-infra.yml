@@ -12,7 +12,6 @@ on:
       - 'infra/**'
       - 'scripts/package-api.sh'
       - 'scripts/verify-api-artifact.mjs'
-      - '.github/workflows/deploy-infra.yml'
 
   workflow_dispatch:
 
@@ -21,8 +20,33 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dev ]] &&
+             git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/infra-paths"
+            if ! grep -E '^(server/api/|infra/|scripts/package-api\.sh$|scripts/verify-api-artifact\.mjs$)' "$RUNNER_TEMP/infra-paths" |
+              grep -Ev '^infra/(overrides/(stage|prod)/|templates/(nondev-(secrets|cognito-finalize)|shared-provider-secrets)\.yml$)' >/dev/null; then
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
   deploy-infra:
-    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage", "prod"]'), github.ref_name)
+    needs: scope
+    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage", "prod"]'), github.ref_name) && needs.scope.outputs.deploy == 'true'
     runs-on: ubuntu-latest
 
     strategy:
@@ -54,6 +78,7 @@ jobs:
               - 'infra/overrides/${{ matrix.environment }}/security.json'
             secrets:
               - 'infra/templates/secrets.yml'
+              - 'infra/templates/nondev-secrets.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
               - 'infra/overrides/${{ matrix.environment }}/secrets.json'
             cognito-base:
@@ -84,6 +109,7 @@ jobs:
               - 'infra/overrides/${{ matrix.environment }}/global.json'
             cognito-finalize:
               - 'infra/templates/cognito-finalize.yml'
+              - 'infra/templates/nondev-cognito-finalize.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
               - 'infra/overrides/${{ matrix.environment }}/cognito-finalize.json'
             monitoring:
@@ -281,12 +307,23 @@ jobs:
           fi
           
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/secrets-params.json")
-          echo "Deploying $STACK using infra/templates/secrets.yml"
+          TEMPLATE=infra/templates/secrets.yml
+          [[ "$TARGET_ENV" == dev ]] || TEMPLATE=infra/templates/nondev-secrets.yml
+          echo "Deploying $STACK using $TEMPLATE"
           aws cloudformation deploy \
-            --template-file infra/templates/secrets.yml \
+            --template-file "$TEMPLATE" \
             --stack-name "$STACK" \
             --parameter-overrides "${parameters[@]}" \
             --capabilities CAPABILITY_NAMED_IAM \
+            --region us-east-1 \
+            --no-fail-on-empty-changeset
+
+      - name: Create the shared provider secret shells in staging
+        if: matrix.environment == 'stage'
+        run: |
+          aws cloudformation deploy \
+            --template-file infra/templates/shared-provider-secrets.yml \
+            --stack-name crimrhyth-shared-provider-secrets \
             --region us-east-1 \
             --no-fail-on-empty-changeset
 
@@ -431,16 +468,22 @@ jobs:
               exit 0
             fi
           done
+          PROVIDER_SCOPE=shared
+          TEMPLATE=infra/templates/nondev-cognito-finalize.yml
+          if [[ "$TARGET_ENV" == dev ]]; then
+            PROVIDER_SCOPE=dev
+            TEMPLATE=infra/templates/cognito-finalize.yml
+          fi
           ENABLE_GOOGLE=$(jq -r '.[] | select(.ParameterKey=="EnableGoogle") | .ParameterValue' "$RUNNER_TEMP/cognito-finalize-params.json")
           if [[ "$ENABLE_GOOGLE" == "true" ]]; then
-            SECRET=$(aws secretsmanager get-secret-value --secret-id "crimrhyth/$TARGET_ENV/google" --query SecretString --output text)
+            SECRET=$(aws secretsmanager get-secret-value --secret-id "crimrhyth/$PROVIDER_SCOPE/google" --query SecretString --output text)
             if ! jq -e '.client_id | strings | length > 0' <<< "$SECRET" >/dev/null || ! jq -e '.client_secret | strings | length > 0' <<< "$SECRET" >/dev/null; then
               echo "::error::Google client_id/client_secret missing in AWS Secrets Manager for $TARGET_ENV"
               exit 1
             fi
             echo "Google credentials present (values hidden)."
           fi
-            APPLE_SECRET=$(aws secretsmanager get-secret-value --secret-id "crimrhyth/$TARGET_ENV/apple" --query SecretString --output text)
+            APPLE_SECRET=$(aws secretsmanager get-secret-value --secret-id "crimrhyth/$PROVIDER_SCOPE/apple" --query SecretString --output text)
             for key in client_id team_id key_id private_key; do
               if ! jq -e --arg key "$key" '.[$key] | strings | length > 0' <<< "$APPLE_SECRET" >/dev/null; then
                 echo "::error::Apple $key missing in AWS Secrets Manager for $TARGET_ENV"
@@ -449,9 +492,9 @@ jobs:
             done
           echo "Apple credentials present (values hidden)."
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/cognito-finalize-params.json")
-          echo "Deploying $STACK using infra/templates/cognito-finalize.yml"
+          echo "Deploying $STACK using $TEMPLATE"
           aws cloudformation deploy \
-            --template-file infra/templates/cognito-finalize.yml \
+            --template-file "$TEMPLATE" \
             --stack-name "$STACK" \
             --parameter-overrides "${parameters[@]}" \
             --capabilities CAPABILITY_NAMED_IAM \
@@ -664,6 +707,14 @@ jobs:
           else
             jq -n --slurpfile global "$ENV_DIR/global.json" \
               '$global[0].Parameters | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/lambda-params.json"
+          fi
+          if [[ "$TARGET_ENV" != dev ]]; then
+            REVENUECAT_SECRET_ARN=$(aws cloudformation list-exports --region us-east-1 \
+              --query "Exports[?Name=='crimrhyth-shared-RevenueCatSecretArn'].Value | [0]" --output text)
+            if [[ -z "$REVENUECAT_SECRET_ARN" || "$REVENUECAT_SECRET_ARN" == None ]]; then
+              echo "::error::Deploy staging to create the shared RevenueCat secret first."
+              exit 1
+            fi
           fi
           jq --arg bucket "$ARTIFACT_BUCKET" --arg key "$ARTIFACT_KEY" --arg billing "$REVENUECAT_SECRET_ARN" \
             '. + [{ParameterKey:"ArtifactBucket",ParameterValue:$bucket},{ParameterKey:"ArtifactKey",ParameterValue:$key}]
