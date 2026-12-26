@@ -44,7 +44,7 @@ test("Grace keeps both original corners over the line art, and Gothic tints the 
   assert.match(gothic, /data-tint="0\.2126 /);
 });
 
-test("month grid uses one ovulation flower, an explicit forecast outline, and a border-only follicular marker", () => {
+test("month grid uses one ovulation flower, an explicit forecast outline, and no follicular marker", () => {
   const source = readFileSync("components/CalendarDayVisual.tsx", "utf8");
   const exports = {};
   const view = ({ style, children }) => React.createElement("div", { style: Object.assign({}, ...[style].flat()) }, children);
@@ -53,6 +53,7 @@ test("month grid uses one ovulation flower, an explicit forecast outline, and a 
   }).outputText, { exports, require(name) {
     if (name === "react/jsx-runtime") return require(name);
     if (name === "react-native") return { View: view, StyleSheet: { absoluteFill: {} } };
+    if (name === "@/utils/cycle") return { mixColor: (_, __, amount) => { assert.equal(amount, 0.35); return "#123456"; } };
     if (name === "./CycleMarkers") return {
       DropMarker: ({ outline, outlineWidth }) => React.createElement("i", { "data-outline": outline, "data-width": outlineWidth }),
       FlowerMarker: () => React.createElement("i", { "data-flower": true }),
@@ -66,6 +67,7 @@ test("month grid uses one ovulation flower, an explicit forecast outline, and a 
   assert.doesNotMatch(markup({ kind: "menstrual", estimated: false }), /data-outline=/);
   assert.equal((markup({ kind: "ovulation", estimated: true }).match(/data-flower=/g) ?? []).length, 1);
   const follicular = markup({ phase: "follicular", estimated: false });
-  assert.match(follicular, /border-color:#ffe4e0/);
+  assert.doesNotMatch(follicular, /border-color:/);
   assert.doesNotMatch(follicular, /background-color:/);
+  assert.match(markup({ phase: "luteal", estimated: false }), /background-color:#123456/);
 });

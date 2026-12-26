@@ -228,9 +228,7 @@ export function CalendarGrid({
                           : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
-                        : phase === "follicular"
-                          ? c.calendarFollicular
-                          : c.calendarSurface
+                        : c.calendarSurface
                   }
                   surface={c.calendarSurface}
                   border={c.calendarInk}

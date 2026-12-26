@@ -87,6 +87,7 @@ jobs:
               - 'infra/overrides/${{ matrix.environment }}/global.json'
               - 'infra/overrides/${{ matrix.environment }}/secrets.json'
             cognito-base:
+              - 'infra/overrides/shared/email.json'
               - 'infra/templates/cognito-base.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
               - 'infra/overrides/${{ matrix.environment }}/cognito-base.json'
@@ -97,7 +98,7 @@ jobs:
             ses:
               - 'infra/templates/ses.yml'
               - 'infra/overrides/${{ matrix.environment }}/global.json'
-              - 'infra/overrides/${{ matrix.environment }}/ses.json'
+              - 'infra/overrides/shared/email.json'
             lambda:
               - 'infra/templates/lambda.yml'
               - 'infra/templates/database-migrator.yml'
@@ -355,8 +356,8 @@ jobs:
             exit 1
           fi
           ENV_DIR="infra/overrides/$TARGET_ENV"
-          jq -n --slurpfile global "$ENV_DIR/global.json" --slurpfile specific "$ENV_DIR/cognito-base.json" \
-            '($global[0].Parameters + $specific[0].Parameters) | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/cognito-base-params.json"
+          jq -n --slurpfile global "$ENV_DIR/global.json" --slurpfile specific "$ENV_DIR/cognito-base.json" --slurpfile email infra/overrides/shared/email.json \
+            '($global[0].Parameters + $specific[0].Parameters + $email[0].Parameters) | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/cognito-base-params.json"
           USE_SES=$(jq -r '.[] | select(.ParameterKey=="UseSesEmail") | .ParameterValue' "$RUNNER_TEMP/cognito-base-params.json")
           if [[ "$USE_SES" == "true" ]]; then
             SENDER=$(jq -r '.[] | select(.ParameterKey=="SenderEmail") | .ParameterValue' "$RUNNER_TEMP/cognito-base-params.json")
@@ -401,19 +402,9 @@ jobs:
             exit 1
           fi
           ENV_DIR="infra/overrides/$TARGET_ENV"
-          if [[ -s "$ENV_DIR/ses.json" ]]; then
-            jq -n --slurpfile global "$ENV_DIR/global.json" --slurpfile specific "$ENV_DIR/ses.json" \
-              '($global[0].Parameters + $specific[0].Parameters) | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/ses-params.json"
-          else
-            jq -n --slurpfile global "$ENV_DIR/global.json" \
-              '$global[0].Parameters | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/ses-params.json"
-          fi
-          for key in "SenderEmail"; do
-            if ! jq -e --arg key "$key" 'any(.[]; .ParameterKey == $key and (.ParameterValue | length > 0))' "$RUNNER_TEMP/ses-params.json" >/dev/null; then
-              echo "::notice::SKIP $STACK: required $key is not configured in the environment overrides."
-              exit 0
-            fi
-          done
+          jq -n --slurpfile global "$ENV_DIR/global.json" --slurpfile email infra/overrides/shared/email.json \
+            '($global[0].Parameters + $email[0].Parameters) | to_entries | map({ParameterKey: .key, ParameterValue: (.value | tostring)})' > "$RUNNER_TEMP/ses-params.json"
+          jq -e 'any(.[]; .ParameterKey == "SenderEmail" and (.ParameterValue | length > 0))' "$RUNNER_TEMP/ses-params.json" >/dev/null
           mapfile -t parameters < <(jq -r '.[] | "\(.ParameterKey)=\(.ParameterValue)"' "$RUNNER_TEMP/ses-params.json")
           echo "Deploying $STACK using infra/templates/ses.yml"
           aws cloudformation deploy \

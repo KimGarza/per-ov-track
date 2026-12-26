@@ -12,7 +12,11 @@ test('staging pushes can deploy infrastructure and DB migrations while tests sta
   assert.deepEqual(workflow('deploy-db').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.paths, ['server/api/migrations/[0-9][0-9][0-9]_*.sql']);
   assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
-  const infraPush = workflow('deploy-infra').on.push;
+  const deploy = workflow('deploy-infra');
+  const billing = deploy.jobs['deploy-infra'].steps.find(step => step.name.startsWith('Verify RevenueCat'));
+  assert.equal(deploy.on.workflow_dispatch.inputs.verify_stage_billing.default, false);
+  assert.match(billing.if, /github\.event_name == 'workflow_dispatch' && inputs\.verify_stage_billing == true/);
+  const infraPush = deploy.on.push;
   assert.deepEqual(infraPush.branches, ['dev', 'stage']);
   assert.ok(infraPush.paths.includes('.github/workflows/deploy-infra.yml'));
   assert.ok(infraPush.paths.includes('server/api/**'));
@@ -33,12 +37,29 @@ test('stage owns shared secret shells while dev and nondev keep separate databas
   assert.doesNotMatch(read('nondev-secrets'), /GoogleLoginSecret|AppleLoginSecret/);
   assert.match(read('nondev-secrets'), /GenerateSecretString:/);
   assert.match(read('nondev-cognito-finalize'), /crimrhyth\/shared\/apple/);
+  const email = JSON.parse(fs.readFileSync('infra/overrides/shared/email.json', 'utf8')).Parameters;
+  assert.ok(email.SenderEmail);
+  assert.match(infra.steps.find(s => s.name.startsWith('Deploy ses')).run, /infra\/overrides\/shared\/email\.json/);
+  assert.match(infra.steps.find(s => s.name.startsWith('Deploy cognito-base')).run, /infra\/overrides\/shared\/email\.json/);
   assert.match(read('cognito-finalize'), /crimrhyth\/\$\{env\}\/apple/);
   for (const env of ['stage', 'prod']) {
     const parameters = name => JSON.parse(fs.readFileSync(`infra/overrides/${env}/${name}.json`, 'utf8')).Parameters;
     assert.equal(parameters('global').env, env);
     assert.ok(parameters('cognito-finalize').CallbackUrl);
     assert.equal(parameters('cognito-finalize').LocalWebCallbackUrl, undefined);
-    assert.ok(parameters('ses').SenderEmail);
+    assert.equal(parameters('cognito-base').SenderEmail, undefined);
+  }
+});
+
+test('EAS maps each store profile to its own environment without a GitHub deploy workflow', () => {
+  const { build } = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
+  for (const [profile, environment, appEnv] of [
+    ['store-development', 'development', 'dev'],
+    ['store-staging', 'preview', 'stage'],
+    ['production', 'production', 'prod'],
+  ]) {
+    const config = build[profile];
+    assert.equal(config.environment, environment);
+    assert.equal(config.env?.EXPO_PUBLIC_APP_ENV ?? build[config.extends].env.EXPO_PUBLIC_APP_ENV, appEnv);
   }
 });

@@ -58,9 +58,7 @@ export function DayVisual({
         top: `${(100 - size) / 2}%`,
       }}
     >
-      {key === "fill" && phase === "follicular" && !kind
-        ? <View style={[StyleSheet.absoluteFill, { borderRadius: 100, borderWidth: 1.3, borderColor: color }]} />
-        : shape(color, key === "fill" ? periodOutline : undefined)}
+      {shape(color, key === "fill" ? periodOutline : undefined)}
     </View>
   );
   return (
@@ -74,7 +72,7 @@ export function DayVisual({
           {layer(91, surface, "selection-gap")}
         </>
       )}
-      {(kind || phase) && layer(estimated ? 73 : 82, fill, "fill")}
+      {(kind || phase === "luteal") && layer(estimated ? 73 : 82, fill, "fill")}
       {kind === "ovulation" && fertileOutline && <View style={{ position: "absolute", inset: "23%" }}><FlowerMarker color={fertileOutline} outlined /></View>}
       {phase === "luteal" && !kind && (
         <MoonDisc progress={progress} fill={fill} border={border} />
@@ -123,7 +121,7 @@ export function MoonDisc({
               height: "3.7%",
               left: `${(left + 1) * 50}%`,
               width: `${Math.max(0, right - left) * 50}%`,
-              backgroundColor: mixColor(fill, border, 0.17),
+              backgroundColor: mixColor(fill, border, 0.35),
             }}
           />
         );
@@ -147,7 +145,7 @@ export function CalendarLegend() {
             <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={13} />
             <FlowerMarker color={estimated ? mixColor(c.calendarFertile, c.calendarSurface, ovulationMarkerTint) : c.calendarFertile} size={13} />
             <View style={{ width: 13, height: 13 }}>
-              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarInk} />
+              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={c.calendarInk} />
             </View>
             <Text style={s.legendText}>{estimated ? "Estimated" : "Logged"}</Text>
           </View>
