@@ -14,6 +14,11 @@ on:
       - 'scripts/verify-api-artifact.mjs'
 
   workflow_dispatch:
+    inputs:
+      verify_stage_billing:
+        description: Verify RevenueCat against the staging test customer
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -777,7 +782,10 @@ jobs:
           echo "SUCCESS: API Lambda connected with the restricted PostgreSQL login."
 
       - name: Verify RevenueCat environment and test fixture
-        if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true') && (matrix.environment != 'dev' || vars.REVENUECAT_TEST_CUSTOMER_ID != '')
+        if: >-
+          (matrix.environment == 'dev' || steps.database.outputs.ready == 'true') &&
+          (matrix.environment != 'dev' || vars.REVENUECAT_TEST_CUSTOMER_ID != '') &&
+          (matrix.environment != 'stage' || (github.event_name == 'workflow_dispatch' && inputs.verify_stage_billing == true))
         shell: bash
         env:
           TARGET_ENV: ${{ matrix.environment }}
