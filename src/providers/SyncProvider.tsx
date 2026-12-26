@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useState,
@@ -58,9 +59,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const { canEnter, access } = useSubscription();
   const canSync = termsAccepted && (canEnter || access?.active === true);
   const account = profile?.sub;
-  const [store, setStore] = useState<Store | null>(null),
+  const [snapshot, setSnapshot] = useState<{ account?: string; store: Store | null }>(),
     [status, setStatus] = useState("loading"),
     [error, setError] = useState("");
+  const ownsSnapshot = !!account && !!snapshot && snapshot.account === account;
+  const store = ownsSnapshot ? snapshot.store : null;
+  const setStore = useCallback((next: Store | null) => setSnapshot({ account, store: next }), [account]);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryLatest = useRef<() => Promise<RetryResult>>(async () => ({
     outcome: "skipped",
@@ -74,10 +78,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [store]);
   const initializeRef = useRef<() => Promise<boolean>>(async () => false);
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
-  useEffect(() => {
+  useLayoutEffect(() => {
     let active = true;
     const lifecycle = generation;
     const attempt = ++lifecycle.current;
+    busy.current = false;
+    failureCount.current = 0;
+    storeRef.current = null;
     const read = async () => {
       if (account) {
         const s = await load(account);
@@ -199,16 +206,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (lifecycle.current === attempt) lifecycle.current++;
       unsubscribe();
     };
-  }, [account]);
+  }, [account, setStore]);
   const retry = useCallback(async () => {
     if (!account || !session || !base || !canSync || busy.current)
       return { outcome: "skipped" as const };
+    const attempt = generation.current;
     if (!storeRef.current && !(await initializeRef.current()))
       return {
         outcome: "failed" as const,
         message: "Saved records could not be loaded.",
       };
-    const attempt = generation.current;
+    if (attempt !== generation.current || busy.current) return { outcome: "skipped" as const };
     busy.current = true;
     setStatus("syncing");
     try {
@@ -267,6 +275,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             await removeAccountStore(account).catch(() => reportError("deleted-account-storage", Error("Cleanup failed")));
           } else if (e.code === "TERMS_REQUIRED") requireTerms(true);
         }
+        if (attempt !== generation.current) return { outcome: "skipped" as const };
         reportError(
           "sync-worker",
           e,
@@ -302,9 +311,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         message: e instanceof Error ? e.message : "Sync unavailable",
       };
     } finally {
-      busy.current = false;
+      if (attempt === generation.current) busy.current = false;
     }
-  }, [account, session, base, canSync, requireTerms]);
+  }, [account, session, base, canSync, requireTerms, setStore]);
   useEffect(() => {
     retryLatest.current = retry;
   }, [retry]);
@@ -367,7 +376,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         throw e;
       }
     },
-    [account, retry, canEnter],
+    [account, retry, canEnter, setStore],
   );
   const resolve = useCallback(
     async (key: string, choice: "local" | "remote") => {
@@ -380,7 +389,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setStore(s);
       void retry();
     },
-    [account, retry, canEnter],
+    [account, retry, canEnter, setStore],
   );
   const reset = useCallback(
     async (range: unknown) => {
@@ -396,11 +405,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       );
       if (attempt === generation.current) setStore(s);
     },
-    [account, session, base, canEnter],
+    [account, session, base, canEnter, setStore],
   );
   return (
     <Context.Provider
-      value={{ store, status, error, write, retry, resolve, reset }}
+      value={{ store, status: ownsSnapshot ? status : "loading", error: ownsSnapshot ? error : "", write, retry, resolve, reset }}
     >
       {children}
     </Context.Provider>

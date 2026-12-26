@@ -23,6 +23,22 @@ function readCursor(encoded) {
 export async function exportAccountPage(db, sub, encodedCursor) {
   const cursor = readCursor(encodedCursor);
   if (!cursor) return { status: 400, body: { error: 'Invalid export cursor' } };
+  // Pages reflect current data. Each individual page uses one consistent snapshot.
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const page = await readAccountPage(client, sub, cursor);
+    await client.query('COMMIT');
+    return page;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function readAccountPage(db, sub, cursor) {
   const account = (await db.query(
     'SELECT id,email,display_name,avatar,created_at FROM users WHERE cognito_sub=$1', [sub],
   )).rows[0];

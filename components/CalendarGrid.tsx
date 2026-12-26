@@ -9,6 +9,7 @@ import { Text } from "@/components/Themed";
 import { calendarMarkerColors } from "@/constants/Theme";
 import {
   mixColor,
+  ovulationMarkerTint,
   otherSymptoms,
   dateKey,
   type CycleObservation,
@@ -134,7 +135,7 @@ export function CalendarGrid({
               : richPeriodShades
                 ? botanicalPeriodColor(fill, amount)
                 : estimated
-                  ? mixColor(fill, c.calendarSurface, theme.opacity.predictionBlend)
+                  ? mixColor(fill, c.calendarSurface, ovulationMarkerTint)
                   : period && amount ? bleedingColor(amount, fill) : fill;
           const phase = !kind && (datePicker || !inRange) ? phases[key] : undefined;
           const isToday = key === today;
@@ -220,7 +221,11 @@ export function CalendarGrid({
                   predictedOutlineWidth={theme.calendar.predictedPeriodOutlineWidth}
                   fill={
                     kind
-                      ? historical && !richPeriodShades && !(period && estimated) ? mixColor(displayFill, calendarMarkerColors.historical, 0.7) : displayFill
+                      ? historical && !estimated && kind === "ovulation"
+                        ? mixColor(displayFill, calendarMarkerColors.historical, ovulationMarkerTint)
+                        : historical && period && !richPeriodShades && !estimated
+                          ? mixColor(displayFill, calendarMarkerColors.historical, 0.7)
+                          : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
                         : phase === "follicular"

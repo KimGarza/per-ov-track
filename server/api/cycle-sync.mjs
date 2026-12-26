@@ -1,3 +1,4 @@
+import { legacyCycleWritable } from './legacy-cycle-write.mjs';
 import { isCalendarDate } from './reset-range.mjs';
 import { randomUUID } from 'node:crypto';
 const response = (statusCode, body) => ({ statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) });
@@ -7,6 +8,10 @@ export async function handleCycleSync(db, userSub, method, body) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    if (method === 'POST' && !await legacyCycleWritable(client, userSub)) {
+      await client.query('ROLLBACK');
+      return response(409, { error: 'APP_UPDATE_REQUIRED' });
+    }
     const user = await client.query('SELECT id FROM users WHERE cognito_sub=$1', [userSub]);
     if (!user.rows.length) { await client.query('ROLLBACK'); return response(404, { error: 'Account not initialized' }); }
     const userId = user.rows[0].id;

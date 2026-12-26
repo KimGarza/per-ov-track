@@ -52,7 +52,7 @@ async function fixture() {
     baseRevision,
     generation,
   });
-  return { db, uid, invoke, put };
+  return { db, adapter, uid, invoke, put };
 }
 
 test("journal backfill preserves existing pages and reserves unique numbers across edits and cycle clears", async () => {
@@ -440,7 +440,7 @@ test("large multilingual diary histories complete delta sync, snapshot restore, 
     });
     const { exportAccountPage } = await import("../server/api/account-export.mjs");
     const exported = await collect(async (cursor) => {
-      const { status, body } = await exportAccountPage(f.db, "one", cursor);
+      const { status, body } = await exportAccountPage(f.adapter, "one", cursor);
       assert.equal(status, 200);
       return { rows: body.documents, next: body.nextCursor, envelope: body };
     });
@@ -633,6 +633,34 @@ test("clear all tracking preserves journal pages and closed pregnancy reports", 
     assert.equal(kept.diary, "Keep this page");
     for (const field of ["kind", "notes", "reflection", "mood"]) assert.equal(kept[field], undefined);
     assert.deepEqual(snapshot.documents.find(doc => doc.key === "settings").value.pregnancyReports, { "2026-10-07": historic });
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("legacy writes stop at the unified handoff and exports read in one snapshot", async () => {
+  const f = await fixture();
+  try {
+    const queries = [];
+    const db = { connect: async () => ({
+      query(sql, params) { queries.push(sql); return f.db.query(sql, params); },
+      release() {},
+    }) };
+    const { legacyCycleWrite } = await import("../server/api/legacy-cycle-write.mjs");
+    const { handleCycleSync } = await import("../server/api/cycle-sync.mjs");
+    const { exportAccountPage } = await import("../server/api/account-export.mjs");
+    assert.ok(await legacyCycleWrite(db, "one", client => client.query(
+      "INSERT INTO user_preferences(user_id,theme) VALUES($1,'grace')", [f.uid],
+    )));
+    assert.match(queries[1], /pg_advisory_xact_lock/);
+    assert.match(queries[2], /sync_accounts/);
+    assert.equal((await f.invoke("GET", {})).status, 200);
+    assert.equal(await legacyCycleWrite(db, "one", () => assert.fail("legacy write after handoff")), null);
+    assert.equal((await handleCycleSync(db, "one", "POST", {})).statusCode, 409);
+    queries.length = 0;
+    assert.equal((await exportAccountPage(db, "one")).status, 200);
+    assert.equal(queries[0], "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    assert.equal(queries.at(-1), "COMMIT");
   } finally {
     await f.db.close();
   }

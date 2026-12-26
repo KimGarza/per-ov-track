@@ -6,6 +6,7 @@ const resetMessage = 'That code is incorrect, expired, or already used. Request 
 const digest = (secret, kind, value) =>
   createHmac('sha256', secret).update(JSON.stringify([kind, value])).digest('hex');
 const deny = () => ({ status: 400, body: { error: resetMessage } });
+const uncertain = () => ({ status: 409, body: { error: 'The password change could not be confirmed. Try signing in with your new password or request a new code.' } });
 const success = (body) => ({ status: 200, body });
 const limited = retryAfterSeconds => ({
   status: 429, body: { error: 'Too many requests. Please try again later.', retryAfterSeconds },
@@ -41,6 +42,7 @@ async function reserveCode(db, { emailKey, cooldownKey, deliveryKey, identity, c
     const { rows: [activeGrant] } = await client.query(
       `SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))))::int AS "retryAfterSeconds"
        FROM auth_password_resets WHERE email_key=$1 AND grant_digest IS NOT NULL AND expires_at>clock_timestamp()
+         AND (completion_started_at IS NULL OR completion_started_at>clock_timestamp()-INTERVAL '1 minute')
        FOR UPDATE`, [emailKey],
     );
     if (activeGrant) {
@@ -57,8 +59,9 @@ async function reserveCode(db, { emailKey, cooldownKey, deliveryKey, identity, c
       `INSERT INTO auth_password_resets(email_key,username,subject,code_digest,expires_at,purpose)
        VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes',$5)
        ON CONFLICT(email_key) DO UPDATE SET username=EXCLUDED.username,subject=EXCLUDED.subject,
-         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,attempts=0,expires_at=EXCLUDED.expires_at
+         code_digest=EXCLUDED.code_digest,purpose=EXCLUDED.purpose,grant_digest=NULL,completion_started_at=NULL,attempts=0,expires_at=EXCLUDED.expires_at
        WHERE auth_password_resets.grant_digest IS NULL OR auth_password_resets.expires_at<=clock_timestamp()
+         OR auth_password_resets.completion_started_at<=clock_timestamp()-INTERVAL '1 minute'
        RETURNING 1`, [emailKey, identity.username, identity.sub, codeDigest, purpose],
     );
     if (!rows.length) {
@@ -130,10 +133,11 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
 
     const client = await db.connect();
     let resetLock;
+    let dispatched = false;
     try {
       await client.query('BEGIN');
       const findReset = (lock = false) => client.query(
-        `SELECT r.email_key,r.username,r.subject,COALESCE(u.cognito_sub,r.subject) AS account_sub
+        `SELECT r.email_key,r.username,r.subject,r.completion_started_at,COALESCE(u.cognito_sub,r.subject) AS account_sub
          FROM auth_password_resets r
          LEFT JOIN user_identities i ON i.provider='cognito' AND i.provider_subject=r.subject
          LEFT JOIN users u ON u.id=i.user_id
@@ -146,7 +150,11 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
         await client.query('ROLLBACK');
         return deny();
       }
-      if (purpose === 'reset') {
+      if (candidate.completion_started_at) {
+        await client.query('ROLLBACK');
+        return uncertain();
+      }
+      {
         const { rows: [lock] } = await client.query(
           'SELECT pg_try_advisory_lock(hashtextextended($1, 20261215)) AS acquired', [candidate.account_sub],
         );
@@ -167,6 +175,10 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
       if (!reset) {
         await client.query('ROLLBACK');
         return deny();
+      }
+      if (reset.completion_started_at) {
+        await client.query('ROLLBACK');
+        return uncertain();
       }
       let previousCutoff;
       const restoreCutoff = async () => {
@@ -190,16 +202,18 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
            ON CONFLICT(cognito_sub) DO UPDATE SET reset_at=GREATEST(auth_password_reset_cutoffs.reset_at,EXCLUDED.reset_at)`,
           [candidate.account_sub],
         );
-        await client.query('COMMIT');
-        await client.query('BEGIN');
-        await lockAccountLifecycle(client, candidate.account_sub);
-        reset = await lockedReset();
-        if (!reset) {
-          if (!await hasDeletionRecord(client, candidate.account_sub)) await restoreCutoff();
-          await client.query('COMMIT');
-          return deny();
-        }
       }
+      await client.query('UPDATE auth_password_resets SET completion_started_at=clock_timestamp() WHERE email_key=$1', [reset.email_key]);
+      await client.query('COMMIT');
+      await client.query('BEGIN');
+      await lockAccountLifecycle(client, candidate.account_sub);
+      reset = await lockedReset();
+      if (!reset) {
+        if (purpose === 'reset' && !await hasDeletionRecord(client, candidate.account_sub)) await restoreCutoff();
+        await client.query('COMMIT');
+        return deny();
+      }
+      dispatched = true;
       const result = await setPassword(reset.username, reset.subject, email, password, purpose);
       if (purpose === 'reset') {
         if (!result.updated) await restoreCutoff();
@@ -209,6 +223,7 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
         );
       }
       if (!result.updated) {
+        await client.query('UPDATE auth_password_resets SET completion_started_at=NULL WHERE email_key=$1', [reset.email_key]);
         await client.query('COMMIT');
         return result.invalidPassword
           ? { status: 422, body: { error: 'Choose a different password that meets the requirements.' } }
@@ -218,7 +233,8 @@ export async function handlePasswordRecovery({ action, body, ip, account, db, se
       await client.query('COMMIT');
       return success({ updated: true });
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
+      if (dispatched) return uncertain();
       throw error;
     } finally {
       if (resetLock) {

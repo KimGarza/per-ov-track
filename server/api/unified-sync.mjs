@@ -1,3 +1,4 @@
+import { lockAccountLifecycle } from "./account-deletion.mjs";
 import { clearPregnancyCalendar } from "./pregnancy-calendar-reset.mjs";
 import { updateDeviceVault } from "./journal-device-vault.mjs";
 import { journalAddress, journalVault, migrateLegacyJournal,
@@ -112,6 +113,7 @@ export async function handleUnifiedSync(db, sub, method, input, accountJournalKe
   const c = await db.connect();
   try {
     await c.query("BEGIN");
+    await lockAccountLifecycle(c, sub);
     const u = await c.query("SELECT id FROM users WHERE cognito_sub=$1", [sub]);
     if (!u.rows.length) {
       await c.query("ROLLBACK");

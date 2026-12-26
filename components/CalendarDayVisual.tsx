@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { DropMarker, FlowerMarker } from "./CycleMarkers";
-import { mixColor, type CycleKind, type EstimatedPhase } from "@/utils/cycle";
+import { mixColor, ovulationMarkerTint, type CycleKind, type EstimatedPhase } from "@/utils/cycle";
 import { calendarGridStyles, calendarTodayDotSize as todayDotSize } from "./calendarGridStyles";
 
 export function DayVisual({
@@ -145,7 +145,7 @@ export function CalendarLegend() {
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
             <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={13} />
-            <FlowerMarker color={shade(c.calendarFertile)} size={13} />
+            <FlowerMarker color={estimated ? mixColor(c.calendarFertile, c.calendarSurface, ovulationMarkerTint) : c.calendarFertile} size={13} />
             <View style={{ width: 13, height: 13 }}>
               <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={estimated ? c.calendarSurface : c.calendarInk} />
             </View>

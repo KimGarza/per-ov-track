@@ -14,6 +14,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
     const emails = [];
     const updates = [];
     let ambiguous = true;
+    let providerCalls = 0;
     let rejected = false;
     let deliveryFailure = false;
     let allowsEnrollment = true;
@@ -30,6 +31,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
         emails.push(email);
       },
       setPassword: async (...args) => {
+        providerCalls++;
         if (rejected) return { invalidPassword: true };
         if (ambiguous) throw new Error('Cognito response timed out');
         updates.push(args);
@@ -75,12 +77,18 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.equal((await query('SELECT * FROM auth_password_reset_cutoffs')).rows.length, 0,
       'Cognito rejection should leave existing sessions usable');
     rejected = false;
-    await assert.rejects(request('complete', { email: address, grant, password: validPassword }), /timed out/);
+    assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 409);
     const pending = await query(`SELECT isfinite(reset_at) AND reset_at > NOW()
       AND reset_at <= NOW()+INTERVAL '1 minute' AS bounded FROM auth_password_reset_cutoffs`);
     assert.equal(pending.rows[0].bounded, true);
     ambiguous = false;
-    assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 200);
+    assert.equal((await request('complete', { email: address, grant, password: validPassword })).status, 409);
+    assert.equal(providerCalls, 2, 'a retry never calls Cognito twice after an uncertain result');
+    await query("UPDATE auth_password_resets SET completion_started_at=NOW()-INTERVAL '2 minutes'");
+    await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second' WHERE expires_at < NOW()+INTERVAL '61 seconds'");
+    assert.equal((await request('start', {}, true)).body.requested, true);
+    const fresh = await request('verify', { email: address, code: emails.at(-1).code });
+    assert.equal((await request('complete', { email: address, grant: fresh.body.grant, password: validPassword })).status, 200);
     const cutoff = await query('SELECT cognito_sub FROM auth_password_reset_cutoffs');
     assert.deepEqual(cutoff.rows, [{ cognito_sub: account.sub }]);
     assert.deepEqual(updates, [['native-user', 'native-sub', address, validPassword, 'reset']]);
@@ -90,7 +98,7 @@ test('recovery limits requests and requires a verified, single-use grant before 
     assert.ok(immediateChange.body.retryAfterSeconds > 0 && immediateChange.body.retryAfterSeconds <= 60);
     await query("UPDATE auth_recovery_limits SET expires_at=NOW()-INTERVAL '1 second' WHERE expires_at < NOW()+INTERVAL '61 seconds'");
     assert.deepEqual(await request('start', {}, true), { status: 200, body: { requested: true } });
-    assert.equal(emails.length, 3);
+    assert.equal(emails.length, 4);
 
     await query("UPDATE auth_password_resets SET expires_at=NOW()-INTERVAL '1 second'");
     await cleanPasswordRecovery({ query });
