@@ -5,13 +5,16 @@ const YAML = require('yaml');
 
 const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 
-test('only the three required workflows are installed and only dev has push triggers', () => {
+test('only infrastructure has a staging push trigger', () => {
   const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
   assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'tests.yml']);
-  for (const name of ['deploy-db', 'deploy-infra', 'tests'])
+  for (const name of ['deploy-db', 'tests'])
     assert.deepEqual(workflow(name).on.push.branches, ['dev']);
   assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
-  assert.ok(workflow('deploy-infra').on.push.paths.includes('server/api/**'));
+  const infraPush = workflow('deploy-infra').on.push;
+  assert.deepEqual(infraPush.branches, ['dev', 'stage']);
+  assert.ok(infraPush.paths.includes('.github/workflows/deploy-infra.yml'));
+  assert.ok(infraPush.paths.includes('server/api/**'));
   assert.ok(!workflow('deploy-infra').on.push.paths.includes('src/**'));
   assert.equal(workflow('deploy-db').on.workflow_dispatch.inputs.operation.default, 'check');
   assert.deepEqual(workflow('deploy-db').on.workflow_dispatch.inputs.operation.options, ['check', 'apply']);

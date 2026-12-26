@@ -1,13 +1,13 @@
 name: Deploy Environment Infra
 
-
 on:
   push:
     branches:
       - dev
-      # - stage
+      - stage
       # - prod
     paths:
+      - '.github/workflows/deploy-infra.yml'
       - 'server/api/**'
       - 'infra/**'
       - 'scripts/package-api.sh'
