@@ -7,7 +7,7 @@ const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.y
 
 test('staging pushes can deploy infrastructure and DB migrations while tests stay on dev', () => {
   const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
-  assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'tests.yml']);
+  assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'dev-eas-once.yml', 'tests.yml']);
   assert.deepEqual(workflow('tests').on.push.branches, ['dev']);
   assert.deepEqual(workflow('deploy-db').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.paths, ['server/api/migrations/[0-9][0-9][0-9]_*.sql']);
