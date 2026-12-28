@@ -54,12 +54,14 @@ export const createCalendarScreenStyles = (theme: Theme, width: number) => {
     headerNotice: { flex: 1, minWidth: 0, textAlign: "center", fontStyle: "italic", fontSize: 11 },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
     calendar: {
+      marginHorizontal: width < 520 ? -Math.ceil(theme.spacing.sm / 2) : 0,
+      boxShadow: "none",
       paddingHorizontal: 0,
       paddingTop: theme.spacing.xs,
       paddingBottom: theme.spacing.md,
     },
     calendarContent: { paddingBottom: theme.spacing.xs },
-    gridContent: { marginHorizontal: theme.spacing.md },
+    gridContent: { marginHorizontal: width < 520 ? theme.spacing.xs : theme.spacing.md },
     agenda: { paddingTop: theme.spacing.xs, paddingHorizontal: theme.spacing.md },
     verse: {
       flexDirection: "row",

@@ -300,7 +300,9 @@ export default function HomeScreen() {
               >
                 <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <VelvetSurface rounded />
+                  {/* Calendar outer frame. Restore this contour to bring back the double border.
                   <CardContour strengthened />
+                  */}
                   <CalendarArtwork />
                   {calendarMoonlight}
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
