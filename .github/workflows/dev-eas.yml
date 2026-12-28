@@ -1,0 +1,49 @@
+name: Queue dev EAS builds
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/dev-eas.yml'
+      - 'app.config.js'
+      - 'app.json'
+      - 'assets/**'
+      - 'components/**'
+      - 'constants/**'
+      - 'data/**'
+      - 'eas.json'
+      - 'hooks/**'
+      - 'metro.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'plugins/**'
+      - 'src/**'
+      - 'utils/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-eas-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/dev'
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.3'
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Queue dev store builds
+        run: eas build --platform all --profile store-development --non-interactive --no-wait
