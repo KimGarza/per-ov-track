@@ -5,13 +5,13 @@ const YAML = require('yaml');
 
 const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 
-test('staging pushes can deploy infrastructure and DB migrations while tests stay on dev', () => {
+test('staging pushes can deploy infrastructure and DB migrations with CI on both dev and stage', () => {
   const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
-  assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'tests.yml']);
-  assert.deepEqual(workflow('tests').on.push.branches, ['dev']);
+  assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'dev-eas.yml', 'tests.yml']);
+  assert.deepEqual(workflow('tests').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.paths, ['server/api/migrations/[0-9][0-9][0-9]_*.sql']);
-  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
+  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev', 'stage']);
   const deploy = workflow('deploy-infra');
   const billing = deploy.jobs['deploy-infra'].steps.find(step => step.name.startsWith('Verify RevenueCat'));
   assert.equal(deploy.on.workflow_dispatch.inputs.verify_stage_billing.default, false);
@@ -51,7 +51,7 @@ test('stage owns shared secret shells while dev and nondev keep separate databas
   }
 });
 
-test('EAS maps each store profile to its own environment without a GitHub deploy workflow', () => {
+test('EAS maps each store profile to its own environment and queues automated builds for dev only', () => {
   const { build } = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
   for (const [profile, environment, appEnv] of [
     ['store-development', 'development', 'dev'],
@@ -62,4 +62,14 @@ test('EAS maps each store profile to its own environment without a GitHub deploy
     assert.equal(config.environment, environment);
     assert.equal(config.env?.EXPO_PUBLIC_APP_ENV ?? build[config.extends].env.EXPO_PUBLIC_APP_ENV, appEnv);
   }
+});
+
+test('EAS automation requires the dev ref and queues dev builds without submitting', () => {
+  const eas = workflow('dev-eas');
+  assert.deepEqual(eas.on.push.branches, ['dev']);
+  assert.equal(eas.jobs.build.if, "github.ref == 'refs/heads/dev'");
+  assert.equal(eas.jobs.build.environment, 'dev');
+  const command = eas.jobs.build.steps.find(step => step.name === 'Queue dev store builds').run;
+  assert.match(command, /--profile store-development\b/);
+  assert.doesNotMatch(command, /--auto-submit|eas submit|eas update/);
 });

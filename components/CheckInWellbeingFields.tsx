@@ -111,21 +111,21 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
             key={mood}
             accessibilityRole="button"
             accessibilityLabel={`${mood} mood`}
-            accessibilityState={{ selected: entry.mood === mood }}
+            accessibilityState={{ selected: hasSymptom(entry.mood, mood) }}
             disabled={disabled}
             onPress={() =>
               setEntry((previous) => ({
                 ...previous,
-                mood: previous.mood === mood ? "" : mood,
+                mood: toggleSymptom(previous.mood, mood),
               }))
             }
             style={g.moodChoice}
           >
-            <FlowerMood mood={mood} selected={entry.mood === mood} />
+            <FlowerMood mood={mood} selected={hasSymptom(entry.mood, mood)} />
             <View
               style={[
                 g.moodLabel,
-                entry.mood === mood && {
+                hasSymptom(entry.mood, mood) && {
                   backgroundColor: theme.colors.roseWash,
                 },
               ]}
@@ -146,7 +146,7 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
       </Pressable>
       {(customMood ||
         (!!entry.mood &&
-          !moodOptions.some((mood) => mood === entry.mood))) && (
+          entry.mood.split(",").some(value => !moodOptions.some(mood => mood === value.trim())))) && (
         <ThemedInput
           accessibilityLabel="Mood"
           editable={!disabled}

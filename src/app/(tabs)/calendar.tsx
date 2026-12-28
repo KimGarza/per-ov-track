@@ -25,7 +25,6 @@ import { EditSheet } from "@/components/EditSheet";
 import {
   CardContour,
   CalendarArtwork,
-  monthFlourishWidth,
   OrnamentalDivider,
 } from "@/components/DecorativeFrame";
 import { FaithBackdrop, VelvetSurface } from "@/components/FaithBackdrop";
@@ -171,20 +170,11 @@ export default function HomeScreen() {
   const compactHeader = cardWidth < 400;
   const calendarHeaderInset = theme.spacing.lg;
   const titleInset = compactHeader ? Math.ceil(calendarHeaderInset * 0.7) : calendarHeaderInset;
-  const monthLabelLength = (view === "cycle" ? cycleTitle : month.toLocaleDateString("en-US", { month: "long", year: "numeric" })).length;
-  const arrowWidth = compactHeader ? theme.layout.touchTarget - 8 : theme.layout.touchTarget;
-  const flourishWidth = compactHeader ? monthFlourishWidth.compact : monthFlourishWidth.regular;
-  const availableMonthWidth = cardWidth - titleInset * 2 - arrowWidth * 2 - flourishWidth * 2 - 10;
-  const monthTitleSize = Math.min(
-    compactHeader ? theme.calendar.homeMonthMediumFontSize : theme.calendar.homeMonthFontSize,
-    Math.max(15, Math.floor(availableMonthWidth / (monthLabelLength * 0.52))),
-  );
+  const monthTitleSize = compactHeader ? theme.calendar.homeMonthMediumFontSize : theme.calendar.homeMonthFontSize;
   const bibleWidth = Math.min(188, Math.round(cardWidth * 0.29));
   const returnToToday = (
     <Pressable accessibilityRole="button" accessibilityLabel={view === "cycle" ? "Return to current cycle" : "Return to current month"} onPress={() => view === "cycle" ? setCycleFocus(undefined) : changeMonth(todayDate)} style={s.todayControl}>
-      <View style={s.todayLine} />
       <Text style={g.caption}>↺ Today</Text>
-      <View style={s.todayLine} />
     </Pressable>
   );
   const calendarHeader = (
@@ -192,7 +182,6 @@ export default function HomeScreen() {
       <MonthNavigation
         month={month}
         onChange={changeMonth}
-        onTitlePress={view === "cycle" ? undefined : () => setJumpOpen(true)}
         navigation={view === "cycle" ? {
           unit: "cycle", title: cycleTitle, subtitle: cycleSubtitle,
           previous: cycle?.previous ? () => moveCycle(cycle.previous!) : !cycle && previousAvailableCycle ? () => moveCycle(previousAvailableCycle.start) : undefined,
@@ -207,27 +196,33 @@ export default function HomeScreen() {
           titleSize: monthTitleSize,
           actionInset: calendarHeaderInset,
           titleInset,
+          notice: schedule.mode === "pending" || schedule.mode === "pregnancy" || schedule.mode === "postpartum"
+            ? <Text style={[g.caption, s.headerNotice]}>Pregnancy tracking · Cycle predictions paused</Text>
+            : view === "month" && !monthHasCycleData(data, schedule, month)
+              ? <Text style={[g.caption, s.headerNotice]}>No logged cycles</Text> : undefined,
           leading: (
-            <Pressable accessibilityRole="button" accessibilityLabel="Calendar view options" accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={s.calendarIcon}>
-              <SymbolView name={{ ios: "calendar.day.timeline.left", android: "event_note", web: "event_note" }} size={22} tintColor={theme.colors.rose} />
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={s.calendarIcon}>
+                <SymbolView name={{ ios: "calendar", android: "calendar_today", web: "calendar_today" }} size={23} tintColor={theme.colors.rose} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Change layout" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={s.calendarIcon}>
+                <SymbolView name={{ ios: "rectangle.split.2x1", android: "dashboard", web: "dashboard" }} size={23} tintColor={theme.colors.rose} />
+              </Pressable>
+            </View>
           ),
           trailing: (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              {returnToToday}
               {showPregnancy && <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => { setPregnancyFocus(undefined); setPregnancyOpen(true); }} hitSlop={6}>
                 <PregnancyIcon color={theme.colors.rose} size={22} />
               </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
-              <Text numberOfLines={1} style={[g.tagText, s.cycleDataLabel]}>Cycle data</Text>
               <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
             </Pressable>
             </View>
           ),
         }}
       />
-      {returnToToday}
-      {schedule.mode === "pending" && <Text style={[g.caption, s.predictionNotice]}>Predictions paused · possible pregnancy</Text>}
-      {schedule.mode === "pregnancy" && <Text style={[g.caption, s.predictionNotice]}>Pregnancy tracking · cycle predictions paused</Text>}
       {schedule.enabled && !!schedule.first && (schedule.stale || monthsAhead >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate without recent logs or farther ahead.</Text>
       )}
@@ -256,6 +251,8 @@ export default function HomeScreen() {
           <CalendarScreenHeader s={s} cardWidth={cardWidth} today={today}
             onVerse={() => setVerseOpen("verse")} onPrayer={() => setVerseOpen("prayer")}
             onJournal={() => router.push({ pathname: "/(tabs)/journal", params: { day: today } })} />
+          {expanded && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss change layout"
+            onPress={() => setExpanded(false)} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} />}
           {!ready ? (
             <View style={g.card}>
               <Text accessibilityLiveRegion="polite" style={g.body}>
@@ -290,25 +287,25 @@ export default function HomeScreen() {
                   dispatchView({ type: "select", value: option });
                 }} />}
               {view === "month" ? <CalendarSwipeArea
-                onPrevious={() =>
+                onPrevious={previousMonth ? () =>
                   changeMonth(
                     new Date(month.getFullYear(), month.getMonth() - 1, 1),
                   )
-                }
-                onNext={() =>
+                : undefined}
+                onNext={dateKey(month).slice(0, 7) + "-01" < lastMonth ? () =>
                   changeMonth(
                     new Date(month.getFullYear(), month.getMonth() + 1, 1),
                   )
-                }
+                : undefined}
               >
                 <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <VelvetSurface rounded />
+                  {/* Calendar outer frame. Restore this contour to bring back the double border.
                   <CardContour strengthened />
+                  */}
                   <CalendarArtwork />
                   {calendarMoonlight}
-                  <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={StyleSheet.absoluteFill} />
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
-                    {!monthHasCycleData(data, schedule, month) && <Text style={[g.caption, s.predictionNotice, { fontStyle: "italic" }]}>No logged cycles</Text>}
                     {calendarHeader}
                     <View style={s.gridContent}>
                       <CalendarGrid
@@ -325,9 +322,9 @@ export default function HomeScreen() {
                         selected={selected}
                         rowHeight={rowHeight}
                         historicalBefore={timeline.anchor}
-                        onBlankPress={() => setJumpOpen(true)}
                         onSelect={(day) => openDay(day)}
                         onLongSelect={longSelect}
+                        onBlankPress={() => setJumpOpen(true)}
                       />
                     </View>
                     <OrnamentalDivider />
@@ -357,7 +354,10 @@ export default function HomeScreen() {
         initial={month}
         {...dateBounds}
         onClose={() => setJumpOpen(false)}
-        onJump={changeMonth}
+        onJump={value => {
+          if (view === "cycle") dispatchView({ type: "select", value: "month" });
+          changeMonth(value);
+        }}
       />
       {verseOpen && (
         <VersePopup day={today} prayer={verseOpen === "prayer"} onClose={() => setVerseOpen(undefined)} />

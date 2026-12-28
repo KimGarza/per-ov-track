@@ -1,8 +1,11 @@
+import { pregnancyStatusLabels, type PregnancyStatusEvent } from "@/utils/onboarding";
+import { Dropdown } from "./Dropdown";
+import { useAppTheme } from "./ThemeProvider";
 import { DatePickerField } from "./DatePickerDialog";
 import { Pressable } from "react-native";
 import { SymbolView } from "expo-symbols";
-import { Text } from "./Themed";
 import { ActionButton } from "./ActionButton";
+import { Text } from "./Themed";
 import type { Theme, createGlobalStyles } from "@/constants/Theme";
 
 export function pregnancyEditorControls(theme: Theme, g: ReturnType<typeof createGlobalStyles>, busy: boolean) {
@@ -38,4 +41,23 @@ export function pregnancyDateInput(day: string, today: string, busy: boolean) {
     minDate={options.minDate} maxDate={options.maxDate ?? (options.future ? undefined : today)} optional={options.optional} hideLabel={options.hideLabel}
       onChange={date => setter(date ?? "")} />;
   };
+}
+
+
+export function PregnancyStatusDropdown({ value, label, disabled, showUndetermined, allowNotPregnant, onChange }: {
+  value: PregnancyStatusEvent["status"]; label: string; disabled: boolean;
+  showUndetermined: boolean; allowNotPregnant: boolean; onChange: (value: PregnancyStatusEvent["status"]) => void;
+}) {
+  const { theme, styles: g } = useAppTheme();
+  const type = { fontFamily: theme.fonts.heading };
+  return <Dropdown label="Pregnancy status" value={value} disabled={disabled}
+    optionTextStyle={type} options={[
+      ...(showUndetermined ? [{ value: "unsure" as const, label: "Undetermined" }] : []),
+      { value: "pregnant", label: pregnancyStatusLabels.pregnant },
+      ...(allowNotPregnant ? [{ value: "notPregnant" as const, label: pregnancyStatusLabels.notPregnant }] : []),
+    ]} onChange={onChange}
+    renderTrigger={open => <Text style={[g.body, type, { fontSize: 20 }]}>
+      <Text style={{ fontWeight: "700" }}>Pregnancy</Text>
+      <Text style={{ fontStyle: "italic" }}> — {label}{disabled ? "" : open ? " ⌃" : " ⌄"}</Text>
+    </Text>} />;
 }

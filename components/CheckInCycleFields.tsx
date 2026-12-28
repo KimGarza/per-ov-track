@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import type { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -155,6 +155,10 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
   pregnancyReport: boolean; pregnancySummary: ReactNode; hasDatedPregnancyContent: boolean; openPregnancy: () => void;
 }) {
   const { theme, styles: g, name } = useAppTheme();
+  const [choiceWidth, setChoiceWidth] = useState(0);
+  const choiceLabelSize = choiceWidth > 0
+    ? Math.max(11, Math.min(g.choiceTileLabel.fontSize, Math.floor((choiceWidth / 3 - theme.spacing.sm * 2) / 5.6)))
+    : g.choiceTileLabel.fontSize;
   const { draft, data, nearbyStart, kind, confirmed, observation, bleeding, discharge, flow, mucus,
     updateOther, setKind, setConfirmed, setFlow, setMucus, setObservation, togglePeriodBoundary,
     suspicious, needsAnchorChoice, confirmKind, irregular, earlierBleeding, needsStartChoice, chooseStart } = fields;
@@ -165,7 +169,7 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
           past || future ? "Your cycle on this day" : "Your cycle today"
         }
       />
-      <View style={[g.row, { flexWrap: "wrap" }]}>
+      <View style={g.row} onLayout={({ nativeEvent }) => setChoiceWidth(nativeEvent.layout.width)}>
         {(
           [
             {
@@ -204,11 +208,12 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
             }}
             style={[
               g.choiceTile,
+              { minWidth: 0, paddingHorizontal: theme.spacing.xs },
               kind === option.value && g.choiceTileSelected,
               future && g.disabled,
             ]}
           >
-            {option.value === "ovulation" ? <FlowerMarker color={kind === option.value ? theme.colors.primaryActionText : theme.colors.calendarFertile} size={32} /> : <SymbolView
+            {option.value === "ovulation" ? <FlowerMarker outlined color={kind === option.value ? theme.colors.primaryActionText : theme.colors.text} size={32} /> : <SymbolView
               name={option.symbol}
               size={32}
               tintColor={
@@ -218,8 +223,12 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
               }
             />}
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.55}
               style={[
                 g.choiceTileLabel,
+                { width: "100%", fontSize: choiceLabelSize },
                 kind === option.value && { color: theme.colors.primaryActionText },
               ]}
             >

@@ -9,7 +9,7 @@ import { useAuth } from "@/src/providers/AuthProvider";
 
 export default function PreferredNameScreen() {
   const { session, savePreferredName } = useAuth();
-  const { styles: g } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -23,7 +23,7 @@ export default function PreferredNameScreen() {
   };
 
   return <ScrollView style={g.screen} contentContainerStyle={g.authPage}>
-    <View style={[g.authContainer, g.card, g.authCard]}>
+    <View style={[g.authContainer, g.card, g.authCard, { backgroundColor: theme.colors.surface }]}>
       <Text accessibilityRole="header" style={g.heading}>{"What’s your name? <3"}</Text>
       <AuthField label="Preferred name" value={name} onChange={setName} disabled={busy}
         onSubmit={() => { if (name.trim()) save(name); }} />

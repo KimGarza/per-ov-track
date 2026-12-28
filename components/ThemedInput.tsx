@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Image, StyleSheet, Text, TextInput, View, type ImageSourcePropType, type TextInputProps, type StyleProp, type ViewStyle } from "react-native";
+import { Image, Platform, StyleSheet, Text, TextInput, View, type ImageSourcePropType, type TextInputProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { fieldLayout, fieldWebProps } from "./FieldBox";
 import { useAppTheme } from "./ThemeProvider";
 
@@ -19,12 +19,14 @@ type Props = TextInputProps & {
 // The outer frame owns the border when there is an accessory or texture.
 // Standard fields keep that same border while focused. The journal retains its own treatment.
 export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameStyle, framed: hasFrame, texture, error, journal = false, maskWithAsterisks, maskHeight = 44, maskFontSize = 15, ...props }: Props) {
-  const { theme, styles: g } = useAppTheme();
+  const { name, theme, styles: g } = useAppTheme();
   const [focused, setFocused] = useState(false);
   const journalFocus = journal && focused && g.fieldFocused;
   const errorStyle = journal && error && g.fieldError;
   const webAttributes = journal ? {} : fieldWebProps;
-  const inputStyle = journal ? style : fieldLayout(style);
+  const cursorColor = journal ? props.cursorColor : name === "sanctuary" ? theme.colors.rose : theme.colors.primaryAction;
+  const caretStyle: (TextStyle & { caretColor?: typeof cursorColor }) | undefined = Platform.OS === "web" && !journal ? { caretColor: cursorColor } : undefined;
+  const inputStyle = journal ? style : [fieldLayout(style), caretStyle];
   const journalOutline = journal && { outlineWidth: 0, boxShadow: "none" };
   const outerStyle = journal ? frameStyle : fieldLayout(frameStyle);
   const focus = (event: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
@@ -37,7 +39,7 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
   };
   const masked = !!(maskWithAsterisks && props.secureTextEntry && props.value && !focused);
   const framed = !!(hasFrame || accessory || leading || frameStyle || texture);
-  const input = <TextInput {...props} {...webAttributes} onFocus={focus} onBlur={blur} underlineColorAndroid="transparent" cursorColor={maskWithAsterisks ? "#4C3329" : props.cursorColor}
+  const input = <TextInput {...props} {...webAttributes} onFocus={focus} onBlur={blur} underlineColorAndroid="transparent" cursorColor={cursorColor}
     aria-invalid={!journal && error ? true : undefined}
     placeholderTextColor={props.placeholderTextColor ?? theme.colors.placeholder}
     style={framed

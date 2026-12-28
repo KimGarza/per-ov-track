@@ -183,10 +183,10 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
             return (
               <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>
                 <Text style={g.sectionHeading}>{plan.title}</Text>
-                <Text style={g.heading}>
-                  {item?.product.priceString ?? plan.price}
-                  <Text style={g.body}> / {plan.period}</Text>
-                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 4 }}>
+                  <Text style={g.heading}>{item?.product.priceString ?? plan.price}</Text>
+                  <Text style={g.body}>/ {plan.period}</Text>
+                </View>
                 <ActionButton
                   variant="primary"
                   disabled={
@@ -236,9 +236,6 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       {!previewing && !testMode && (paid || access?.billingStore || access?.refundPolicyLimited) && (
         <StoreBillingActions access={access} disabled={busy} />
       )}
-      {!previewing && !testMode && !paid && !access?.billingStore && !access?.refundPolicyLimited && <Text style={g.caption}>
-        Refund requests for the latest payment are intended for the first 48 hours through your store. Three verified refunds in 12 months end the discretionary refund window. Store refund rights remain available.
-      </Text>}
       {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…

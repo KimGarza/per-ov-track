@@ -2,7 +2,6 @@ import { Image, Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
-import { CalendarHeaderWash } from "./CalendarHeaderWash";
 import { DailyVerseReference, VerseIconButton } from "./DailyVerse";
 import { FreeAccessNotice } from "./FreeAccessNotice";
 import { JournalIconButton } from "./JournalBook";
@@ -20,7 +19,6 @@ export function CalendarScreenHeader({ s, cardWidth, today, onVerse, onPrayer, o
 }) {
   return (
           <View style={s.header}>
-            <CalendarHeaderWash />
             <MenuButton />
 
             <View style={s.brandGroup}>
@@ -79,9 +77,9 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
                   <View style={s.optionsInner}>
                     <View style={s.optionsTitle}>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
-                      <Text accessibilityRole="header" style={s.optionsHeading}>View Options</Text>
+                      <Text accessibilityRole="header" style={s.optionsHeading}>Change Layout</Text>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
-                      <Pressable accessibilityRole="button" accessibilityLabel="Close view options"
+                      <Pressable accessibilityRole="button" accessibilityLabel="Close change layout"
                         hitSlop={6} onPress={onClose} style={s.closeViewOptions}>
                         <Text style={[g.label, s.optionsText, { fontSize: 26 }]}>×</Text>
                       </Pressable>
