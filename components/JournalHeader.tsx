@@ -5,7 +5,7 @@ import { useAppTheme } from "./ThemeProvider";
 import { bookRatio } from "./JournalSpread";
 
 export function journalPaperWidth(width: number, height: number) {
-  return width ? Math.min(width - (width > 650 ? 48 : 12), Math.max(550, (height - 140) * bookRatio), 1200) : 1200;
+  return width ? Math.min(Math.max(1, width - (width > 650 ? 32 : 10)), Math.max(640, (height - 105) * bookRatio), 1200) : 1200;
 }
 
 export function JournalHeader({ width, inset, onClose, busy }: { width: number; inset: number; onClose: () => void; busy?: boolean }) {

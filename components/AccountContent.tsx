@@ -385,7 +385,7 @@ export function AccountContent({
         </View>
       )}
       {section === "account-options" && (
-        <>
+        <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.sm }}>
           <ActionButton onPress={() => onNavigate("password")}>
             Change password ›
           </ActionButton>
@@ -395,15 +395,15 @@ export function AccountContent({
           >
             Delete account ›
           </ActionButton>
-        </>
+        </View>
       )}
       {passwordVisited && session && (
-        <View style={section === "password" ? undefined : { display: "none" }}>
+        <View style={section === "password" ? { marginTop: theme.spacing.sm } : { display: "none" }}>
           <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} visible={section === "password"} onComplete={signOut} />
         </View>
       )}
       {section === "delete-account" && (
-        <View style={{ gap: 16 }}>
+        <View style={{ gap: 16, marginTop: theme.spacing.sm }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be
             undone. You may be asked to verify your sign-in. Minimal keyed anti-abuse records may be retained separately from your account and health data.

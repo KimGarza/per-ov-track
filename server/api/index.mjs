@@ -483,6 +483,16 @@ export async function handler(event) {
       const preview = await readPreview();
       const access = preview ?? await verifyAccess({ freeOnly: devTrialStatus });
       Object.assign(access, await termsStatus(await rawPool(), userId));
+      if (!devTrialStatus && event.queryStringParameters?.testStoreSdk === '1' &&
+          ['dev', 'stage'].includes(process.env.APP_ENV) && process.env.REVENUECAT_SECRET_ARN) {
+        const sdkKey = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }))
+          .then(secret => {
+            const config = JSON.parse(secret.SecretString);
+            const value = config.testStoreSdkKey ?? config.apiKey;
+            return typeof value === 'string' && /^test_[a-zA-Z0-9]+$/.test(value) ? value : undefined;
+          }).catch(() => undefined);
+        if (sdkKey) access.testStoreSdkKey = sdkKey;
+      }
       if (devTrialStatus || preview || !access.active) return json(200, access);
       return json(200, {
         ...access,

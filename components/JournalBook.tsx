@@ -495,7 +495,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View {...testing.tapProps} style={[spread.surface, { maxWidth: paperWidth + 24 }]} >
             <JournalHeader width={paperWidth} inset={coverLeft} onClose={closeJournal} busy={busy} />
-            <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={spread.screenContent}>
+            <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[spread.screenContent, { paddingTop: Math.max(8, Math.min(24, (viewport.height - paperWidth) * 0.035)) }]}>
               {journal.rememberFailed && <Text style={g.caption}>This device couldn’t save your key. Unlock again next time.</Text>}
               {journal.syncPending && <Text style={g.caption}>Saved on this device. Sync pending.</Text>}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>

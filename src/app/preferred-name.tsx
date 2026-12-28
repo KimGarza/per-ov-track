@@ -30,9 +30,11 @@ export default function PreferredNameScreen() {
       <Text style={g.caption}>A first name, full name, or nickname is fine.</Text>
       {name.length > 80 && <Text style={g.errorText}>Use up to 80 characters.</Text>}
       {error && <Text accessibilityRole="alert" style={g.errorText}>Couldn’t save your choice. Try again.</Text>}
-      <ActionButton variant="primary" disabled={busy || !name.trim() || name.length > 80}
-        onPress={() => save(name)}>Continue</ActionButton>
-      <ActionButton variant="quiet" disabled={busy} onPress={() => save("")}>Skip for now</ActionButton>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.spacing.sm }}>
+        <ActionButton variant="quiet" disabled={busy} onPress={() => save("")}>Skip for now</ActionButton>
+        <ActionButton variant="primary" disabled={busy || !name.trim() || name.length > 80}
+          onPress={() => save(name)}>Continue</ActionButton>
+      </View>
     </View>
   </ScrollView>;
 }

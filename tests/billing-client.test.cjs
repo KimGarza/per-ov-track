@@ -94,3 +94,15 @@ test('dev and stage store builds purchase with their platform SDK key', async ()
     }
   }
 });
+
+test('dev and stage debug builds can use the public Test Store key supplied by the backend', async () => {
+  for (const environment of ['dev', 'stage']) {
+    const { billing, calls } = fixture('android', '', environment, true);
+    await assert.rejects(billing.loadBilling('user-a', 'sk_private'));
+    await billing.buyPackage('user-a', { identifier: 'monthly' }, 'test_public');
+    assert.equal(calls.key, 'test_public');
+  }
+  const { billing, calls } = fixture('android', '', 'stage', false);
+  await assert.rejects(billing.loadBilling('user-a', 'test_public'));
+  assert.equal(calls.length, 0);
+});

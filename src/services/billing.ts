@@ -16,60 +16,63 @@ export function billingTestMode() {
       (Platform.OS !== 'android' || dedicatedPlayTest)) return 'store-sandbox';
   return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
 }
-function billingKey() {
-  return billingTestMode() === 'test-store' ? process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
+function billingKey(testStoreSdkKey?: string) {
+  return billingTestMode() === 'test-store' ? (process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY?.trim() || testStoreSdkKey) : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 }
-export function billingUnavailableReason(): string | null {
+export function billingUnavailableReason(testStoreSdkKey?: string): string | null {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return 'Open the installed Android or iPhone app to subscribe.';
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return 'Use a Crimson Rhythm development build to test purchases.';
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
   if (environment && !['dev', 'stage', 'prod'].includes(environment)) return 'Billing environment is not configured correctly.';
   const mode = billingTestMode();
-  if ((environment === 'dev' || environment === 'stage') && !mode) return 'Store purchase testing is disabled in this build.';
-  const key = billingKey()?.trim();
+  if ((environment === 'dev' || environment === 'stage') && !mode) return Platform.OS === 'android'
+    ? 'Google Play test checkout is disabled in this build. Use the Play license-test build for test purchases.'
+    : 'Store purchase testing is disabled in this build.';
+  const key = billingKey(testStoreSdkKey)?.trim();
   if (mode === 'test-store' && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured.';
   if (mode !== 'test-store' && key?.startsWith('test_')) return 'This build requires a platform-specific RevenueCat key.';
   return key ? null : 'Subscriptions are not available in this build yet.';
 }
-async function sdkFor(userId: string) {
-  const reason = billingUnavailableReason();
+async function sdkFor(userId: string, testStoreSdkKey?: string) {
+  const reason = billingUnavailableReason(testStoreSdkKey);
   if (reason) throw new Error(reason);
   if (!userId) throw new Error('Sign in to manage your subscription.');
   const Purchases = (await import('react-native-purchases')).default;
-  const apiKey = billingKey()!.trim();
+  const apiKey = billingKey(testStoreSdkKey)!.trim();
   if (!(await Purchases.isConfigured())) Purchases.configure({ apiKey, appUserID: userId });
   else if (await Purchases.getAppUserID() !== userId) await Purchases.logIn(userId);
   return Purchases;
 }
-export function loadBilling(userId: string) {
+export function loadBilling(userId: string, testStoreSdkKey?: string) {
   return serialize(async () => {
-    const sdk = await sdkFor(userId);
+    const sdk = await sdkFor(userId, testStoreSdkKey);
     await sdk.invalidateCustomerInfoCache();
     const customerInfo = await sdk.getCustomerInfo();
     const offerings = await sdk.getOfferings();
     return { customerInfo, packages: offerings.current?.availablePackages ?? [] };
   });
 }
-export function buyPackage(userId: string, item: PurchasesPackage) {
-  return serialize(async () => (await sdkFor(userId)).purchasePackage(item));
+export function buyPackage(userId: string, item: PurchasesPackage, testStoreSdkKey?: string) {
+  return serialize(async () => (await sdkFor(userId, testStoreSdkKey)).purchasePackage(item));
 }
-export function restoreBilling(userId: string) {
-  return serialize(async () => (await sdkFor(userId)).restorePurchases());
+export function restoreBilling(userId: string, testStoreSdkKey?: string) {
+  return serialize(async () => (await sdkFor(userId, testStoreSdkKey)).restorePurchases());
 }
-export function manageBilling(userId: string) {
-  return serialize(async () => (await sdkFor(userId)).showManageSubscriptions());
+export function manageBilling(userId: string, testStoreSdkKey?: string) {
+  return serialize(async () => (await sdkFor(userId, testStoreSdkKey)).showManageSubscriptions());
 }
 export function clearBillingIdentity() {
   return serialize(async () => {
-    if (billingUnavailableReason()) return;
+    if ((Platform.OS !== 'android' && Platform.OS !== 'ios') ||
+        Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
     const sdk = (await import('react-native-purchases')).default;
     if (await sdk.isConfigured() && !(await sdk.isAnonymous())) await sdk.logOut();
   });
 }
 
-export function reconcileBilling(userId: string, interactive = false) {
+export function reconcileBilling(userId: string, interactive = false, testStoreSdkKey?: string) {
   return serialize(async () => {
-    const sdk = await sdkFor(userId);
+    const sdk = await sdkFor(userId, testStoreSdkKey);
     if (interactive) return sdk.restorePurchases();
     await sdk.invalidateCustomerInfoCache();
     const info = await sdk.getCustomerInfo();

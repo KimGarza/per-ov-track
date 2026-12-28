@@ -118,7 +118,6 @@ export default function HomeScreen() {
     () => cycleTimeline(data, onboarding, today, month, schedule),
     [data, onboarding, today, month, schedule],
   );
-  const predictions = timeline.predicted;
   const [editor, setEditor] = useState<Editor>(null);
   const editorTimeline = editor && !editor.day.startsWith(dateKey(month).slice(0, 7))
     ? cycleTimeline(data, onboarding, today, parseDate(editor.day), schedule)
@@ -173,8 +172,8 @@ export default function HomeScreen() {
   const monthTitleSize = compactHeader ? theme.calendar.homeMonthMediumFontSize : theme.calendar.homeMonthFontSize;
   const bibleWidth = Math.min(188, Math.round(cardWidth * 0.29));
   const returnToToday = (
-    <Pressable accessibilityRole="button" accessibilityLabel={view === "cycle" ? "Return to current cycle" : "Return to current month"} onPress={() => view === "cycle" ? setCycleFocus(undefined) : changeMonth(todayDate)} style={s.todayControl}>
-      <Text style={g.caption}>↺ Today</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={view === "cycle" ? "Return to current cycle" : "Return to current month"} onPress={() => view === "cycle" ? setCycleFocus(undefined) : changeMonth(todayDate)} style={s.calendarIcon}>
+      <SymbolView name={{ ios: "arrow.uturn.backward", android: "today", web: "today" }} size={24} tintColor={theme.colors.rose} />
     </Pressable>
   );
   const calendarHeader = (
@@ -203,21 +202,21 @@ export default function HomeScreen() {
           leading: (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={s.calendarIcon}>
-                <SymbolView name={{ ios: "calendar", android: "calendar_today", web: "calendar_today" }} size={23} tintColor={theme.colors.rose} />
+                <SymbolView name={{ ios: "calendar", android: "calendar_today", web: "calendar_today" }} size={24} tintColor={theme.colors.rose} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Change layout" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={s.calendarIcon}>
-                <SymbolView name={{ ios: "rectangle.split.2x1", android: "dashboard", web: "dashboard" }} size={23} tintColor={theme.colors.rose} />
+                <SymbolView name={{ ios: "rectangle.split.2x1", android: "dashboard", web: "dashboard" }} size={24} tintColor={theme.colors.rose} />
               </Pressable>
+              {returnToToday}
             </View>
           ),
           trailing: (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-              {returnToToday}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", width: 114, gap: 3 }}>
               {showPregnancy && <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => { setPregnancyFocus(undefined); setPregnancyOpen(true); }} hitSlop={6}>
-                <PregnancyIcon color={theme.colors.rose} size={22} />
+                <PregnancyIcon color={theme.colors.rose} size={24} />
               </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
-              <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={16} tintColor={theme.colors.rose} />
+              <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={18} tintColor={theme.colors.rose} />
             </Pressable>
             </View>
           ),
@@ -228,6 +227,19 @@ export default function HomeScreen() {
       )}
     </>
   );
+  const previousPage = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  const nextPage = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  const renderMonthGrid = (date: Date, active = false) => {
+    const pageTimeline = active ? timeline : cycleTimeline(data, onboarding, today, date, schedule);
+    return <CalendarGrid
+      month={date} today={today} days={data.days} predictedDays={pageTimeline.predicted}
+      pendingDays={data.pendingDays} phaseDays={pageTimeline.phases} lutealProgress={pageTimeline.lutealProgress}
+      pregnancyMarkers={pregnancyDatesByDay} pregnancyWeek={day => pregnancyWeek(onboarding, day)}
+      observations={data.observations} selected={active ? selected : undefined} rowHeight={rowHeight}
+      historicalBefore={pageTimeline.anchor} onSelect={openDay} onLongSelect={active ? longSelect : undefined}
+      onBlankPress={active ? () => setJumpOpen(true) : undefined}
+    />;
+  };
   return (
     <SafeAreaView style={g.screen} edges={["top"]}>
       {name !== "grace" && <FaithBackdrop />}
@@ -286,18 +298,7 @@ export default function HomeScreen() {
                   if (option === "cycle" && view !== "cycle") { setCycleFocus(undefined); setSelected(undefined); }
                   dispatchView({ type: "select", value: option });
                 }} />}
-              {view === "month" ? <CalendarSwipeArea
-                onPrevious={previousMonth ? () =>
-                  changeMonth(
-                    new Date(month.getFullYear(), month.getMonth() - 1, 1),
-                  )
-                : undefined}
-                onNext={dateKey(month).slice(0, 7) + "-01" < lastMonth ? () =>
-                  changeMonth(
-                    new Date(month.getFullYear(), month.getMonth() + 1, 1),
-                  )
-                : undefined}
-              >
+              {view === "month" ? (
                 <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <VelvetSurface rounded />
                   {/* Calendar outer frame. Restore this contour to bring back the double border.
@@ -308,30 +309,18 @@ export default function HomeScreen() {
                   <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
                     {calendarHeader}
                     <View style={s.gridContent}>
-                      <CalendarGrid
-                        month={month}
-                        today={today}
-                        days={data.days}
-                        predictedDays={predictions}
-                        pendingDays={data.pendingDays}
-                        phaseDays={timeline.phases}
-                        lutealProgress={timeline.lutealProgress}
-                        pregnancyMarkers={pregnancyDatesByDay}
-                        pregnancyWeek={day => pregnancyWeek(onboarding, day)}
-                        observations={data.observations}
-                        selected={selected}
-                        rowHeight={rowHeight}
-                        historicalBefore={timeline.anchor}
-                        onSelect={(day) => openDay(day)}
-                        onLongSelect={longSelect}
-                        onBlankPress={() => setJumpOpen(true)}
-                      />
+                      <CalendarSwipeArea page={dateKey(month)}
+                        previous={previousMonth && renderMonthGrid(previousPage)}
+                        next={dateKey(nextPage) <= lastMonth && renderMonthGrid(nextPage)}
+                        onPrevious={() => changeMonth(previousPage)} onNext={() => changeMonth(nextPage)}>
+                        {renderMonthGrid(month, true)}
+                      </CalendarSwipeArea>
                     </View>
                     <OrnamentalDivider />
                     <CalendarLegend />
                   </View>
                 </View>
-              </CalendarSwipeArea> : (
+              ) : (
                 <View style={[g.card, g.framedCard, s.agenda]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <VelvetSurface rounded />
                   <CardContour strengthened />

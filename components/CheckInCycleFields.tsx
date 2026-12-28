@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import type { useRecordDraft } from "@/hooks/useRecordDraft";
-import { addDays, bleedingAmounts, dischargeObservations, otherSymptoms, type CycleData, type CycleKind,
+import { parseDate, addDays, bleedingAmounts, dischargeObservations, otherSymptoms, type CycleData, type CycleKind,
   type CycleObservation, type JournalEntry, type PeriodFlow, type CervicalMucus } from "@/utils/cycle";
 import type { CycleOnboarding } from "@/utils/onboarding";
 import type { PregnancyEdit } from "@/utils/pregnancyEdits";
@@ -97,9 +97,9 @@ export function useCheckInCycleFields({ draft, record, day, data, onboarding, ne
     draft.setValue((p) => {
       if (p.observation?.kind !== "menstrual") return p;
       const first = p.observation.periodPosition === "start";
-      const last = p.observation.periodPosition === "end" || !!p.observation.periodEnd;
-      const nextFirst = value === "start" ? !first : first;
-      const nextLast = value === "end" ? !last : last;
+      const last = !first && (p.observation.periodPosition === "end" || !!p.observation.periodEnd);
+      const nextFirst = value === "start" && !first;
+      const nextLast = value === "end" && !last;
       const periodPosition = nextFirst ? "start" : nextLast ? "end" : undefined;
       const previousStart = p.observation.periodStart === day ? undefined : p.observation.periodStart;
       const inferredStart = nearbyStart && nearbyStart <= day ? nearbyStart : undefined;
@@ -155,6 +155,7 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
   pregnancyReport: boolean; pregnancySummary: ReactNode; hasDatedPregnancyContent: boolean; openPregnancy: () => void;
 }) {
   const { theme, styles: g, name } = useAppTheme();
+  const shortDate = (date: string) => parseDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const [choiceWidth, setChoiceWidth] = useState(0);
   const choiceLabelSize = choiceWidth > 0
     ? Math.max(11, Math.min(g.choiceTileLabel.fontSize, Math.floor((choiceWidth / 3 - theme.spacing.sm * 2) / 5.6)))
@@ -309,11 +310,14 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
         <ActionButton variant="quiet" disabled={disabled} onPress={() => draft.setValue(p => ({ ...p, earlierBleedingReviewed: true }))}>No / not sure</ActionButton>
       </View>}
       {needsAnchorChoice && suspicious && <View style={g.formSection}>
-        <Text style={g.body}>Are you sure this is {kind === "menstrual" ? "regular menstruation" : "ovulation"} rather than an irregular symptom?</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.sm, padding: theme.spacing.sm }}>
+          <SymbolView name={{ ios: "exclamationmark.circle", android: "info", web: "info" }} size={22} tintColor={theme.colors.text} />
+          <Text style={[g.body, { flex: 1 }]}>Are you sure this is {kind === "menstrual" ? "regular menstruation" : "ovulation"} rather than an irregular symptom?</Text>
+        </View>
         <Text style={g.caption}>{suspicious.episodeEnd && data.observations?.[suspicious.episodeEnd]?.kind === "menstrual" &&
           (data.observations[suspicious.episodeEnd] as Extract<CycleObservation, {kind:"menstrual"}>).periodPosition === "end"
-          ? "Your last logged period ended on " + suspicious.episodeEnd
-          : "Your last qualifying cycle reference was " + suspicious.day}.</Text>
+          ? "Your last logged period ended on " + shortDate(suspicious.episodeEnd)
+          : "Your last qualifying cycle reference was " + shortDate(suspicious.day)}.</Text>
         <ActionButton disabled={disabled} onPress={() => confirmKind("confirmed")}>Yes, keep this marking</ActionButton>
         <ActionButton disabled={disabled} onPress={irregular}>Irregular symptom</ActionButton>
         <ActionButton disabled={disabled} onPress={() => confirmKind("uncertain")}>I&apos;m not sure</ActionButton>

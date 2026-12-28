@@ -21,15 +21,17 @@ export function PeriodTiming({ day, observation, disabled, nearbyStart, needsSta
   const { styles: g } = useAppTheme();
   const period = !!observation;
   const recordedStart = observation?.periodStart;
+  const selectedBoundary = observation?.periodPosition === "start" ? "start"
+    : observation?.periodPosition === "end" || observation?.periodEnd ? "end" : undefined;
   return <View style={g.stack}>
     {period && <>
       <Text style={g.label}>Period timing (optional)</Text>
       <View style={g.tagRow}>
         {([["start", "First day?"], ["end", "Last day?"]] as const).map(([value, label]) =>
           <Pressable key={value} disabled={disabled} accessibilityRole="button"
-            accessibilityState={{ selected: (observation.periodPosition === value || value === "end" && !!observation.periodEnd) }}
+            accessibilityState={{ selected: (selectedBoundary === value) }}
             onPress={() => onToggleBoundary(value)}
-            style={[g.tag, (observation.periodPosition === value || value === "end" && !!observation.periodEnd) && g.tagSelected]}>
+            style={[g.tag, (selectedBoundary === value) && [g.tagSelected, { borderColor: "transparent" }]]}>
             <Text style={g.tagText}>{label}</Text>
           </Pressable>)}
       </View>

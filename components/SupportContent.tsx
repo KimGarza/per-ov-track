@@ -84,7 +84,7 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
       <Text style={[g.body, { textAlign: "center" }]}>
         Thanks for reaching out! We aim to get back to you within 24–72 hours.
       </Text>
-      <ActionButton variant="primary" onPress={onClose}>
+      <ActionButton variant="primary" style={{ alignSelf: "center" }} onPress={onClose}>
         Done
       </ActionButton>
     </View>

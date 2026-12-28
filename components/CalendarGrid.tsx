@@ -19,7 +19,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { bleedingColor, botanicalPeriodColor, OtherBleedingMarker, TodayOutline } from "./CycleMarkers";
+import { bleedingColor, botanicalPeriodColor, OtherBleedingMarker } from "./CycleMarkers";
 
 export { CalendarLegend, MoonDisc } from "./CalendarDayVisual";
 export { MonthNavigation } from "./CalendarMonthNavigation";
@@ -146,7 +146,6 @@ export function CalendarGrid({
               ? (observation.bleedingType ??
                 (observation.flow === "spotting" ? "spotting" : "period"))
               : "period";
-          const markerColor = c.calendarInk;
           const dateColor = estimated ? c.calendarInk
             : kind === "ovulation" ? c.onFertile
             : kind === "menstrual" ? c.onPeriod
@@ -235,7 +234,6 @@ export function CalendarGrid({
                   selectedDateOutline={c.selectedDateOutline}
                   progress={lutealProgress[key]}
                 />
-                {isToday && <TodayOutline kind={kind ?? undefined} color={markerColor} />}
                 {holidays[key] && (
                   <Text
                     accessible={false}
