@@ -64,12 +64,16 @@ test('EAS maps each store profile to its own environment and queues automated bu
   }
 });
 
-test('EAS automation requires the dev ref and queues dev builds without submitting', () => {
+test('EAS automation queues dev builds and test-store submissions without waiting', () => {
   const eas = workflow('dev-eas');
   assert.deepEqual(eas.on.push.branches, ['dev']);
-  assert.equal(eas.jobs.build.if, "github.ref == 'refs/heads/dev'");
-  assert.equal(eas.jobs.build.environment, 'dev');
-  const command = eas.jobs.build.steps.find(step => step.name === 'Queue dev store builds').run;
-  assert.match(command, /--profile store-development\b/);
-  assert.doesNotMatch(command, /--auto-submit|eas submit|eas update/);
+  const job = eas.jobs.build;
+  assert.equal(job.if, "github.ref == 'refs/heads/dev'");
+  assert.deepEqual(job.strategy.matrix.include, [{ environment: 'dev', profile: 'store-development' }]);
+  const command = job.steps.find(step => step.name === 'Queue store builds and testing submissions').run;
+  assert.match(command, /--profile "\$EAS_PROFILE"/);
+  assert.match(command, /--auto-submit-with-profile "\$EAS_PROFILE"/);
+  assert.match(command, /--no-wait\b/);
+  const { submit } = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
+  assert.equal(submit['store-development'].android.track, 'internal');
 });
