@@ -23,16 +23,16 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
           {aboveTitle}
           {onBack && <View style={{ alignSelf: "flex-start" }}><BackButton onPress={() => { if (!busy) onBack(); }} /></View>}
           <GestureDetector gesture={dismissSwipe}><View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
-            <View style={{ flex: 1, gap: theme.spacing.xs }}>
+            <View style={{ flex: 1, gap: theme.spacing.xs, ...(dateHeader && { paddingHorizontal: 44 }) }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
                 <Text accessibilityRole="header" style={[dateHeader ? g.dateHeading : [g.heading, { fontSize: 30 }],
-                  titleIcon ? { flexShrink: 1 } : { flex: 1 }]}>{title}{titleSuffix}</Text>
+                  titleIcon ? { flexShrink: 1 } : { flex: 1 }, dateHeader && { textAlign: "center", color: theme.colors.text }]}>{title}{titleSuffix}</Text>
                 {titleIcon}
               </View>
-              {eyebrow && <Text style={[g.eyebrow, { textAlign: dateHeader ? 'center' : 'left' }]}>{eyebrow}</Text>}
+              {eyebrow && <Text style={[g.eyebrow, { textAlign: dateHeader ? 'center' : 'left' }, dateHeader && { color: theme.colors.text }]}>{eyebrow}</Text>}
             </View>
             {headerAction}
-            <ModalCloseButton label="Close editor" disabled={busy} onPress={onClose} />
+            <View style={dateHeader ? { position: "absolute", top: 0, right: 0 } : undefined}><ModalCloseButton label="Close editor" disabled={busy} onPress={onClose} /></View>
           </View></GestureDetector>
           <ScrollView style={primary ? { flex: 1 } : { flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', minWidth: 0, paddingLeft: dateHeader ? 3 : 0, paddingRight: dateHeader ? 7 : 4, paddingBottom: theme.spacing.sm }}>{children}</ScrollView>
           {footer && <View style={{ marginTop: theme.spacing.sm }}>{footer}</View>}

@@ -17,6 +17,7 @@ import {
 } from "react";
 import {
   billingUnavailableReason,
+  billingTestMode,
   reconcileBilling,
 } from "../services/billing";
 import { AppState } from "react-native";
@@ -63,8 +64,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (!currentSession)
         throw new ApiError(401, "http", "Sign in again to check access.");
       const billingStatus = usesLocalBillingSimulation() ? "/billing/dev-trial" : "/billing/status";
+      const billingQuery = billingStatus + "?device=" + encodeURIComponent(device) +
+        (billingTestMode() === "test-store" ? "&testStoreSdk=1" : "");
       let result = await resolveSubscriptionAccess(currentSession.idToken, () =>
-        apiGet<AccessStatus>(billingStatus + "?device=" + device, {
+        apiGet<AccessStatus>(billingQuery, {
           token: currentSession.idToken,
         }),
       );
@@ -73,10 +76,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         !result.subscriptionActive &&
         result.billingId &&
         checkedStore.current !== result.billingId &&
-        !billingUnavailableReason()
+        !billingUnavailableReason(result.testStoreSdkKey)
       ) {
         checkedStore.current = result.billingId;
-        const store = await reconcileBilling(result.billingId).catch(
+        const store = await reconcileBilling(result.billingId, false, result.testStoreSdkKey).catch(
           (error) => {
             reportError("purchase-recognition", error);
             return null;
@@ -85,7 +88,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         if (id !== request.current) return null;
         if (store?.entitlements.active.premium)
           result = await apiGet<AccessStatus>(
-            "/billing/status?device=" + device,
+            billingQuery,
             { token: currentSession.idToken },
           );
       }

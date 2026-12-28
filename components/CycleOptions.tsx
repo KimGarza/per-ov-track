@@ -40,7 +40,7 @@ export function CycleOptions({ kind, flow = 'normal', mucus, onFlow, onMucus, di
                 onPress={() => onFlow(value)}
                 style={[g.borderlessChoice, { flex: 1, paddingVertical: theme.spacing.xs }]}
               >
-                <View style={[g.iconHighlight, selected && g.filledSelection]}>
+                <View style={[g.iconHighlight, selected && [g.filledSelection, { borderRadius: theme.radius.sm }]]}>
                   <View style={{ opacity: flowShades[value] }}>
                     <DropMarker color={theme.colors.todayPeriod} size={26} />
                   </View>
@@ -65,14 +65,14 @@ export function CycleOptions({ kind, flow = 'normal', mucus, onFlow, onMucus, di
                   onPress={() => onMucus(selected ? undefined : value)}
                   style={g.borderlessChoice}
                 >
-                  <View style={[g.choiceHighlight, selected && g.fertileSelection]}>
+                  <View style={[g.choiceHighlight, selected && [g.filledSelection, { borderRadius: theme.radius.sm }]]}>
                     <Text style={g.tagText}>{selected ? '✓  ' : ''}{label}</Text>
                   </View>
                 </Pressable>
               );
             })}
           </View>
-          <Text style={g.caption}>Log what you notice. This does not confirm ovulation.</Text>
+          <Text style={[g.caption, { fontStyle: "italic" }]}>Log what you notice. This does not confirm ovulation.</Text>
         </>
       )}
     </View>

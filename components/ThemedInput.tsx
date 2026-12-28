@@ -24,9 +24,9 @@ export function ThemedInput({ style, onFocus, onBlur, accessory, leading, frameS
   const journalFocus = journal && focused && g.fieldFocused;
   const errorStyle = journal && error && g.fieldError;
   const webAttributes = journal ? {} : fieldWebProps;
-  const cursorColor = journal ? props.cursorColor : name === "sanctuary" ? theme.colors.rose : theme.colors.primaryAction;
-  const caretStyle: (TextStyle & { caretColor?: typeof cursorColor }) | undefined = Platform.OS === "web" && !journal ? { caretColor: cursorColor } : undefined;
-  const inputStyle = journal ? style : [fieldLayout(style), caretStyle];
+  const cursorColor = props.cursorColor ?? (name === "sanctuary" ? theme.colors.rose : theme.colors.primaryAction);
+  const caretStyle: (TextStyle & { caretColor?: typeof cursorColor }) | undefined = Platform.OS === "web" ? { caretColor: cursorColor } : undefined;
+  const inputStyle = [journal ? style : fieldLayout(style), caretStyle];
   const journalOutline = journal && { outlineWidth: 0, boxShadow: "none" };
   const outerStyle = journal ? frameStyle : fieldLayout(frameStyle);
   const focus = (event: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {

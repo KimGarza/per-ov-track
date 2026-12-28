@@ -164,14 +164,14 @@ function RootLayoutNav() {
             <Stack.Screen name="account" options={{ title: "My Account" }} />
           </Stack.Protected>
           <Stack.Protected guard={destination === "terms-consent"} redirectTo={destination}>
-            <Stack.Screen name="terms-consent" options={{ headerShown: false }} />
+            <Stack.Screen name="terms-consent" options={{ headerShown: false, animation: "fade" }} />
           </Stack.Protected>
           <Stack.Protected guard={destination === "account-check"} redirectTo={destination}>
             <Stack.Screen name="account-check" options={{ headerShown: false }} />
           </Stack.Protected>
           <Stack.Protected guard={!session} redirectTo={destination}>
-            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-            <Stack.Screen name="sign-up" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-in" options={{ headerShown: false, animation: "fade" }} />
+            <Stack.Screen name="sign-up" options={{ headerShown: false, animation: "fade" }} />
             <Stack.Screen name="verify-email" options={{ headerShown: false }} />
             <Stack.Screen
               name="forgot-password"
@@ -183,7 +183,7 @@ function RootLayoutNav() {
             />
             <Stack.Screen name="welcome" options={{ headerShown: false, animation: "fade" }} />
           </Stack.Protected>
-          <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+          <Stack.Screen name="auth/callback" options={{ headerShown: false, animation: "fade" }} />
           <Stack.Protected guard={accountReady && canEnter} redirectTo={destination}>
             <Stack.Screen name="modal" options={{ presentation: "modal" }} />
           </Stack.Protected>

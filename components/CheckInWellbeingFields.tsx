@@ -8,11 +8,10 @@ import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 
 export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, past, initialField,
-  moreSymptoms, setMoreSymptoms, customMood, setCustomMood }: {
+  moreSymptoms, setMoreSymptoms }: {
   entry: JournalEntry; setEntry: (update: (previous: JournalEntry) => JournalEntry) => void;
   disabled: boolean; editing: boolean; past: boolean; initialField?: keyof JournalEntry;
   moreSymptoms: boolean; setMoreSymptoms: Dispatch<SetStateAction<boolean>>;
-  customMood: boolean; setCustomMood: Dispatch<SetStateAction<boolean>>;
 }) {
   const { theme, styles: g } = useAppTheme();
   return <>
@@ -35,7 +34,7 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
             }
             style={[
               g.symptomChip,
-              hasSymptom(entry.symptoms, symptom) && g.symptomChipSelected,
+              hasSymptom(entry.symptoms, symptom) && [g.symptomChipSelected, { backgroundColor: theme.colors.symptomMoodFill }],
             ]}
           >
             <Text style={g.tagText}>{symptom}</Text>
@@ -64,7 +63,7 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
                   symptoms: toggleSymptom(previous.symptoms, value),
                 }))
               }
-              style={[g.symptomChip, g.symptomChipSelected]}
+              style={[g.symptomChip, g.symptomChipSelected, { backgroundColor: theme.colors.symptomMoodFill }]}
             >
               <Text style={g.tagText}>{value} ×</Text>
             </Pressable>
@@ -126,7 +125,7 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
               style={[
                 g.moodLabel,
                 hasSymptom(entry.mood, mood) && {
-                  backgroundColor: theme.colors.roseWash,
+                  backgroundColor: theme.colors.symptomMoodFill,
                 },
               ]}
             >
@@ -135,28 +134,8 @@ export function CheckInWellbeingFields({ entry, setEntry, disabled, editing, pas
           </Pressable>
         ))}
       </ScrollView>
-      <Pressable
-        accessibilityRole="button"
-        disabled={disabled}
-        onPress={() => setCustomMood((value) => !value)}
-      >
-        <Text style={g.caption}>
-          Use your own words {customMood ? "▴" : "▾"}
-        </Text>
-      </Pressable>
-      {(customMood ||
-        (!!entry.mood &&
-          entry.mood.split(",").some(value => !moodOptions.some(mood => mood === value.trim())))) && (
-        <ThemedInput
-          accessibilityLabel="Mood"
-          editable={!disabled}
-          value={entry.mood}
-          maxLength={200}
-          onChangeText={(value) =>
-            setEntry((previous) => ({ ...previous, mood: value }))
-          }
-        />
-      )}
+      {entry.mood.split(",").some(value => value.trim() && !moodOptions.some(mood => mood === value.trim())) &&
+        <Text style={g.caption}>{entry.mood}</Text>}
     </View>
     <View style={g.formSection}>
       <FormSectionHeading

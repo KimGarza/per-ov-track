@@ -47,6 +47,7 @@ export default function TermsConsent() {
               ? "Please read and accept the updated terms to continue."
               : "Please review and accept the Terms of Service to finish setting up your account."}
           </Text>
+          <View>
           <Pressable
             accessibilityRole="link"
             disabled={!document}
@@ -62,6 +63,7 @@ export default function TermsConsent() {
           >
             <Text style={g.linkText}>Privacy Policy</Text>
           </Pressable>
+          </View>
           {documentError && <ActionButton onPress={retry}>Reload Terms of Service</ActionButton>}
           {!document && !documentError && <Text style={g.caption}>Loading Terms of Service…</Text>}
           <Pressable
@@ -83,6 +85,18 @@ export default function TermsConsent() {
               {error}
             </Text>
           )}
+          <ActionButton variant="quiet" disabled={busy} onPress={() => router.push("/account")}>
+            My Account &amp; Privacy
+          </ActionButton>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.spacing.sm }}>
+          <ActionButton
+            disabled={busy}
+            onPress={() => {
+              void signOut().then(() => router.replace("/welcome"));
+            }}
+          >
+            Sign out
+          </ActionButton>
           <ActionButton
             variant="primary"
             disabled={!agreed || busy}
@@ -106,17 +120,7 @@ export default function TermsConsent() {
           >
             {busy ? "Saving…" : "I agree and continue"}
           </ActionButton>
-          <ActionButton variant="quiet" disabled={busy} onPress={() => router.push("/account")}>
-            My Account &amp; Privacy
-          </ActionButton>
-          <ActionButton
-            disabled={busy}
-            onPress={() => {
-              void signOut().then(() => router.replace("/welcome"));
-            }}
-          >
-            Sign out
-          </ActionButton>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

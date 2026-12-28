@@ -34,7 +34,8 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
   const locked = useRef(false);
   const userId = access?.billingId ?? "";
   const paid = status === "active" && access?.subscriptionActive === true;
-  const unavailable = billingUnavailableReason();
+  const testStoreSdkKey = access?.testStoreSdkKey;
+  const unavailable = billingUnavailableReason(testStoreSdkKey);
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
   const panelShortcut = useDevShortcut(!previewShortcut);
@@ -100,11 +101,11 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       try {
         if (operation === "purchase" && item && !unavailable) {
           await refresh(true); // Capture verified refunds before a new purchase replaces the current transaction.
-          await buyPackage(userId, item);
+          await buyPackage(userId, item, testStoreSdkKey);
         }
-        if (operation === "manage" && testMode && !unavailable) await manageBilling(userId);
+        if (operation === "manage" && testMode && !unavailable) await manageBilling(userId, testStoreSdkKey);
         if (operation === "recover" && !unavailable)
-          await reconcileBilling(userId, true);
+          await reconcileBilling(userId, true, testStoreSdkKey);
         // Only server verification can unlock tracking, including after a test purchase.
         const verified = await refresh(operation !== "load");
         if (!mounted.current) return;
@@ -126,7 +127,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
               : "Your purchase is awaiting automatic verification. This can take a short time.",
           );
         if (!unavailable) {
-          const result = await loadBilling(userId);
+          const result = await loadBilling(userId, testStoreSdkKey);
           if (mounted.current) {
             setPackages(result.packages);
             setStoreActive(!!result.customerInfo.entitlements.active.premium);
@@ -153,7 +154,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
         if (mounted.current) setBusy(false);
       }
     },
-    [userId, unavailable, refresh, testMode],
+    [userId, unavailable, refresh, testMode, testStoreSdkKey],
   );
   useEffect(() => {
     mounted.current = true;
