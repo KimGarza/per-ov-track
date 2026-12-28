@@ -81,7 +81,6 @@ function DayEditorForm({
       entry: typeof value === "function" ? value(p.entry) : value,
     }));
   const [moreSymptoms, setMoreSymptoms] = useState(false);
-  const [customMood, setCustomMood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -113,7 +112,6 @@ function DayEditorForm({
     setEditing(false);
     setError(null);
     setMoreSymptoms(false);
-    setCustomMood(false);
   };
   const afterSave = () => {
     if (past) { setEditing(false); setSaved(true); }
@@ -185,7 +183,7 @@ function DayEditorForm({
           {predictedKind === "menstrual" ? <DropMarker color={theme.colors.predictedPeriod} outline={theme.colors.predictedPeriodOutline} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={36} /> : <FlowerMarker color={theme.colors.calendarFertile} size={36} />}
           <Text style={g.body}>{predictedKind === "menstrual" ? "Estimated period day" : predictedKind === "ovulation" ? "Estimated ovulation day" : "No cycle forecast for this day."}</Text>
           <Text style={g.caption}>You can log this day when it arrives.</Text>
-          {pregnancySummary}
+          {hasPregnancyContent && <DayPregnancySummary summary={pregnancy} compact />}
 
         </View>
       </EditSheet>
@@ -312,7 +310,7 @@ function DayEditorForm({
           onCancel={() => setPregnancyConsent(undefined)} onConfirm={() => void save(pregnancyConsent)} />}
         <CheckInWellbeingFields entry={entry} setEntry={setEntry} disabled={disabled} editing={editing}
           past={past} initialField={initialField} moreSymptoms={moreSymptoms} setMoreSymptoms={setMoreSymptoms}
-          customMood={customMood} setCustomMood={setCustomMood} />
+          />
         {editing && draft.pendingCommit() && !saved && <Text style={g.caption}>Draft · Save check-in to log these changes.</Text>}
         {saved && (
           <Text accessibilityLiveRegion="polite" style={g.caption}>

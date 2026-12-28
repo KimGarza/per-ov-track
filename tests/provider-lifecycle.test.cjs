@@ -133,7 +133,7 @@ test("Account options preserve the mounted password form on Back and prevent dup
     };
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ access: { active: true, accessKind: "free" } }) };
     if (name === "./StoreBillingActions") return { StoreBillingActions: "store-billing-actions" };
-    if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {} } }) };
+    if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: { sm: 8 } } }) };
     if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
     if (name.endsWith("/ActionButton")) return { ActionButton: "action" };
     if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true, setSignedOutNotice: message => signedOutNotices.push(message) };
@@ -216,7 +216,7 @@ function subscriptionFixture(offlineGrant = null) {
         refreshSession: async () => session,
       };
     if (name.endsWith("/billing"))
-      return { billingUnavailableReason: () => true };
+      return { billingUnavailableReason: () => true, billingTestMode: () => null };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session }) };
     if (name.endsWith("/api")) return { ApiError, apiGet: () => reply() };
     if (name.includes("subscriptionAccess"))

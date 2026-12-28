@@ -34,9 +34,18 @@ const statusLabels = {
 };
 const resultLabels = { positive: "Positive test", negative: "Negative test", unclear: "Unclear / invalid test" };
 
-export function DayPregnancySummary({ summary }: { summary: ReturnType<typeof dayPregnancySummary> }) {
+export function DayPregnancySummary({ summary, compact = false }: { summary: ReturnType<typeof dayPregnancySummary>; compact?: boolean }) {
   const { theme, styles: g } = useAppTheme();
   const { status, lateDay, confirmed, expected, lastStart, tests } = summary;
+  if (compact) {
+    const short = (day: string) => parseDate(day).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const detail = [
+      confirmed ? "I’m pregnant" : lateDay ? "I’m late" : status ? statusLabels[status.event.status] : undefined,
+      expected && "Missed " + short(expected),
+      lastStart && "Last period " + short(lastStart),
+    ].filter(Boolean).join(" · ");
+    return detail ? <Text style={[g.caption, { textAlign: "center", marginTop: theme.spacing.sm }]}>{detail}</Text> : null;
+  }
   const dates = [
     { label: "Missed expected period", value: expected },
     { label: "Last menstrual start", value: lastStart },

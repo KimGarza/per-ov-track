@@ -14,6 +14,7 @@ export type AccessStatus = {
   serverNow?: string;
   planPromptSeen?: boolean;
   billingId?: string;
+  testStoreSdkKey?: string;
   billingStore?: "app_store" | "play_store" | null;
   renewalCanceled?: boolean;
   refundPolicyLimited?: boolean;

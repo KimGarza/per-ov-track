@@ -1,3 +1,4 @@
+import { useAppTheme } from "./ThemeProvider";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { StyleSheet } from "react-native";
 import type { JournalFieldProps } from "./JournalField.types";
@@ -42,6 +43,7 @@ function writeSelection(editor: HTMLElement, { start, end }: OffsetRange) {
 export function JournalField({
   label, value, formatting, runs, editable, autoFocus, resumeEditing, multiline, maxLength, placeholder, style, onChange, onSelection, onUndoRedo,
 }: JournalFieldProps) {
+  const { theme } = useAppTheme();
   const node = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const lastSelection = useRef<OffsetRange | undefined>(undefined);
@@ -180,7 +182,7 @@ export function JournalField({
       if (multiline) replaceSelection("\n");
     }}
     style={{
-      ...(metrics as CSSProperties), fontFamily: base.fontFamily, color: base.color,
+      ...(metrics as CSSProperties), fontFamily: base.fontFamily, color: base.color, caretColor: theme.colors.primaryAction,
       whiteSpace: multiline ? "pre-wrap" : "pre", overflowWrap: "anywhere",
       overflow: multiline ? "auto" : "hidden", minWidth: 0,
     }} />;

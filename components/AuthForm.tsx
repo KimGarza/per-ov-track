@@ -68,6 +68,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [code, setCode] = useState("");
   const [verificationRequested, setVerificationRequested] = useState(params.request !== "1");
   const [nextCodeRequest, setNextCodeRequest] = useState(0);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
@@ -261,6 +262,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
     emailError, passwordError, confirmError, codeError,
     mode === "signup" && submitted && !agreed ? "Agree above before creating an account." : undefined,
   ].filter(Boolean).join(" ");
+  if (googleLoading) return <SafeAreaView style={[g.screen, { justifyContent: "center", backgroundColor: theme.colors.background }]}>
+    <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Signing in with Google" />
+  </SafeAreaView>;
   return (
     <SafeAreaView style={g.screen} {...resetShortcut.tapProps}>
       {legal && <HistoryModal visible animationType="none" onRequestClose={() => setLegal(null)}>
@@ -517,7 +521,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
                         label="Google"
                         provider="google"
                         disabled={busy}
-                        onPress={() => void run(() => signIn("Google"))}
+                        onPress={() => {
+                          if (inFlight.current) return;
+                          setGoogleLoading(true);
+                          void run(() => signIn("Google")).finally(() => setGoogleLoading(false));
+                        }}
                       />
                     </View>
                     <View style={{ flex: 1 }}>

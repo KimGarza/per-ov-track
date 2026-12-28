@@ -97,6 +97,13 @@
         "gradleCommand": ":app:assembleDebug"
       }
     },
+    "billing-test-staging": {
+      "extends": "billing-test",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "stage"
+      }
+    },
     "store-development-play-license-test": {
       "extends": "store-development",
       "env": {

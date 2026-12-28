@@ -31,7 +31,8 @@ const prayerArtwork: VerseArtwork = { ...defaultArtwork, grace: require("../asse
 export function VersePopup({ day, onClose, prayer = false, artwork = prayer ? prayerArtwork : defaultArtwork }: {
   day: string; onClose: () => void; prayer?: boolean; artwork?: VerseArtwork;
 }) {
-  return <VerseModal verse={dailyVerse(day)} title={holidayFor(day)?.name ?? 'A moment with Scripture'} onClose={onClose} artwork={artwork} />;
+  const verse = dailyVerse(day);
+  return <VerseModal verse={verse} title={holidayFor(day)?.name ?? verse.reference} onClose={onClose} artwork={artwork} />;
 }
 export function VerseModal({ verse, title, onClose, artwork = defaultArtwork }: { verse: Verse; title: string; onClose: () => void; artwork?: VerseArtwork }) {
   const { name, theme, styles: g } = useAppTheme();
@@ -57,11 +58,10 @@ export function VerseModal({ verse, title, onClose, artwork = defaultArtwork }: 
       <Pressable accessibilityRole="button" accessibilityLabel="Close verse" onPress={onClose} style={StyleSheet.absoluteFill} />
       <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[g.card, { maxHeight: '90%', width: '100%', maxWidth: 620, alignSelf: 'center', opacity, transform: [{ scale: reducedMotion ? 1 : scale }] }]}>
         <ScrollView contentContainerStyle={{ gap: theme.spacing.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}><Text style={[g.heading, { fontSize: 24, flex: 1 }]}>{title}</Text><ModalCloseButton label="Close verse" onPress={onClose} /></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}><Text style={[g.heading, { fontSize: 24, flex: 1 }]}>{title === verse.reference ? verse.reference + ' · KJV' : title}</Text><ModalCloseButton label="Close verse" onPress={onClose} /></View>
           {illustration && <View style={{ backgroundColor: name === "grace" ? undefined : theme.colors.background, borderRadius: theme.radius.sm, alignItems: 'center' }}><Image source={illustration} resizeMode="contain" style={{ width: '100%', height: 130 }} /></View>}
-          <Text accessibilityRole="header" style={[g.heading, { fontSize: 34 }]}>{verse.reference}</Text>
-          <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 28, lineHeight: 36 }}>{verse.text}</Text>
-          <Text style={g.body}>King James Version</Text>
+          {title !== verse.reference && <Text accessibilityRole="header" style={[g.heading, { fontSize: 30 }]}>{verse.reference} · KJV</Text>}
+          <Text style={{ fontFamily: theme.fonts.heading, color: theme.colors.text, fontSize: 26, lineHeight: 34 }}>{verse.text}</Text>
           <Pressable accessibilityRole="button" onPress={onClose} style={g.button}><Text style={g.buttonText}>Carry this with me</Text></Pressable>
         </ScrollView>
       </Animated.View>
