@@ -49,7 +49,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
     setStatusExpected, setStatusLastStart, recordedStart, inferStart, day, retainedPeriod, dateRow, setStatusDay,
     statusEvents, acknowledgedBackdate, statusExpected, statusLastStart, hideLate, visibleLateDays, visibleTests,
     insetDivider, selectEvent, trash, removeEvent, setExpandedDetails, expandedDetails, detailRows, pencil, dateLabel,
-    late, lateExpanded, setLateExpanded, toggleLate, centered, option, editLate, setRemovedLateDays, dateInput,
+    lateExpanded, setLateExpanded, toggleLate, centered, option, editLate, setRemovedLateDays, dateInput,
     limits, setLateDraft, setLateDirty, lateStart, setLateStart, postpartum, needsResume, resumeLastCycle,
     setResumeLastCycle, chooseTest, testForm, setStagedTests, allTests, setSelectedStatus, existing, button,
     detailsFields, setEditingDetails, setDiscoveryDay, setDetailsExpected, setLastPeriod, detailsFor,
@@ -67,7 +67,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
     onReplace={action => props.onReplace({ key: replacementDay, seed: reviewEntry,
       replacement: { key, action, snapshot: reportReviewSnapshot(onboarding, key) } })} />} onBack={canBack ? goBack : undefined} historyDepth={historyDepth}
     title={props.replacement && stage === "home" ? "New pregnancy report" : stage === "outcome" && outcome === "ended" ? "Pregnancy loss" : stage === "history" ? "Pregnancy history" : reportMode ? "Missed period / Possible pregnancy" : "Pregnancy tracking"}
-    titleSuffix={stage === "outcome" && outcome === "ended" ? undefined : activeReport ? <Text style={{ fontStyle: "italic", color: theme.colors.text }}> — Active</Text> : undefined}
+    titleSuffix={stage === "outcome" && outcome === "ended" ? undefined : activeReport ? <Text style={{ fontStyle: "italic", color: theme.colors.text }}> — {onboarding.trackingPauses?.some(pause => pause.from <= today && !pause.through && pause.status === "pending") ? "Paused" : "Active"}</Text> : undefined}
     titleIcon={stage === "outcome" && outcome === "ended" &&
       <SymbolView name={{ ios: "heart.slash", android: "heart_broken", web: "heart_broken" }} size={27} tintColor={theme.colors.rose} />}
     headerAction={!reportMode && stage === "home" && !savedReport?.resolved &&

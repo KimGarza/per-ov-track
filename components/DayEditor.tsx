@@ -8,7 +8,7 @@ import { PregnancyMenu } from "./PregnancyMenu";
 import { menstrualPregnancyConfirmation } from "@/utils/cycleAnchors";
 import { applyPregnancyEdit, type PregnancyEdit } from "@/utils/pregnancyEdits";
 import { addPredictionExclusion } from "@/utils/predictionActions";
-import { recentCycleDay, cycleContext } from "@/utils/cycleModel";
+import { cycleContext } from "@/utils/cycleModel";
 import { userError } from "@/src/services/diagnostics";
 import { DraftReview } from "./DraftReview";
 import { useRecordDraft } from "@/hooks/useRecordDraft";
@@ -34,7 +34,6 @@ function DayEditorForm({
   initialField,
   onClose,
   predictedKind,
-  predictionWindow,
   onOpenPregnancyTracker,
 }: {
   day: string;
@@ -47,9 +46,10 @@ function DayEditorForm({
   const { theme, styles: g } = useAppTheme();
   const { data, saveDay, ready, onboarding, pregnancyConflict, reviewPregnancyConflict } = useCycleData();
   const today = useToday();
-  const past = day < today && !recentCycleDay(data, onboarding, day, today);
+  const past = day < today;
+  const hasSavedCheckIn = !!(data.journal[day] || data.days[day] || data.observations?.[day]);
   const future = day > today;
-  const [editing, setEditing] = useState(!past && !future);
+  const [editing, setEditing] = useState(!future && (!past || !hasSavedCheckIn && daysBetween(day, today) <= 7));
   const wasFuture = useRef(future);
   useEffect(() => {
     if (wasFuture.current && !future) setEditing(true);
@@ -85,6 +85,11 @@ function DayEditorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const dismiss = () => {
+    if (draft.dirty) setConfirmDiscard(true);
+    else onClose();
+  };
   const [pregnancyOpen, setPregnancyOpen] = useState(false);
   const [pregnancyDetails, setPregnancyDetails] = useState(false);
   const pregnancyEdits = draft.value.pregnancyEdits ?? [];
@@ -201,20 +206,10 @@ function DayEditorForm({
           void save();
         }}
       >
-        {busy ? "Saving…" : past ? "✓ Save changes" : "✓ Save check-in"}
+        {busy ? "Saving…" : hasSavedCheckIn ? "✓ Save changes" : "✓ Save check-in"}
       </ActionButton>
     </View>
-  ) : (
-    <ActionButton
-      style={{ alignSelf: "stretch" }}
-      onPress={() => {
-        setEditing(true);
-        setSaved(false);
-      }}
-    >
-      ✎ Edit
-    </ActionButton>
-  );
+  ) : null;
   const stagePregnancy = (edit: PregnancyEdit) => draft.setValue(previous => ({
     ...previous, pregnancyEdits: [...(previous.pregnancyEdits ?? []), edit],
   }));
@@ -242,11 +237,15 @@ function DayEditorForm({
         day: "numeric",
         year: "numeric",
       })}
-      onClose={onClose}
+      onClose={dismiss}
       busy={busy}
       footer={footer}
     >
       <View style={g.stack}>
+        {past && !editing && <ActionButton style={{ alignSelf: "stretch" }} onPress={() => {
+          setEditing(true);
+          setSaved(false);
+        }}>✎ Edit</ActionButton>}
         {pregnancyConflict && <View style={g.stack}>
           <Text accessibilityRole="alert" style={g.errorText}>A pregnancy edit from this device conflicts with a synced report.</Text>
           <ActionButton onPress={() => void reviewPregnancyConflict().then(onClose).catch(() => setError("Could not load the synced report."))}>Review synced report</ActionButton>
@@ -281,14 +280,6 @@ function DayEditorForm({
         {holidayFor(day) && (
           <Text style={g.caption}>✝ {holidayFor(day)!.name}</Text>
         )}
-        {predictionWindow && !data.days[day] && (
-          <Text style={g.caption}>
-            Approximate{" "}
-            {predictedKind === "menstrual" ? "period-start" : "ovulation"}{" "}
-            window: {predictionWindow.from} – {predictionWindow.through}. Timing
-            may vary; this is not a measured event.
-          </Text>
-        )}
         {predictedKind && !data.days[day] && (
           <Text style={g.caption}>
             Estimated {predictedKind === "menstrual" ? "period" : "ovulation"}{" "}
@@ -304,6 +295,17 @@ function DayEditorForm({
         <CheckInCycleFields fields={cycleFields} day={day} past={past} future={future} disabled={disabled}
           pregnancyReport={!!pregnancyReport} pregnancySummary={pregnancySummary}
           hasDatedPregnancyContent={hasDatedPregnancyContent} openPregnancy={() => setPregnancyOpen(true)} />
+        {confirmDiscard && <DecisionDialog title="Discard unsaved changes?"
+          message="Changes to this check-in have not been saved."
+          confirmLabel="Discard changes" busy={busy}
+          onCancel={() => setConfirmDiscard(false)} onConfirm={() => {
+            setBusy(true);
+            void draft.reset().then(onClose).catch(() => {
+              setError("Your draft could not be discarded.");
+              setConfirmDiscard(false);
+              setBusy(false);
+            });
+          }} />}
         {pregnancyConsent && <DecisionDialog title="End pregnancy tracking?"
           message="Saving this as a menstrual period will end pregnancy tracking. If this is irregular bleeding, cancel and change the entry."
           confirmLabel="Save period and end tracking" busy={busy}
@@ -344,7 +346,7 @@ export function DayEditor(props: {
   predictionWindow?: { from: string; through: string };
 }) {
   const today = useToday();
-  const { ready, data, onboarding } = useCycleData();
+  const { ready } = useCycleData();
   if (!ready)
     return (
       <EditSheet title="Loading your check-in…" onClose={props.onClose}>
@@ -354,7 +356,7 @@ export function DayEditor(props: {
   return (
     <EntryTone
       tone={
-        props.day < today && !recentCycleDay(data, onboarding, props.day, today)
+        props.day < today
           ? "past"
           : props.day > today
             ? "future"
