@@ -5,13 +5,13 @@ const YAML = require('yaml');
 
 const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 
-test('staging pushes can deploy infrastructure and DB migrations while tests stay on dev', () => {
+test('staging pushes can deploy infrastructure and DB migrations with CI on both dev and stage', () => {
   const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
   assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'tests.yml']);
-  assert.deepEqual(workflow('tests').on.push.branches, ['dev']);
+  assert.deepEqual(workflow('tests').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.paths, ['server/api/migrations/[0-9][0-9][0-9]_*.sql']);
-  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
+  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev', 'stage']);
   const deploy = workflow('deploy-infra');
   const billing = deploy.jobs['deploy-infra'].steps.find(step => step.name.startsWith('Verify RevenueCat'));
   assert.equal(deploy.on.workflow_dispatch.inputs.verify_stage_billing.default, false);

@@ -64,7 +64,13 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
   const anchors = [...recorded, ...(recoveryEstimate && recoveryEstimate <= today
     ? [{ day: recoveryEstimate, kind: "menstrual" as const, recorded: false }] : [])].sort((a, b) => a.day.localeCompare(b.day));
   const first = anchors[0], latest = anchors.at(-1);
-  const stale = !!latest && daysBetween(latest.day, today) > cycleLength * 2;
+  const latestPeriod = anchors.findLast(a => a.kind === "menstrual");
+  const forecastSource = latestPeriod ?? latest;
+  const stale = !!forecastSource && daysBetween(forecastSource.day, today) > cycleLength + uncertaintyDays;
+  const currentAnchor = !stale && latest && predictionSegment(latest.day, config) === predictionSegment(today, config)
+    ? latest : undefined;
+  const currentPeriod = currentAnchor && latestPeriod && predictionSegment(latestPeriod.day, config) === predictionSegment(today, config)
+    ? latestPeriod : undefined;
   const events: Anchor[] = [];
   const limitFor = (day: string) => {
     const nextPause = pauses.find(p => p.from > day && p.status !== "resolved");
@@ -73,7 +79,7 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
   for (let i = 0; i < anchors.length; i++) {
     const anchor = anchors[i], next = anchors[i + 1];
     events.push(anchor);
-    if (!settingsValid || legacyMode !== "cycle") continue;
+    if (anchor !== currentAnchor || !enabled) continue;
     const timing = config;
     const c = timing.cycleLength, m = timing.periodLength;
     const defaultOvulation = Math.min(c, Math.max(m + 1, c - 13));
@@ -101,6 +107,11 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
   const allRanges: CycleRange[] = boundaries.flatMap((event, i) => {
     const next = boundaries[i + 1];
     const cap = limitFor(event.day);
+    if (event.recorded && event !== currentPeriod && event !== currentAnchor) {
+      const end = event.episodeEnd ?? addDays(event.day, event.kind === "menstrual" ? periodLength - 1 : 0);
+      const through = [end, today, cap, ...(next ? [addDays(next.day, -1)] : [])].sort()[0];
+      return [{ anchor: event.day, start: event.day, through, recorded: !event.inferred, expected: false, forecastSettings: config }];
+    }
     const naturalEnd = addDays(event.day, cycleLength - 1);
     let through = next && next.day <= cap ? addDays(next.day, -1) : settingsValid && legacyMode === "cycle" ? (naturalEnd < cap ? naturalEnd : cap) : (today < cap ? today : cap);
     if (through < event.day) through = event.day;
@@ -134,7 +145,7 @@ export function cycleSchedule(data: CycleData, config: CycleOnboarding, today: s
     if (firstLog) ranges.push({ anchor: firstLog, start: firstLog, through: today, recorded: false,
       expected: false, estimatedStart: firstLog, forecastSettings: config });
   }
-  return { context, first, latest, events, ranges, enabled, mode, uncertaintyDays, stale, horizon, periodLength, limitFor, excluded, recoveryEstimate, settingsValid, today, config };
+  return { context, first, latest, events, ranges, enabled, mode, uncertaintyDays, stale, horizon, periodLength, limitFor, excluded, recoveryEstimate, settingsValid, today, config, currentAnchor, currentPeriod };
 }
 
 export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: string, month: Date,
@@ -143,7 +154,7 @@ export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: s
   const predicted: Record<string, CycleKind> = {}, phases: Record<string, EstimatedPhase> = {},
     windows: Record<string, { from: string; through: string }> = {}, lutealProgress: Record<string, number> = {};
   const { context, first: reference, events, enabled, mode, uncertaintyDays, stale, periodLength, horizon, limitFor, excluded, recoveryEstimate, settingsValid } = schedule;
-  const anchor = context.start;
+  const anchor = stale ? undefined : context.start;
   const first = dateKey(new Date(month.getFullYear(), month.getMonth(), 1));
   const last = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
   const projectedStarts = events.filter(e => !e.recorded && e.kind === "menstrual" && predictionSegment(e.day, config) >= 0 && !excluded(e.day, e.kind) && e.day >= first && e.day <= last).map(e => e.day);
@@ -174,7 +185,8 @@ export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: s
     const from = event.day > first ? event.day : first;
     const through = addDays(end, -1) < last ? addDays(end, -1) : last;
     for (let day = from; day <= through; day = addDays(day, 1)) {
-      if (data.days[day] || data.observations?.[day] || day > horizon || predictionSegment(day, config) < 0) continue;
+      const historical = event.recorded && event !== schedule.currentAnchor && event !== schedule.currentPeriod;
+      if (data.days[day] || data.observations?.[day] || day > horizon || (historical && day > today) || predictionSegment(day, config) < 0) continue;
       const elapsed = daysBetween(event.day, day);
       const frozenLength = periodLength;
       const kind = event.kind === "menstrual" && (reportedEnd ? day <= reportedEnd : elapsed < frozenLength || !!event.episodeEnd && day <= event.episodeEnd && !!context.bridges[day]) ? "menstrual"
@@ -183,7 +195,7 @@ export function cycleTimeline(data: CycleData, config: CycleOnboarding, today: s
         if (elapsed === 0 && event.recorded && !event.inferred || excluded(day, kind)) continue;
         predicted[day] = kind;
         windows[day] = { from: addDays(event.day, -uncertaintyDays), through: addDays(event.day, uncertaintyDays) };
-      } else if (!excluded(day)) {
+      } else if ((!event.recorded || event === schedule.currentAnchor || event === schedule.currentPeriod) && !excluded(day)) {
         phases[day] = event.kind === "ovulation" ? "luteal" : "follicular";
         if (event.kind === "ovulation") lutealProgress[day] = Math.min(1, elapsed / Math.max(1, daysBetween(event.day, end)));
       }

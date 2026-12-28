@@ -123,7 +123,7 @@ test("pregnancy/postpartum/hormonal contraception suppress ordinary cycle estima
   );
   assert.equal(d.days["2026-10-01"], "menstrual");
 });
-test("suspected ovulation suggests a future period without inventing a historical start; stale anchors continue projecting with uncertainty", () => {
+test("suspected ovulation suggests a future period without inventing a historical start; stale period logs stop forecasting", () => {
   const d = data();
   d.days["2026-10-01"] = "ovulation";
   const result = cycleTimeline(d, config, today, month);
@@ -133,8 +133,8 @@ test("suspected ovulation suggests a future period without inventing a historica
   const old = start(data(), "2026-01-01");
   const stale = cycleTimeline(old, config, today, month);
   assert.equal(stale.stale, true);
-  assert.ok(stale.nextPeriodStart > today);
-  assert.ok(Object.keys(stale.predicted).length > 0);
+  assert.equal(stale.nextPeriodStart, undefined);
+  assert.equal(Object.keys(stale.predicted).length, 0);
 });
 test("reported starts across missed months preserve the observed gap instead of dividing it into invented cycles; explicit end dates alone teach duration", () => {
   const d = start(start(data(), "2026-08-01"), "2026-10-01");
@@ -212,11 +212,32 @@ test("future plans remain unconfirmed even after their date passes, until the us
   assert.equal(Object.keys(d.days).length, 1);
 });
 
-test("older months retain phase context after a later actual cycle starts", () => {
-  const d = start(start(data(), "2026-11-01"), "2026-12-01");
-  const t = cycleTimeline(d, config, "2026-12-03", new Date(2026, 10, 1));
-  assert.equal(t.phases["2026-11-16"], "luteal");
-  assert.equal(t.anchor, "2026-12-01");
+test("backfilled periods preserve their own days and do not create cycles or phases in the gap", () => {
+  const current = start(data(), "2026-12-15");
+  const backfilled = start(start(data(), "2026-12-15"), "2026-10-09");
+  const chronological = start(start(data(), "2026-10-09"), "2026-12-15");
+  const december = new Date(2026, 11, 1);
+  const now = "2026-12-17";
+  const result = cycleTimeline(backfilled, config, now, december);
+  const currentOnly = cycleTimeline(current, config, now, december);
+  assert.deepEqual(result.predicted, currentOnly.predicted);
+  assert.deepEqual(result.phases, currentOnly.phases);
+  assert.equal(result.nextPeriodStart, currentOnly.nextPeriodStart);
+  assert.deepEqual(result.predicted, cycleTimeline(chronological, config, now, december).predicted);
+  const october = cycleTimeline(backfilled, config, now, new Date(2026, 9, 1));
+  assert.equal(october.predicted["2026-10-13"], "menstrual");
+  assert.equal(october.predicted["2026-10-14"], undefined);
+  assert.equal(Object.keys(october.phases).length, 0);
+});
+test("a recent backfill forecasts with configured timing and deleting it leaves stale records historical", () => {
+  const d = start(start(data(), "2026-10-09"), "2026-11-26");
+  const now = "2026-12-17";
+  const december = new Date(2026, 11, 1);
+  const settings = { ...config, cycleLength: 32 };
+  assert.equal(cycleTimeline(d, settings, now, december).nextPeriodStart, "2026-12-28");
+  delete d.days["2026-11-26"];
+  delete d.observations["2026-11-26"];
+  assert.equal(cycleTimeline(d, settings, now, december).nextPeriodStart, undefined);
 });
 test("outside-pattern bleeding is preserved without establishing a period anchor", () => {
   const d = start(data(), "2026-12-01");

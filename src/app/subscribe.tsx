@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, ScrollView, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ModalCloseButton } from '@/components/ModalCloseButton';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/Themed';
 import { ActionButton } from '@/components/ActionButton';
@@ -12,12 +14,37 @@ import { ApiError } from "@/src/services/api";
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
-  const { signOut } = useAuth();
+  const { session, signOut } = useAuth();
   const previewShortcut = useDevShortcut();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const subject = session?.accountSubject;
+  const welcomeKey = subject && access?.accessKind === 'free' && !access.planPromptSeen && plans !== '1'
+    ? `crimson.about.dismissed.${subject}` : undefined;
+  const [checkedWelcome, setCheckedWelcome] = useState<{ key: string; show: boolean }>();
+  useEffect(() => {
+    if (!welcomeKey) return;
+    let current = true;
+    void AsyncStorage.getItem(welcomeKey).then(value => {
+      if (current) setCheckedWelcome({ key: welcomeKey, show: value !== '1' });
+    }).catch(() => {
+      if (current) setCheckedWelcome({ key: welcomeKey, show: false });
+    });
+    return () => { current = false; };
+  }, [welcomeKey]);
+  if (welcomeKey && checkedWelcome?.key !== welcomeKey) {
+    return <SafeAreaView style={[g.screen, { justifyContent: 'center' }]}>
+      <ActivityIndicator color={theme.colors.primaryAction} accessibilityLabel="Loading welcome" />
+    </SafeAreaView>;
+  }
+  if (welcomeKey && checkedWelcome?.show) {
+    return <AboutCrimsonRhythm onDismiss={() => {
+      setCheckedWelcome({ key: welcomeKey, show: false });
+      void AsyncStorage.setItem(welcomeKey, '1').catch(() => {});
+    }} />;
+  }
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)/calendar" />;
   const free = status === 'active' && access?.active === true && access.accessKind === 'free';
   const blocked = status === 'locked' || status === 'error';
@@ -87,7 +114,7 @@ export default function SubscribeScreen() {
               )}
             </>
           )}
-          <View style={{ gap: 8, marginTop: theme.spacing.md }}>
+          <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.lg }}>
             <ActionButton variant="outline" style={{ alignSelf: "stretch" }} onPress={() => router.push('/account')}>
               My Account &amp; Privacy
             </ActionButton>
@@ -106,4 +133,30 @@ export default function SubscribeScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+function AboutCrimsonRhythm({ onDismiss }: { onDismiss: () => void }) {
+  const { styles: g } = useAppTheme();
+  const [offset] = useState(() => new Animated.Value(0));
+  const dismiss = () => Animated.timing(offset, { toValue: 440, duration: 220, useNativeDriver: true })
+    .start(({ finished }) => { if (finished) onDismiss(); });
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 10 && Math.abs(gesture.dx) < gesture.dy,
+    onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, gesture.dy)),
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy > 70) dismiss();
+      else Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(),
+  });
+  return <SafeAreaView style={[g.screen, { justifyContent: 'center', padding: 16 }]}>
+    <Animated.View {...swipe.panHandlers} style={[g.card, g.stack, { maxWidth: 520, width: '100%', alignSelf: 'center', transform: [{ translateY: offset }] }]}>
+      <View style={{ alignSelf: 'flex-end' }}><ModalCloseButton label="Close welcome" onPress={dismiss} /></View>
+      <Text accessibilityRole="header" style={g.heading}>Welcome to Crimson Rhythm ♡</Text>
+      <Text style={g.body}>Simple period tracking with a little 2010s charm.</Text>
+      <Text style={g.body}>A cute calendar, a monthly plan around $2, and reminders only if you turn them on.</Text>
+      <Text style={g.body}>More themes to come! Feedback welcome.</Text>
+      <ActionButton variant="primary" onPress={dismiss}>Continue</ActionButton>
+    </Animated.View>
+  </SafeAreaView>;
 }

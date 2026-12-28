@@ -15,6 +15,8 @@ function render(status, access) {
   const Button = ({ children }) => React.createElement("button", null, children);
   vm.runInNewContext(code, { exports, require(name) {
     if (name.endsWith("/useDevShortcut")) return { useDevShortcut: () => ({ open: false, tapProps: {}, close() {} }) };
+    if (name === "@react-native-async-storage/async-storage") return {};
+    if (name.endsWith("/ModalCloseButton")) return { ModalCloseButton: Button };
     if (name === "react" || name === "react/jsx-runtime") return require(name);
     if (name === "react-native") return { ScrollView: Container, View: Container, ActivityIndicator: Container };
     if (name === "react-native-safe-area-context") return { SafeAreaView: Container };

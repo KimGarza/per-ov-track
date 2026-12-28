@@ -168,7 +168,13 @@ function useCycleState() {
       return { settings: JSON.parse(JSON.stringify({ ...settings, ...change(settings, cycleFromStore(current)) })) };
     });
   }, [sync]);
-  const removeCycleMark = useCallback((dates: string[]) => commit(p => {
+  const clearCheckInContent = useCallback((day: string) => commit(previous => {
+    loggedDay(day);
+    const journal = { ...previous.journal };
+    delete journal[day];
+    return { ...previous, journal };
+  }), [commit]);
+  const removeCycleMark = useCallback((dates: string[], options?: { clearContent: boolean }) => commit(p => {
     let next = p;
     for (const day of dates) {
       loggedDay(day);
@@ -177,7 +183,9 @@ function useCycleState() {
     const observations = { ...next.observations };
     for (const [date, o] of Object.entries(observations))
       if (o.kind === "menstrual" && o.periodStart && dates.includes(o.periodStart)) observations[date] = { ...o, periodStart: undefined };
-    return { ...next, observations };
+    const journal = { ...next.journal };
+    if (options?.clearContent) for (const date of dates) delete journal[date];
+    return { ...next, observations, journal };
   }, settings => {
     let current = settings;
     for (const day of dates) current = { ...current, predictionExclusions: addPredictionExclusion(current, { from: day, through: day }) };
@@ -256,6 +264,7 @@ function useCycleState() {
     patchCycleSettings,
     changeTrackingSettings,
     removeCycleMark,
+    clearCheckInContent,
     confirmPredictions,
     saveDiary,
     saveContentsStyle,

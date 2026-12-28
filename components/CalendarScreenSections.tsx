@@ -2,7 +2,6 @@ import { Image, Pressable, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
-import { CalendarHeaderWash } from "./CalendarHeaderWash";
 import { DailyVerseReference, VerseIconButton } from "./DailyVerse";
 import { FreeAccessNotice } from "./FreeAccessNotice";
 import { JournalIconButton } from "./JournalBook";
@@ -20,7 +19,6 @@ export function CalendarScreenHeader({ s, cardWidth, today, onVerse, onPrayer, o
 }) {
   return (
           <View style={s.header}>
-            <CalendarHeaderWash />
             <MenuButton />
 
             <View style={s.brandGroup}>
