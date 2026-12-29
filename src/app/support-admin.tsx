@@ -74,7 +74,11 @@ function AdminWorkspace() {
     await Promise.all([loadUsers(auth), loadActivity(auth)]);
   }, [loadUsers, loadActivity]);
 
-  useEffect(() => { void run(reload); }, [run, reload]);
+  useEffect(() => {
+    // Start the network refresh after the effect, and cancel a queued refresh on cleanup.
+    const timer = setTimeout(() => { void run(reload); }, 0);
+    return () => clearTimeout(timer);
+  }, [run, reload]);
 
   const loadTickets = async (auth: string, user: User, before?: string) => {
     const result = await apiGet<{ tickets: Ticket[]; next: string | null }>(
