@@ -14,6 +14,7 @@ function render(status, access) {
   const Container = ({ children }) => React.createElement("div", null, children);
   const Button = ({ children }) => React.createElement("button", null, children);
   vm.runInNewContext(code, { exports, require(name) {
+    if (name === "@/constants/SupportAdmin") return { isSupportAdmin: () => false };
     if (name.endsWith("/useDevShortcut")) return { useDevShortcut: () => ({ open: false, tapProps: {}, close() {} }) };
     if (name === "@react-native-async-storage/async-storage") return {};
     if (name.endsWith("/ModalCloseButton")) return { ModalCloseButton: Button };
