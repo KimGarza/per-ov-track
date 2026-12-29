@@ -44,8 +44,9 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     const poolSubjects = new Set();
     let deferDeleteIdentity = false;
     const recoveryEmails = [];
+    const deletionEmails = [];
     const context = {
-      relayFixture: async (operation, { sub, username, email, code }) => {
+      relayFixture: async (operation, { sub, username, email, code, purpose }) => {
         if (operation === 'billing') throw new Error('Fixture billing provider unavailable');
         if (operation === 'list-dev-reset-subjects') return { subjects: [...poolSubjects], next: null };
         if (operation === 'delete-identity') {
@@ -59,7 +60,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
           return { sub, username, email: 'kim@example.test' };
         }
         if (operation === 'recovery-email') {
-          recoveryEmails.push({ email, code });
+          (purpose === 'delete-account' ? deletionEmails : recoveryEmails).push({ email, code });
           return { sent: true };
         }
         assert.equal(operation, 'cognito-sign-in-profile');
@@ -76,6 +77,7 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
       ...(await import('../server/api/account-notifications.mjs')),
       ...deletion,
       ...(await import('../server/api/account-security-routes.mjs')),
+      ...(await import('../server/api/support-admin.mjs')),
       ...(await import('../server/api/account-deletion-verification.mjs')),
       ...access,
       ...offline,
@@ -138,7 +140,8 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     assert.equal(returningConsents.termsUpdateRequired, true);
     assert.equal((await invoke('GET', '/users/me', googleClaims)).statusCode, 200);
     assert.equal((await invoke('GET', '/users/me/password-reset', googleClaims)).statusCode, 200);
-    assert.equal((await invoke('POST', '/users/me/deletion-verification/start', googleClaims)).statusCode, 409);
+    assert.equal((await invoke('POST', '/users/me/deletion-verification/start', googleClaims)).statusCode, 200);
+    assert.equal(deletionEmails.at(-1).email, googleClaims.email);
     assert.equal((await invoke('GET', '/sync', googleClaims)).statusCode, 403);
     assert.equal((await invoke('PATCH', '/users/me', googleClaims, { avatar: 'flower' })).statusCode, 403);
     assert.equal((await invoke('POST', '/users/me/terms', googleClaims, { agree: true, version: '2026-12-02' })).statusCode, 409);
@@ -327,17 +330,24 @@ test('actual API enforces choose-later deadline, ignores client access flags, an
     // The request uses the native identity, so a linked Apple method must be
     // discovered from the account before its sign-in methods are removed.
     context.process.env.EXTERNAL_RELAY_NAME = 'fixture-relay';
+    const deleteClaims = { origin_jti: 'delete-session', auth_time: Math.floor(Date.now() / 1000) };
+    assert.equal((await invoke('POST', '/users/me/deletion-verification/start', deleteClaims)).statusCode, 200);
+    assert.equal(deletionEmails.at(-1).email, 'kim@example.test');
+    const verification = await invoke('POST', '/users/me/deletion-verification/verify', deleteClaims, { code: deletionEmails.at(-1).code });
+    assert.equal(verification.statusCode, 200);
+    const grant = JSON.parse(verification.body).grant;
+    assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal((await invoke('DELETE', '/users/me', { ...deleteClaims, origin_jti: 'wrong-session' }, { grant })).statusCode, 403);
     deferDeleteIdentity = true;
-    const deferredDeletion = await invoke('DELETE', '/users/me', {
-      origin_jti: 'delete-session', auth_time: Math.floor(Date.now() / 1000),
-    });
+    const deferredDeletion = await invoke('DELETE', '/users/me', deleteClaims, { grant });
     assert.equal(deferredDeletion.statusCode, 202);
     assert.deepEqual(JSON.parse(deferredDeletion.body), { deleted: false, pending: true, appleDisconnectRequired: true, billingCleanupQueued: true });
+    assert.equal((await db.query('SELECT * FROM billing_deletion_jobs')).rows.length, 1);
     deferDeleteIdentity = false;
     const completedDeletion = await invoke('DELETE', '/users/me', {
-      origin_jti: 'delete-session-retry', auth_time: Math.floor(Date.now() / 1000),
+      ...deleteClaims,
       'cognito:username': 'SignInWithApple_linked-apple',
-    });
+    }, { grant });
     assert.equal(completedDeletion.statusCode, 200);
     assert.deepEqual(JSON.parse(completedDeletion.body), { deleted: true, appleDisconnectRequired: true, billingCleanupQueued: true });
     const otherSession = {origin_jti: 'previously-issued-session'};
