@@ -1,5 +1,6 @@
 import { ThemedInput } from "./ThemedInput";
 import { userError } from "@/src/services/diagnostics";
+import { Link } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import { ApiError, apiPost } from "@/src/services/api";
 
@@ -90,6 +91,9 @@ export function SupportContent({ onClose }: { onClose: () => void }) {
     </View>
   ) : (
     <View style={{ gap: 14 }}>
+      <Link href="/delete-data" style={[g.label, { textDecorationLine: "underline" }]}>
+        How to delete your data or account
+      </Link>
       <Text style={g.sectionHeading}>How can we help?</Text>
       <Text style={g.caption}>
         Choose a topic and tell us what&apos;s on your mind.
