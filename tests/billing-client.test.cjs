@@ -75,11 +75,21 @@ test('debug builds use Test Store and release builds reject Test Store keys', as
   }
 });
 
-test('ordinary Android test builds cannot initiate Google Play checkout', async () => {
-  for (const env of ['dev', 'stage']) {
-    const { billing, calls } = fixture('android', 'goog_key', env, false, true);
-    await assert.rejects(billing.buyPackage('tester', { identifier: 'monthly' }));
-    assert.equal(calls.length, 0);
+test('ordinary Android dev store builds allow Google Play test checkout with the sandbox flag', async () => {
+  const { billing, calls } = fixture('android', 'goog_key', 'dev', false, true);
+  assert.equal(billing.billingTestMode(), 'store-sandbox');
+  assert.equal(billing.billingUnavailableReason(), null);
+  await billing.buyPackage('tester', { identifier: 'monthly' });
+  await billing.buyPackage('tester', { identifier: 'annual' });
+  assert.equal(calls.key, 'goog_key');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['configure', 'tester'], ['purchase', 'tester'], ['purchase', 'tester']]);
+});
+
+test('ordinary Android stage store builds and dev builds without sandbox flag still block checkout', async () => {
+  for (const config of [fixture('android', 'goog_key', 'stage', false, true), fixture('android', 'goog_key', 'dev', false, false)]) {
+    assert.ok(config.billing.billingUnavailableReason());
+    await assert.rejects(config.billing.buyPackage('tester', { identifier: 'monthly' }));
+    assert.equal(config.calls.length, 0);
   }
 });
 
