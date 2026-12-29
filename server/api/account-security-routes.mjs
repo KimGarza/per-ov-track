@@ -1,4 +1,4 @@
-import { accountSignInMethods } from './accounts.mjs';
+import { accountForSubject, accountSignInMethods } from './accounts.mjs';
 import { verifyDeletionEmail } from './account-deletion-verification.mjs';
 import { handlePasswordRecovery } from './password-recovery.mjs';
 
@@ -12,13 +12,13 @@ export async function handleAccountSecurityRoutes({
     if (!tokenFamily) return json(403, { error: 'Sign in again before deleting your account.' });
     try {
       const db = await getDb();
-      const signIn = await accountSignInMethods(db, userId);
-      if (!signIn?.native?.username) return json(409, { error: 'Email verification is unavailable for this account' });
+      const user = await accountForSubject(db, userId);
+      if (!user?.email_verified || !user.email?.trim()) return json(409, { error: 'Email verification is unavailable for this account' });
       const services = await recoveryServices(db, true);
       const result = await verifyDeletionEmail({
-        db, secret: services.secret, userId: signIn.id, session: [authSubject, tokenFamily],
+        db, secret: services.secret, userId: user.id, session: [authSubject, tokenFamily],
         action: deletionVerification, code: input.code, send: services.send,
-        resolveEmail: async () => (await relay('recovery-lookup', signIn.native))?.email,
+        resolveEmail: () => user.email.trim().toLowerCase(),
       });
       return json(result.status, result.body);
     } catch (error) {

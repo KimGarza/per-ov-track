@@ -4,8 +4,8 @@ import { NativeOverlayContext, useOverlayHistory } from "@/hooks/useOverlayHisto
 
 // Native Modal already handles Android Back. On web, give each visible
 // overlay a browser history entry and route Back through the same close guard.
-export function HistoryModal({ historyDepth, ...props }: ModalProps & { historyDepth?: number }) {
-  useOverlayHistory(props.visible === false ? 0 : historyDepth ?? 1, () => {
+export function HistoryModal({ historyDepth, retainHistoryWhenHidden, ...props }: ModalProps & { historyDepth?: number; retainHistoryWhenHidden?: boolean }) {
+  useOverlayHistory(props.visible === false && !retainHistoryWhenHidden ? 0 : historyDepth ?? 1, () => {
     props.onRequestClose?.({} as Parameters<NonNullable<ModalProps["onRequestClose"]>>[0]);
   });
   const nested = useRef(new Set<() => void>());

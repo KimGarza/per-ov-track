@@ -54,6 +54,7 @@ const failures = new Set();
 function resetSubject(subject) {
   try {
     const result = invoke({ action: 'delete', sub: subject, confirmation });
+    if (result.protectedTesterPreserved === true) return;
     if (result.deleted !== true) throw new Error('Dev API did not confirm deletion');
     deleted.add(subject);
     failures.delete(subject);

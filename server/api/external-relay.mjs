@@ -179,10 +179,14 @@ export async function handler(event) {
     const client = new CognitoIdentityProviderClient(options);
     const page = await client.send(new ListUsersCommand({
       UserPoolId: poolId(), Limit: 25, PaginationToken: event.cursor ?? undefined,
+      ...(typeof event.sub === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(event.sub) && { Filter: `sub = "${event.sub}"` }),
     }));
-    const subjects = (page.Users ?? []).map(user => user.Attributes?.find(item => item.Name === 'sub')?.Value);
+    const isTester = user => attribute(user, 'email_verified') === 'true' &&
+      attribute(user, 'email')?.trim().toLowerCase() === 'testeraccount@crimsonrhythm.app';
+    const users = page.Users ?? [];
+    const subjects = users.filter(user => !isTester(user)).map(user => attribute(user, 'sub'));
     if (subjects.some(sub => !sub)) throw new Error('Cognito profile is missing its subject');
-    return { subjects, next: page.PaginationToken ?? null };
+    return { subjects, next: page.PaginationToken ?? null, preserved: users.some(isTester) };
   }
   if (event.operation === 'delete-identity') {
     if (
