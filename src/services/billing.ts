@@ -12,8 +12,10 @@ export function billingTestMode() {
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
   const nonProduction = environment === 'dev' || environment === 'stage';
   const dedicatedPlayTest = process.env.EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST === 'true';
+  // Ordinary store-distributed dev builds are also used by Google Play license testers.
+  const devPlayTest = environment === 'dev' && !__DEV__;
   if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true' &&
-      (Platform.OS !== 'android' || dedicatedPlayTest)) return 'store-sandbox';
+      (Platform.OS !== 'android' || dedicatedPlayTest || devPlayTest)) return 'store-sandbox';
   return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
 }
 function billingKey(testStoreSdkKey?: string) {
