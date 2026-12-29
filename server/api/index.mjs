@@ -35,6 +35,7 @@ import { issueOfflineAccess } from './offline-access.mjs';
 import { handleUnifiedSync } from './unified-sync.mjs';
 import { accountJournalKeyService } from './journal-account-key.mjs';
 import { handleCycleSync } from './cycle-sync.mjs';
+import { handleSupportAdmin } from './support-admin.mjs';
 import { handleAccountSecurityRoutes } from './account-security-routes.mjs';
 import { cancelDeletedAccountRenewals, fetchBillingStatus } from './billing.mjs';
 import { consumeDeletionGrant } from './account-deletion-verification.mjs';
@@ -553,6 +554,11 @@ export async function handler(event) {
       return json(409, { error: 'Reload the current Terms of Service before accepting.' });
     } catch (error) { console.error('Terms acceptance unavailable', { name: error.name, code: error.code }); return json(503, { error: 'Terms acceptance could not be saved' }); }
   }
+  const supportAdmin = await handleSupportAdmin({
+    method, path, event, claims, authSubject, tokenFamily, getDb: rawPool,
+    recoveryBody, recoveryServices, deleteIdentity, json,
+  });
+  if (supportAdmin) return supportAdmin;
   const accountSecurity = await handleAccountSecurityRoutes({
     method, path, event, tokenFamily, authSubject, userId, getDb: rawPool, relay, recoveryBody, recoveryServices, json,
   });

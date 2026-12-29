@@ -163,6 +163,7 @@ function RootLayoutNav() {
           </Stack.Protected>
           <Stack.Protected guard={!!session && !accountPending} redirectTo={destination}>
             <Stack.Screen name="account" options={{ title: "My Account" }} />
+            <Stack.Screen name="support-admin" options={{ title: "Admin page" }} />
           </Stack.Protected>
           <Stack.Protected guard={destination === "terms-consent"} redirectTo={destination}>
             <Stack.Screen name="terms-consent" options={{ headerShown: false, animation: "fade" }} />
