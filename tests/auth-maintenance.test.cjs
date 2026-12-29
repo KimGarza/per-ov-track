@@ -20,6 +20,7 @@ test('scheduled maintenance preserves completed account deletion tracking', asyn
     './account-deletion.mjs': deletion,
     './password-recovery.mjs': recovery,
     './support.mjs': { deliverSupport: async () => ({ delivered: 0 }) },
+    './support-admin.mjs': await import('../server/api/support-admin.mjs'),
     './sync-retention.mjs': { compactSync: async () => {} },
     'node:fs': { readFileSync: () => 'test certificate' },
     'node:crypto': require('node:crypto'),

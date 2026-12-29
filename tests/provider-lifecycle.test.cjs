@@ -121,9 +121,9 @@ function harness(file, modules, { native = {}, env = {} } = {}) {
 }
 
 test("Account options preserve the mounted password form on Back and prevent duplicate deletion", async () => {
-  const alerts = [];
   const signedOutNotices = [];
   let requests = 0;
+  const verificationRequests = [];
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
   const h = harness("components/AccountContent.tsx", name => {
@@ -137,7 +137,20 @@ test("Account options preserve the mounted password form on Back and prevent dup
     if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
     if (name.endsWith("/ActionButton")) return { ActionButton: "action" };
     if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true, setSignedOutNotice: message => signedOutNotices.push(message) };
-    if (name.endsWith("/api")) return { apiDelete: () => { requests += 1; return pending; } };
+    if (name.endsWith("/api")) return {
+      ApiError: class extends Error {},
+      apiPost: async (path, body) => {
+        verificationRequests.push({ path, body });
+        return path.endsWith("/verify") ? { grant: "verified-grant" } : { sent: true };
+      },
+      apiDelete: (path, options) => {
+        assert.equal(path, "/users/me");
+        assert.equal(options.body.grant, "verified-grant");
+        requests += 1;
+        return pending;
+      },
+    };
+    if (name === "./AuthFields") return { AuthField: "auth-field" };
     if (name === "./PasswordReset") return { AccountPasswordReset: "password-reset" };
     if (name === "./PanelNavigationGuard") return { usePanelNavigationGuard: () => () => () => {} };
     if (name.includes("sync/engine")) return { removeAccountStore: async () => {} };
@@ -146,7 +159,7 @@ test("Account options preserve the mounted password form on Back and prevent dup
     if (name === "expo-router") return { router: { replace() {} } };
     return {};
   }, {
-    native: { View: "view", Text: "text", Alert: { alert: (_, __, buttons) => alerts.push(buttons) } },
+    native: { View: "view", Text: "text", Pressable: "pressable" },
     env: { EXPO_PUBLIC_API_URL: "https://api.example.test" },
   });
   const render = section => h.render("AccountContent", { section, onNavigate() {} });
@@ -160,18 +173,26 @@ test("Account options preserve the mounted password form on Back and prevent dup
   assert.equal(passwordForm("password").props.visible, true);
   assert.equal(passwordForm("account-options").props.visible, false);
   assert.equal(passwordForm("password").props.visible, true);
-  const action = () => locate(render("delete-account"), node => node.type === "action" && node.props.variant === "danger").props;
-  const first = action();
+  const action = label => locate(render("delete-account"), node => node.type === "action" && node.props.children === label)?.props;
+  assert.equal(action("Send verification code").disabled, true);
+  assert.equal(action("Confirm delete account"), undefined);
+  locate(render("delete-account"), node => node.props?.accessibilityRole === "checkbox").props.onPress();
+  assert.equal(action("Send verification code").disabled, false);
+  action("Send verification code").onPress();
+  await h.flush();
+  assert.equal(verificationRequests[0].path, "/users/me/deletion-verification/start");
+  const codeField = () => locate(render("delete-account"), node => node.type === "auth-field").props;
+  assert.equal(action("Verify code").disabled, true);
+  codeField().onChange("12345678");
+  action("Verify code").onPress();
+  await h.flush();
+  assert.equal(verificationRequests[1].path, "/users/me/deletion-verification/verify");
+  assert.equal(verificationRequests[1].body.code, "12345678");
+  const first = action("Confirm delete account");
   first.onPress();
   first.onPress();
-  assert.equal(alerts.length, 1);
-  alerts[0][0].onPress();
-  action().onPress();
-  assert.equal(alerts.length, 2);
-  alerts[1][1].onPress();
-  alerts[1][1].onPress();
   assert.equal(requests, 1);
-  assert.equal(action().children, "Deleting account…");
+  assert.equal(action("Deleting account…").disabled, true);
   finish({ deleted: true, appleDisconnectRequired: true });
   await h.flush();
   assert.match(signedOutNotices.join(" "), /account was deleted/);

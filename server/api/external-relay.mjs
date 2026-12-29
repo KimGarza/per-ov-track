@@ -69,7 +69,7 @@ export async function handler(event) {
       }),
     );
     if (event.operation === 'billing-health') {
-      const options = { userId: event.billingId, apiKey: JSON.parse(secret.SecretString).apiKey };
+      const options = { userId: event.billingId, apiKey: JSON.parse(secret.SecretString).secretApiKey };
       const test = await fetchBillingStatus({ ...options, testOnly: true });
       const environment = await fetchBillingStatus({
         ...options, testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
@@ -78,7 +78,7 @@ export async function handler(event) {
     }
     return (event.operation === 'billing-deletion' ? cancelDeletedAccountRenewals : fetchBillingStatus)({
       userId: event.billingId,
-      apiKey: JSON.parse(secret.SecretString).apiKey,
+      apiKey: JSON.parse(secret.SecretString).secretApiKey,
       testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
     });
   }
