@@ -27,12 +27,12 @@ export function SurfaceHeader({ onBack, children }: { onBack: () => void; childr
   </View>;
 }
 
-export function SurfacePage({ children, onBack = backToPreviousScreen }: { children: ReactNode; onBack?: () => void }) {
+export function SurfacePage({ children, onBack = backToPreviousScreen, header }: { children: ReactNode; onBack?: () => void; header?: ReactNode }) {
   const { theme } = useAppTheme();
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
     <VelvetSurface />
     <Stack.Screen options={{ headerShown: false }} />
-    <SurfaceHeader onBack={onBack} />
+    {header ?? <SurfaceHeader onBack={onBack} />}
     {children}
   </SafeAreaView>;
 }

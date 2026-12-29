@@ -129,6 +129,9 @@ function recoveryBody(event) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
   return body;
 }
+const protectedTesterEmail = 'testeraccount@crimsonrhythm.app';
+const isProtectedTester = user => user?.email_verified === true && user.email?.trim().toLowerCase() === protectedTesterEmail;
+
 async function deleteIdentity(sub, username) {
   if (process.env.EXTERNAL_RELAY_NAME) {
     await relay('delete-identity', { sub, username });
@@ -187,27 +190,53 @@ export async function handler(event) {
       return json(400, { error: 'Invalid dev reset request' });
     try {
       const db = await rawPool();
+      async function scanPool(cursor) {
+        const page = await relay('list-dev-reset-subjects', { cursor });
+        const { rows } = await db.query(
+          `SELECT u.cognito_sub, i.provider_subject FROM users u
+            LEFT JOIN user_identities i ON i.user_id=u.id AND i.provider='cognito'
+            WHERE u.email_verified IS TRUE AND lower(btrim(u.email))=$1`,
+          [protectedTesterEmail],
+        );
+        const protectedSubjects = new Set(rows.flatMap(row => [row.cognito_sub, row.provider_subject]));
+        return { ...page, subjects: page.subjects.filter(subject => !protectedSubjects.has(subject)), preserved: page.preserved || rows.length > 0 };
+      }
       if (action === 'finish') {
-        const remaining = await relay('list-dev-reset-subjects', {});
-        if (remaining.subjects?.length || remaining.next)
-          return json(409, { error: 'Dev identities still exist' });
+        let cursor;
+        let preserved = false;
+        do {
+          const page = await scanPool(cursor);
+          if (page.subjects?.length) return json(409, { error: 'Dev identities still exist' });
+          preserved ||= page.preserved === true;
+          cursor = page.next;
+        } while (cursor);
+        const { rows } = await db.query('SELECT email,email_verified FROM users');
+        if (rows.some(user => !isProtectedTester(user)))
+          return json(409, { error: 'Dev accounts still exist' });
+        if (preserved || rows.length) return json(200, { reset: true, protectedTesterPreserved: true });
         const { rows: [result] } = await db.query('SELECT public.finish_dev_account_reset() AS reset');
         return result?.reset ? json(200, { reset: true }) : json(409, { error: 'Dev accounts still exist' });
       }
       if (action === 'delete') {
+        const user = await accountForSubject(db, sub);
+        const pool = await relay('list-dev-reset-subjects', { sub });
+        if (isProtectedTester(user) || pool.preserved)
+          return json(200, { deleted: false, protectedTesterPreserved: true });
         await requestDeletion(db, sub, null, { reopenCompleted: true });
         // Resolve by stable subject so missing or stale usernames cannot block cleanup.
         if (!await finishDeletion(db, sub, (subject) => deleteIdentity(subject, null)))
           return json(409, { error: 'Account deletion is still pending' });
         return json(200, { deleted: true });
       }
-      if (source === 'pool') return json(200, await relay('list-dev-reset-subjects', { cursor }));
+      if (source === 'pool') return json(200, await scanPool(cursor));
       const { rows } = await db.query(
         `SELECT u.cognito_sub AS sub, ARRAY(
           SELECT i.provider_subject FROM user_identities i WHERE i.user_id=u.id AND i.provider='cognito'
         ) AS linked_subjects
-        FROM users u WHERE u.cognito_sub>$1 ORDER BY u.cognito_sub LIMIT 25`,
-        [cursor ?? ''],
+        FROM users u WHERE u.cognito_sub>$1
+          AND NOT (u.email_verified IS TRUE AND COALESCE(lower(btrim(u.email))=$2,false))
+          ORDER BY u.cognito_sub LIMIT 25`,
+        [cursor ?? '', protectedTesterEmail],
       );
       return json(200, {
         subjects: rows.map(row => row.sub),
@@ -698,15 +727,10 @@ export async function handler(event) {
     }
   }
   if (method === 'DELETE' && path.endsWith('/users/me')) {
-    const now = Math.floor(Date.now() / 1000);
-    const authenticatedAt = Number(claims.auth_time);
-    const recent = Number.isFinite(authenticatedAt) && authenticatedAt >= now - 300 && authenticatedAt <= now + 30;
     let grant;
-    if (!recent) {
-      try { grant = recoveryBody(event).grant; } catch {}
-      if (!tokenFamily || typeof grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(grant))
-        return json(403, { error: 'Verify your sign-in before deleting your account.' });
-    }
+    try { grant = recoveryBody(event).grant; } catch {}
+    if (!tokenFamily || typeof grant !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(grant))
+      return json(403, { error: 'Verify your email before deleting your account.' });
     let db;
     let appleDisconnectRequired = hasAppleIdentity(claims);
     try {
@@ -720,10 +744,10 @@ export async function handler(event) {
           console.warn('Sign-in methods unavailable during deletion', { name: error.name });
         }
       }
-      const secret = recent ? undefined : await freeAccessKey();
+      const secret = await freeAccessKey();
       const requested = await requestDeletion(
         db, authSubject, typeof claims['cognito:username'] === 'string' ? claims['cognito:username'] : null,
-        { queueBilling: process.env.APP_ENV === 'prod', authorize: recent ? undefined : (client, accountSubject) => consumeDeletionGrant(client, {
+        { queueBilling: process.env.APP_ENV === 'prod', authorize: (client, accountSubject) => consumeDeletionGrant(client, {
           secret, session: [authSubject, tokenFamily], grant, accountSubject,
         }) },
       );
