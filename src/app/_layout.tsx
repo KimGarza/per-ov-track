@@ -138,6 +138,7 @@ function RootLayoutNav() {
         {textured && <FaithBackdrop />}
         <Stack screenOptions={{ headerShown: false, ...(textured ? { contentStyle: { backgroundColor: "transparent" } } : {}) }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="delete-data" options={{ title: "Delete your data" }} />
           <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
           <Stack.Screen name="consumer-health-privacy" options={{ title: "Consumer Health Data Privacy Policy" }} />
           <Stack.Screen name="terms" options={{ title: "Terms of Use" }} />
