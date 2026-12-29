@@ -1,3 +1,4 @@
+import { isSupportAdmin } from "@/constants/SupportAdmin";
 import { useEffect, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Animated, PanResponder, ScrollView, View } from 'react-native';
@@ -14,7 +15,7 @@ import { ApiError } from "@/src/services/api";
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
-  const { session, signOut } = useAuth();
+  const { session, signOut, profile } = useAuth();
   const previewShortcut = useDevShortcut();
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
@@ -121,6 +122,11 @@ export default function SubscribeScreen() {
             <ActionButton variant="outline" style={{ alignSelf: "stretch" }} onPress={() => router.push('/support')}>
               Help &amp; Support
             </ActionButton>
+            {isSupportAdmin(profile) && (
+              <ActionButton variant="outline" onPress={() => router.push('/support-admin')}>
+                Admin page
+              </ActionButton>
+            )}
             <ActionButton variant="primary" style={{ alignSelf: "stretch" }} onPress={() => { void signOut(); }}>
               Sign out
             </ActionButton>

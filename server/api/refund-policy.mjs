@@ -17,7 +17,10 @@ export async function refundPolicy(client, { emailKey, secret, status, now }) {
     await client.query(`INSERT INTO billing_refund_limits(email_key)
       SELECT $1 FROM billing_refund_history WHERE email_key=$1 AND refunded_at>NOW()-INTERVAL '365 days'
       GROUP BY email_key HAVING COUNT(*)>=3 ON CONFLICT DO NOTHING`, [emailKey]);
-    const { rows } = await client.query('SELECT 1 FROM billing_refund_limits WHERE email_key=$1', [emailKey]);
+    const { rows } = await client.query(`
+      SELECT 1 FROM billing_refund_limits r WHERE email_key=$1
+      AND NOT EXISTS (SELECT 1 FROM support_refund_restriction_overrides o WHERE o.email_key=r.email_key)
+    `, [emailKey]);
     limited = rows.length > 0;
     await client.query("DELETE FROM billing_refund_history WHERE email_key=$1 AND refunded_at<=NOW()-INTERVAL '365 days'", [emailKey]);
     if (limited) await client.query('DELETE FROM billing_refund_history WHERE email_key=$1', [emailKey]);

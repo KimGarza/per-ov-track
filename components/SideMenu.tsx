@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryPanels, panelTitles, type PrimaryPanel } from './PrimaryPanels';
 import { useAppTheme } from './ThemeProvider';
 import { useAuth } from '@/src/providers/AuthProvider';
+import { isSupportAdmin } from '@/constants/SupportAdmin';
 import { router, usePathname } from 'expo-router';
 import { initialMenuState, menuReducer } from '@/utils/menuNavigation';
 
@@ -74,7 +75,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const compact = width < 680 && !!panel && !narrow;
   const railWidth = narrow ? width : compact ? 240 : Math.min(280, width * 0.82);
   const { theme, styles: g } = useAppTheme();
-  const { signOut } = useAuth();
+  const { signOut, profile } = useAuth();
   const { store } = useSync();
   const avatarId = store ? visible(store, 'avatar')?.id : 'flower';
   const avatar = ({ flower: '✿', dove: '🕊', heart: '♡', cross: '✝', sun: '☼', leaf: '❧' } as Record<string,string>)[String(avatarId)] ?? '✿';
@@ -92,7 +93,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, filter: softenCalendar ? (Platform.OS === 'web' ? 'blur(6px)' : nativeBlur ? [{ blur: 6 }] : undefined) : undefined, opacity: softenCalendar && Platform.OS !== 'web' && !nativeBlur ? 0.45 : 1 }} accessibilityElementsHidden={inactive} importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}>{children}</View>
     </View>
-    <HistoryModal retainHistoryWhenHidden historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={(open || mounted) && pathname !== '/delete-account' && pathname !== '/delete-data'} transparent animationType="none" onShow={focusHeading}
+    <HistoryModal retainHistoryWhenHidden historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={(open || mounted) && pathname !== '/delete-account' && pathname !== '/delete-data' && pathname !== '/support-admin'} transparent animationType="none" onShow={focusHeading}
       onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ pointerEvents: "none", position: 'absolute', inset: 0, opacity: slide, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
@@ -118,6 +119,13 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               {item.id === 'themes' && themesOpen && <ThemeChoices />}
               {(item.id === 'themes' || item.id === 'insights') && <View style={{ marginTop: 10 }}>{divider}</View>}
               </View>)}
+              {isSupportAdmin(profile) && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Admin page"
+                  onPress={() => navigate(() => router.push('/support-admin'))}
+                  style={{ padding: 12, minHeight: 48 }}>
+                  <Text style={g.label}>Admin page</Text>
+                </Pressable>
+              )}
               {divider}
               <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
             </ScrollView>
