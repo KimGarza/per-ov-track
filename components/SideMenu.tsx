@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryPanels, panelTitles, type PrimaryPanel } from './PrimaryPanels';
 import { useAppTheme } from './ThemeProvider';
 import { useAuth } from '@/src/providers/AuthProvider';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { initialMenuState, menuReducer } from '@/utils/menuNavigation';
 
 const MenuContext = createContext<{ openMenu: () => void; openPanel: (panel: PrimaryPanel) => void; setExternalOverlay: (active: boolean) => void }>({ openMenu: () => {}, openPanel: () => {}, setExternalOverlay: () => {} });
@@ -37,6 +37,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const [externalOverlay, setExternalOverlay] = useState(false);
   const [menu, dispatch] = useReducer(menuReducer, initialMenuState);
   const { open, pages } = menu;
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [slide] = useState(() => new Animated.Value(0));
   const [shownPages, setShownPages] = useState(pages);
@@ -91,7 +92,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, filter: softenCalendar ? (Platform.OS === 'web' ? 'blur(6px)' : nativeBlur ? [{ blur: 6 }] : undefined) : undefined, opacity: softenCalendar && Platform.OS !== 'web' && !nativeBlur ? 0.45 : 1 }} accessibilityElementsHidden={inactive} importantForAccessibility={inactive ? 'no-hide-descendants' : 'auto'}>{children}</View>
     </View>
-    <HistoryModal historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={open || mounted} transparent animationType="none" onShow={focusHeading}
+    <HistoryModal historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={(open || mounted) && pathname !== '/delete-account'} transparent animationType="none" onShow={focusHeading}
       onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ pointerEvents: "none", position: 'absolute', inset: 0, opacity: slide, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
@@ -132,7 +133,10 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
                 style={[g.heading, { fontSize: compact ? 24 : 30 }]}>{panelTitles[panel]}</NativeText>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[g.panelContent, { padding: compact ? 12 : 24 }]}>
-              <PrimaryPanels key={activePages[0]} panel={panel} onClose={() => dispatch({ type: 'close-panel' })} onChange={value => dispatch({ type: 'navigate', panel: value })} />
+              <PrimaryPanels key={activePages[0]} panel={panel} onClose={() => dispatch({ type: 'close-panel' })} onChange={value => navigate(() => {
+                if (value === 'delete-account') router.push('/delete-account');
+                else dispatch({ type: 'navigate', panel: value });
+              })} />
             </ScrollView>
           </View>}
         </SafeAreaView>

@@ -1,7 +1,7 @@
 import { SurfacePage, backToPreviousScreen } from "@/components/SurfacePage";
 import { LegalViewer } from "@/components/LegalPage";
 import { useCallback, useRef, useState } from "react";
-import { Redirect, Stack } from "expo-router";
+import { Redirect, router, Stack } from "expo-router";
 import { ScrollView, Text } from "react-native";
 import { AccountContent } from "@/components/AccountContent";
 import { useAppTheme } from "@/components/ThemeProvider";
@@ -18,7 +18,7 @@ export default function AccountScreen() {
     return () => { if (guard.current === onBlocked) guard.current = undefined; };
   }, []);
   const [section, setSection] = useState<
-    "account" | "account-options" | "password" | "delete-account" | "privacy" | "terms"
+    "account" | "account-options" | "password" | "privacy" | "terms"
   >("account");
   if (termsAccepted && canEnter) return <Redirect href="/(tabs)/calendar?panel=account" />;
   if (section === "privacy" || section === "terms") return (
@@ -32,12 +32,15 @@ export default function AccountScreen() {
       <SurfacePage onBack={() => {
         if (guard.current) return guard.current();
         if (section === "account") return backToPreviousScreen();
-        setSection(section === "password" || section === "delete-account" ? "account-options" : "account");
+        setSection(section === "password" ? "account-options" : "account");
       }}>
       <ScrollView contentContainerStyle={g.content} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={g.heading}>{section === "account-options" ? "Account options" :
-          section === "password" ? "Change password" : section === "delete-account" ? "Delete account" : "My Account"}</Text>
-        <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={setSection} />
+          section === "password" ? "Change password" : "My Account"}</Text>
+        <AccountContent allowProfileEdits={termsAccepted} section={section} onNavigate={next => {
+          if (next === "delete-account") router.push("/delete-account");
+          else setSection(next);
+        }} />
       </ScrollView>
       </SurfacePage>
     </PanelNavigationGuard.Provider>

@@ -1,14 +1,23 @@
 import { ScrollView, Text, Linking } from 'react-native';
-import { SurfacePage } from '@/components/SurfacePage';
-import { router } from 'expo-router';
+import { SurfacePage, backToPreviousScreen } from '@/components/SurfacePage';
+import { useCallback, useRef } from 'react';
+import { AccountContent } from '@/components/AccountContent';
+import { PanelNavigationGuard } from '@/components/PanelNavigationGuard';
 import { ActionButton } from '@/components/ActionButton';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { useAuth } from '@/src/providers/AuthProvider';
 export default function DeleteAccount() {
   const { styles: g } = useAppTheme();
-  const { session } = useAuth();
+  const { session, accountPending } = useAuth();
+  const guard = useRef<(() => void) | undefined>(undefined);
+  const registerGuard = useCallback((onBlocked: () => void) => {
+    guard.current = onBlocked;
+    return () => { if (guard.current === onBlocked) guard.current = undefined; };
+  }, []);
   return (
-    <SurfacePage><ScrollView contentContainerStyle={g.content}>
+    <PanelNavigationGuard.Provider value={registerGuard}>
+    <SurfacePage onBack={() => (guard.current ?? backToPreviousScreen)()}>
+    <ScrollView contentContainerStyle={g.content} keyboardShouldPersistTaps="handled">
       <Text style={g.heading}>Delete your Crimson Rhythm account</Text>
       <Text style={g.body}>
         You can request deletion without reinstalling or purchasing. Email
@@ -25,10 +34,8 @@ export default function DeleteAccount() {
       >
         Email deletion request
       </ActionButton>
-      {session && (
-        <ActionButton onPress={() => router.push('/account')}>
-          Open account options
-        </ActionButton>
+      {session && !accountPending && (
+        <AccountContent section="delete-account" onNavigate={() => {}} />
       )}
       <Text style={g.body}>
         Deletion removes your account, cycle and journal records, and database
@@ -47,6 +54,8 @@ export default function DeleteAccount() {
       }}>
         Apple instructions for disconnecting
       </ActionButton>
-    </ScrollView></SurfacePage>
+    </ScrollView>
+    </SurfacePage>
+    </PanelNavigationGuard.Provider>
   );
 }
