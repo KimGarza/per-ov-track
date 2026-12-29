@@ -110,7 +110,7 @@ async function cancelDeletionBilling(billingId) {
   if (process.env.APP_ENV !== 'prod') throw new Error('Live cancellation unavailable');
   if (process.env.EXTERNAL_RELAY_NAME) return relay('billing-deletion', { billingId });
   const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.REVENUECAT_SECRET_ARN }));
-  return cancelDeletedAccountRenewals({ userId: billingId, apiKey: JSON.parse(secret.SecretString).apiKey });
+  return cancelDeletedAccountRenewals({ userId: billingId, apiKey: JSON.parse(secret.SecretString).secretApiKey });
 }
 async function recoveryServices(db, accountBound = false) {
   return {
@@ -430,7 +430,7 @@ export async function handler(event) {
             }));
             return fetchBillingStatus({
               userId: billingId,
-              apiKey: JSON.parse(secret.SecretString).apiKey,
+              apiKey: JSON.parse(secret.SecretString).secretApiKey,
               testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
             });
           }
