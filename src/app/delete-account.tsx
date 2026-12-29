@@ -13,10 +13,11 @@ export default function DeleteAccount() {
   const guard = useRef<(() => void) | undefined>(undefined);
   const registerGuard = useCallback((onBlocked: () => void) => {
     guard.current = onBlocked;
-    const close = () => (guard.current ?? backToPreviousScreen)();
-  const canDelete = !!session && !accountPending;
-  return () => { if (guard.current === onBlocked) guard.current = undefined; };
+    return () => { if (guard.current === onBlocked) guard.current = undefined; };
   }, []);
+  const close = () => (guard.current ?? backToPreviousScreen)();
+  const canDelete = !!session && !accountPending;
+
   return (
     <PanelNavigationGuard.Provider value={registerGuard}>
     <SurfacePage header={<View style={{ alignItems: 'flex-end', paddingHorizontal: 16 }}>
