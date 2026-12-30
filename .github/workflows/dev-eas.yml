@@ -3,7 +3,7 @@ name: Queue EAS builds and submissions
 on:
   push:
     branches:
-      - dev
+      # - dev
       # - stage
     paths:
       - '.github/workflows/dev-eas.yml'
