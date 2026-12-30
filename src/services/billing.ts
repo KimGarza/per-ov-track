@@ -11,9 +11,8 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 export function billingTestMode() {
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
   const nonProduction = environment === 'dev' || environment === 'stage';
-  const dedicatedPlayTest = process.env.EXPO_PUBLIC_BILLING_PLAY_LICENSE_TEST === 'true';
-  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true' &&
-      (Platform.OS !== 'android' || dedicatedPlayTest)) return 'store-sandbox';
+  // Store testing profiles explicitly opt in; Google Play license testing is controlled by Play.
+  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true') return 'store-sandbox';
   return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
 }
 function billingKey(testStoreSdkKey?: string) {
@@ -26,7 +25,7 @@ export function billingUnavailableReason(testStoreSdkKey?: string): string | nul
   if (environment && !['dev', 'stage', 'prod'].includes(environment)) return 'Billing environment is not configured correctly.';
   const mode = billingTestMode();
   if ((environment === 'dev' || environment === 'stage') && !mode) return Platform.OS === 'android'
-    ? 'Google Play test checkout is disabled in this build. Use the Play license-test build for test purchases.'
+    ? 'Google Play test checkout is disabled in this build. Use a store testing build for test purchases.'
     : 'Store purchase testing is disabled in this build.';
   const key = billingKey(testStoreSdkKey)?.trim();
   if (mode === 'test-store' && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured.';
