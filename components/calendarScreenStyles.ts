@@ -49,7 +49,6 @@ export const createCalendarScreenStyles = (theme: Theme, width: number) => {
     setDefaultAction: { maxWidth: "100%", minHeight: 26, alignItems: "center", justifyContent: "center" },
     setDefaultLabel: { paddingHorizontal: 5, paddingVertical: 3, borderWidth: 1, borderColor: c.viewOptions.actionBorder, borderRadius: theme.radius.sm, color: c.viewOptions.action, fontSize: 11, textAlign: "center" },
     calendarIcon: { width: 38, minHeight: 44, alignItems: "center", justifyContent: "center" },
-    cycleDataAction: { flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: theme.spacing.xs, minHeight: 32, paddingHorizontal: width < 360 ? theme.spacing.xs : 6, borderRadius: theme.radius.sm, backgroundColor: c.calendarInterior, boxShadow: `0 2px 5px ${c.cycleDataButtonShadowColor}` },
     headerNotice: { flex: 1, minWidth: 0, textAlign: "center", fontStyle: "italic", fontSize: 11 },
     predictionNotice: { textAlign: "center", paddingBottom: theme.spacing.xs },
     calendar: {

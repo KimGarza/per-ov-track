@@ -87,15 +87,14 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
   return (
                 <GestureDetector gesture={dismissSwipe}><Animated.View style={[g.card, s.optionsPanel, { transform: [{ translateY: drag }] }]}>
                   <View style={s.optionsInner}>
-                    <View style={s.optionsTitle}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Close change layout" accessibilityState={{ expanded: true }} onPress={onClose} style={s.optionsTitle}>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
-                      <Text accessibilityRole="header" style={s.optionsHeading}>Change Layout</Text>
+                      <Text style={s.optionsHeading}>Change Layout</Text>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={[s.titleAccent, { transform: [{ scaleX: -1 }] }]} />
-                      <Pressable accessibilityRole="button" accessibilityLabel="Close change layout"
-                        hitSlop={6} onPress={onClose} style={s.closeViewOptions}>
+                      <View accessible={false} pointerEvents="none" style={s.closeViewOptions}>
                         <Text style={[g.label, s.optionsText, { fontSize: 26 }]}>×</Text>
-                      </Pressable>
-                    </View>
+                      </View>
+                    </Pressable>
                     <View style={s.optionsPicker}>
                       <View style={s.viewTabs}>
                         {calendarViews.map((option) => (
