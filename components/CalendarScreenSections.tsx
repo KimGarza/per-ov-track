@@ -1,4 +1,6 @@
-import { Image, Pressable, View } from "react-native";
+import { Animated, Image, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SymbolView } from "expo-symbols";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
@@ -71,9 +73,19 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
   onSelect: (view: CalendarView) => void; onDefault: (view: CalendarView) => void; onClose: () => void;
 }) {
   const { theme, styles: g } = useAppTheme();
+  const { height } = useWindowDimensions();
+  const [drag] = useState(() => new Animated.Value(0));
+  const dismissSwipe = Gesture.Pan().activeOffsetY([-14, 14]).failOffsetX([-24, 24]).runOnJS(true)
+    .onStart(() => { drag.stopAnimation(); })
+    .onUpdate(({ translationY }) => drag.setValue(translationY))
+    .onEnd(({ translationY, velocityY }, success) => {
+      const dismiss = success && (Math.abs(translationY) > 65 || Math.abs(translationY) > 20 && Math.abs(velocityY) > 600);
+      Animated.spring(drag, { toValue: dismiss ? Math.sign(translationY) * height : 0,
+        damping: 24, stiffness: 220, overshootClamping: true, useNativeDriver: Platform.OS !== "web" })
+        .start(({ finished }) => { if (finished && dismiss) onClose(); });
+    });
   return (
-
-                <View style={[g.card, s.optionsPanel]}>
+                <GestureDetector gesture={dismissSwipe}><Animated.View style={[g.card, s.optionsPanel, { transform: [{ translateY: drag }] }]}>
                   <View style={s.optionsInner}>
                     <View style={s.optionsTitle}>
                       <Image accessible={false} source={require("../assets/images/view-options-accent.png")} resizeMode="stretch" style={s.titleAccent} />
@@ -124,6 +136,6 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
                     </View>
                     {preferenceError && <Text accessibilityRole="alert" style={g.errorText}>Could not save your default view.</Text>}
                   </View>
-                </View>
+                </Animated.View></GestureDetector>
                 );
 }

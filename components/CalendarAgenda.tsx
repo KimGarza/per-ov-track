@@ -91,7 +91,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       return <Pressable key={day} accessibilityRole="button"
         accessibilityLabel={[date.toDateString(), isToday && "Today", ...lines.map(line => line.text)].filter(Boolean).join(", ")}
         onPress={() => onSelect(day)}
-        onLongPress={onLongSelect && (marking || predicted || observation) ? e => onLongSelect(day, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
+        onLongPress={onLongSelect ? e => onLongSelect(day, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center", paddingVertical: theme.spacing.md,
           borderBottomWidth: 1, borderBottomColor: c.agendaDayDivider,

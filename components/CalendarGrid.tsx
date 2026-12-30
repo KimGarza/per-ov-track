@@ -197,7 +197,7 @@ export function CalendarGrid({
                   disabled: !!maxSelectableDate && key > maxSelectableDate,
                 }}
                 onPress={() => onSelect(key)}
-                onLongPress={onLongSelect && (kind || observation) ? e => onLongSelect(key, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
+                onLongPress={onLongSelect && !datePicker ? e => onLongSelect(key, e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
                 style={[
                   s.day,
                   !!maxSelectableDate &&

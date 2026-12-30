@@ -136,7 +136,11 @@
       "ios": {}
     },
     "store-staging": {
-      "extends": "store-development"
+      "extends": "store-development",
+      "android": {
+        "track": "alpha",
+        "releaseStatus": "draft"
+      }
     },
     "store-development-play-license-test": {
       "extends": "store-development"
