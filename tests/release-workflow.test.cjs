@@ -5,13 +5,13 @@ const YAML = require('yaml');
 
 const workflow = name => YAML.parse(fs.readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 
-test('staging pushes can deploy infrastructure and DB migrations with CI on both dev and stage', () => {
+test('staging pushes can deploy infrastructure and DB migrations with CI on dev only', () => {
   const files = fs.readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name)).sort();
   assert.deepEqual(files, ['deploy-db.yml', 'deploy-infra.yml', 'dev-eas.yml', 'tests.yml']);
-  assert.deepEqual(workflow('tests').on.push.branches, ['dev', 'stage']);
+  assert.deepEqual(workflow('tests').on.push.branches, ['dev']);
   assert.deepEqual(workflow('deploy-db').on.push.branches, ['dev', 'stage']);
   assert.deepEqual(workflow('deploy-db').on.push.paths, ['server/api/migrations/[0-9][0-9][0-9]_*.sql']);
-  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev', 'stage']);
+  assert.deepEqual(workflow('tests').on.pull_request.branches, ['dev']);
   const deploy = workflow('deploy-infra');
   const billing = deploy.jobs['deploy-infra'].steps.find(step => step.name.startsWith('Verify RevenueCat'));
   assert.equal(deploy.on.workflow_dispatch.inputs.verify_stage_billing.default, false);
@@ -64,11 +64,11 @@ test('EAS maps each store profile to its own environment and queues automated bu
   }
 });
 
-test('EAS automation queues dev builds and test-store submissions without waiting', () => {
+test('EAS automated branches stay commented; the queue command uses no wait', () => {
   const eas = workflow('dev-eas');
-  assert.deepEqual(eas.on.push.branches, ['dev']);
+  assert.equal(eas.on.push, undefined);
   const job = eas.jobs.build;
-  assert.equal(job.if, "github.ref == 'refs/heads/dev'");
+  assert.equal(job.if, "${{ false }}");
   assert.deepEqual(job.strategy.matrix.include, [{ environment: 'dev', profile: 'store-development' }]);
   const command = job.steps.find(step => step.name === 'Queue store builds and testing submissions').run;
   assert.match(command, /--profile "\$EAS_PROFILE"/);
@@ -76,4 +76,6 @@ test('EAS automation queues dev builds and test-store submissions without waitin
   assert.match(command, /--no-wait\b/);
   const { submit } = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
   assert.equal(submit['store-development'].android.track, 'internal');
+  assert.equal(submit['store-staging'].android.track, 'alpha');
+  assert.equal(submit['store-staging'].android.releaseStatus, 'draft');
 });
