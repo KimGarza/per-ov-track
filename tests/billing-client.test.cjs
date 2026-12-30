@@ -75,11 +75,23 @@ test('debug builds use Test Store and release builds reject Test Store keys', as
   }
 });
 
-test('ordinary Android test builds cannot initiate Google Play checkout', async () => {
+test('Android dev and stage release checkout requires store sandbox opt-in, not a dedicated license-test flag', async () => {
   for (const env of ['dev', 'stage']) {
-    const { billing, calls } = fixture('android', 'goog_key', env, false, true);
-    await assert.rejects(billing.buyPackage('tester', { identifier: 'monthly' }));
-    assert.equal(calls.length, 0);
+    const blocked = fixture('android', 'goog_key', env, false, false);
+    await assert.rejects(blocked.billing.buyPackage('tester', { identifier: 'monthly' }));
+    assert.equal(blocked.calls.length, 0);
+    for (const licenseTest of [false, true]) {
+      const { billing, calls } = fixture('android', 'goog_key', env, false, true, licenseTest);
+      assert.equal(billing.billingTestMode(), 'store-sandbox');
+      assert.equal(billing.billingUnavailableReason(), null);
+      await billing.loadBilling('tester');
+      for (const identifier of ['monthly', 'annual']) {
+        const result = await billing.buyPackage('tester', { identifier });
+        assert.equal(result.item.identifier, identifier);
+      }
+      assert.equal(calls.key, 'goog_key');
+      assert.deepEqual(calls.filter(call => call[0] === 'purchase'), [['purchase', 'tester'], ['purchase', 'tester']]);
+    }
   }
 });
 
