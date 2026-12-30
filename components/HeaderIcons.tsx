@@ -1,4 +1,4 @@
-import Svg, { Path } from "react-native-svg";
+import Svg, { Path, Rect, Line } from "react-native-svg";
 
 // IoIosBookmarks (Ionicons, MIT) and LiaPrayingHandsSolid (Line Awesome, MIT).
 // Render the original paths with the existing native SVG renderer.
@@ -12,5 +12,27 @@ export function HeaderIcon({ name, color, size = 26 }: {
 }) {
   return <Svg width={size} height={size} viewBox={name === "journal" ? "0 0 512 512" : "0 0 32 32"} aria-hidden>
     <Path d={name === "journal" ? bookmarks : prayingHands} fill={color} />
+  </Svg>;
+}
+
+/** Consistent, theme-tinted native SVG icons with the existing icon renderer. */
+export function NavigationIcon({ name, color, size = 24 }: {
+  name: "moneybag" | "signout" | "layout";
+  color: string;
+  size?: number;
+}) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color}
+    strokeWidth={name === "signout" ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {name === "layout" ? <>
+      {/* Feather layout (MIT): top bar and left pane. */}
+      <Rect x={3} y={3} width={18} height={18} rx={2} ry={2} />
+      <Line x1={3} y1={9} x2={21} y2={9} />
+      <Line x1={9} y1={9} x2={9} y2={21} />
+    </> : name === "moneybag" ? <>
+      <Path d="M9 7 7 3h10l-2 4M9 7h6M8 7c-1.3 1.7-4 4.4-4 8.5V17a4 4 0 0 0 4 4h8a4 4 0 0 0 4-4v-1.5c0-4.1-2.7-6.8-4-8.5" />
+      <Path d="M14.3 12.2c-.5-.8-1.2-1.2-2.3-1.2s-2 .6-2 1.5c0 2.3 4 1 4 3.3 0 .9-.8 1.7-2 1.7-1 0-1.9-.4-2.4-1.3M12 10v8.5" />
+    </> : <>
+      <Path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h11M16 8l4 4-4 4" />
+    </>}
   </Svg>;
 }

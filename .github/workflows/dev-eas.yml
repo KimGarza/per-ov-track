@@ -1,27 +1,26 @@
 name: Queue EAS builds and submissions
 
 on:
-  # Temporarily disabled; no push may queue EAS.
-  # push:
-  #   branches:
-  #     # - dev
-  #     # - stage
-  #   paths:
-  #     - '.github/workflows/dev-eas.yml'
-  #     - 'app.config.js'
-  #     - 'app.json'
-  #     - 'assets/**'
-  #     - 'components/**'
-  #     - 'constants/**'
-  #     - 'data/**'
-  #     - 'eas.json'
-  #     - 'hooks/**'
-  #     - 'metro.config.js'
-  #     - 'package.json'
-  #     - 'package-lock.json'
-  #     - 'plugins/**'
-  #     - 'src/**'
-  #     - 'utils/**'
+  push:
+    branches:
+      - dev
+      # - stage
+    paths:
+      - '.github/workflows/dev-eas.yml'
+      - 'app.config.js'
+      - 'app.json'
+      - 'assets/**'
+      - 'components/**'
+      - 'constants/**'
+      - 'data/**'
+      - 'eas.json'
+      - 'hooks/**'
+      - 'metro.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'plugins/**'
+      - 'src/**'
+      - 'utils/**'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +32,7 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ false }} # Explicitly disabled, including manual dispatch.
+    if: github.ref == 'refs/heads/dev'
     strategy:
       matrix:
         include:

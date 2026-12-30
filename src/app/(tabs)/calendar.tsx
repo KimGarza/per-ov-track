@@ -8,6 +8,7 @@ import { CalendarDayActions, type CalendarActionTarget } from "@/components/Cale
 import { CalendarAgenda } from "@/components/CalendarAgenda";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { SymbolView } from "expo-symbols";
+import { NavigationIcon } from "@/components/HeaderIcons";
 import {
   CalendarGrid,
   CalendarLegend,
@@ -205,7 +206,7 @@ export default function HomeScreen() {
                 <SymbolView name={{ ios: "calendar", android: "calendar_today", web: "calendar_today" }} size={24} tintColor={theme.colors.rose} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Change layout" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={s.calendarIcon}>
-                <SymbolView name={{ ios: "rectangle.split.2x1", android: "dashboard", web: "dashboard" }} size={24} tintColor={theme.colors.rose} />
+                <NavigationIcon name="layout" color={theme.colors.rose} />
               </Pressable>
               {returnToToday}
             </View>
@@ -215,8 +216,8 @@ export default function HomeScreen() {
               {showPregnancy && <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => { setPregnancyFocus(undefined); setPregnancyOpen(true); }} hitSlop={6}>
                 <PregnancyIcon color={theme.colors.rose} size={24} />
               </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.cycleDataAction}>
-              <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={18} tintColor={theme.colors.rose} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Cycle data settings" onPress={() => openPanel("settings")} hitSlop={{ top: 6, bottom: 6 }} style={s.calendarIcon}>
+              <SymbolView name={{ ios: "gearshape", android: "settings", web: "settings" }} size={24} tintColor={theme.colors.rose} />
             </Pressable>
             </View>
           ),

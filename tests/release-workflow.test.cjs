@@ -64,11 +64,11 @@ test('EAS maps each store profile to its own environment and queues automated bu
   }
 });
 
-test('EAS automated branches stay commented; the queue command uses no wait', () => {
+test('EAS automates dev only; the queue command uses no wait', () => {
   const eas = workflow('dev-eas');
-  assert.equal(eas.on.push, undefined);
+  assert.deepEqual(eas.on.push.branches, ['dev']);
   const job = eas.jobs.build;
-  assert.equal(job.if, "${{ false }}");
+  assert.equal(job.if, "github.ref == 'refs/heads/dev'");
   assert.deepEqual(job.strategy.matrix.include, [{ environment: 'dev', profile: 'store-development' }]);
   const command = job.steps.find(step => step.name === 'Queue store builds and testing submissions').run;
   assert.match(command, /--profile "\$EAS_PROFILE"/);
