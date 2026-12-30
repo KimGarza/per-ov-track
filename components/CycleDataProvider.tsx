@@ -28,6 +28,7 @@ import {
   type ReflectionEntry,
 } from "@/utils/cycle";
 import { addPredictionExclusion } from "@/utils/predictionActions";
+import { removeCalendarDateLogs } from "@/utils/calendarDayActionState";
 import { defaultOnboarding, type CycleOnboarding } from "@/utils/onboarding";
 function cycleFromStore(store: Store | null) {
   let next: CycleData = {
@@ -174,18 +175,8 @@ function useCycleState() {
     delete journal[day];
     return { ...previous, journal };
   }), [commit]);
-  const removeCycleMark = useCallback((dates: string[], options?: { clearContent: boolean }) => commit(p => {
-    let next = p;
-    for (const day of dates) {
-      loggedDay(day);
-      next = applyLoggedRange(next, null, day, day, dateKey(new Date()));
-    }
-    const observations = { ...next.observations };
-    for (const [date, o] of Object.entries(observations))
-      if (o.kind === "menstrual" && o.periodStart && dates.includes(o.periodStart)) observations[date] = { ...o, periodStart: undefined };
-    const journal = { ...next.journal };
-    if (options?.clearContent) for (const date of dates) delete journal[date];
-    return { ...next, observations, journal };
+  const removeCycleMark = useCallback((dates: string[], options?: { clearContent: boolean; removePending?: boolean }) => commit(p => {
+    return removeCalendarDateLogs(p, dates, dateKey(new Date()), !!options?.clearContent, !!options?.removePending);
   }, settings => {
     let current = settings;
     for (const day of dates) current = { ...current, predictionExclusions: addPredictionExclusion(current, { from: day, through: day }) };

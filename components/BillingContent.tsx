@@ -6,7 +6,7 @@ import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
 import { LegalViewer } from "./LegalPage";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import type { PurchasesPackage } from "react-native-purchases";
 import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import {
@@ -17,7 +17,7 @@ import {
   manageBilling,
   reconcileBilling,
 } from "@/src/services/billing";
-import { packageForPlan, subscriptionPlans } from "@/utils/billingPlans";
+import { packageForPlan, plansForPlatform } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
@@ -179,7 +179,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
         <Text style={g.sectionHeading}>{access?.previewPlan ? `Subscription active · ${access.previewPlan === "monthly" ? "Monthly" : "Annual"}` : "Subscription active"}</Text>
       ) : (
         <>
-          {subscriptionPlans.map((plan) => {
+          {plansForPlatform(Platform.OS).map((plan) => {
             const item = packageForPlan(packages, plan);
             return (
               <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>

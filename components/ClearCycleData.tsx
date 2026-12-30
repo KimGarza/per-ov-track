@@ -1,21 +1,20 @@
-import { DatePickerDialog } from "./DatePickerDialog";
-import { FieldButton } from "./FieldBox";
-import { wheelDateText } from "@/utils/dateWheel";
 import { DecisionFrame, DialogChoiceTiles } from "./DecisionDialog";
 import { userError } from "@/src/services/diagnostics";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { useCycleData } from "./CycleDataProvider";
 import { useToday } from "./useToday";
 import { usePanelNavigationGuard } from "./PanelNavigationGuard";
 import { cycleContext } from "@/utils/cycleModel";
-import { addDays, parseDate } from "@/utils/cycle";
+import { addDays, dateKey, parseDate } from "@/utils/cycle";
 import { recordedDates } from "@/utils/cycleSettings";
+import { toggleTrackedMonth, selectTrackedMonthRange } from "@/utils/trackedMonthSelection";
 import { ActionButton } from "./ActionButton";
 
+const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
 const row = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 } as const;
 type Scope = "current" | "month" | "all";
 
@@ -29,7 +28,7 @@ export function ClearCycleData() {
   const hasCurrent = !!current && dates.some((day) => day >= current && day <= today);
   const monthKeys = [...new Set(dates.map((day) => day.slice(0, 7)))];
   const [months, setMonths] = useState<string[]>([]);
-  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const tracked = new Set(dates);
   const selectedMonths = months.filter((month) => monthKeys.includes(month));
   const [pending, setPending] = useState<{ scope: Scope; fingerprint: string; range: Parameters<typeof resetCycleData>[0] }>();
   const [pregnancyChoice, setPregnancyChoice] = useState<"cycle" | "tracking">();
@@ -39,9 +38,9 @@ export function ClearCycleData() {
   const [checking, setChecking] = useState(true);
   const navigationGuard = usePanelNavigationGuard();
   useEffect(() => {
-    if (!pending && !monthPickerOpen) return;
+    if (!pending) return;
     return navigationGuard(() => {});
-  }, [pending, monthPickerOpen, navigationGuard]);
+  }, [pending, navigationGuard]);
 
   useEffect(() => {
     let active = true;
@@ -65,6 +64,11 @@ export function ClearCycleData() {
     setMessage("");
     if (scope !== "month") setMonths([]);
     setPending({ scope, fingerprint: JSON.stringify([data, onboarding]), range });
+  };
+  const chooseMonth = (month: string) => {
+    if (!canChoose() || !monthKeys.includes(month)) return;
+    setMessage("");
+    setMonths(previous => toggleTrackedMonth(previous, monthKeys, month));
   };
   const dismiss = () => {
     setPending(undefined);
@@ -138,32 +142,142 @@ export function ClearCycleData() {
       </View>
       {selectedMonths.length === 1 && (
         <View style={g.tagRow}>
+          {selectedMonths[0] <= today.slice(0, 7) && <ActionButton disabled={unavailable || !!pending} onPress={() => {
+            if (canChoose()) setMonths(selectTrackedMonthRange(monthKeys, selectedMonths[0], today, "through-now"));
+          }}>Selected month through now</ActionButton>}
           <ActionButton disabled={unavailable} onPress={() => {
-            if (canChoose()) setMonths(monthKeys.filter((month) => month >= selectedMonths[0] && month <= today.slice(0, 7)));
-          }}>Selected month through now</ActionButton>
-          <ActionButton disabled={unavailable} onPress={() => {
-            if (canChoose()) setMonths(monthKeys.filter((month) => month <= selectedMonths[0]));
+            if (canChoose()) setMonths(selectTrackedMonthRange(monthKeys, selectedMonths[0], today, "earlier"));
           }}>Selected month and earlier</ActionButton>
         </View>
       )}
-      {monthKeys.length > 0 ? <>
-        <FieldButton style={[g.fieldAction, { backgroundColor: theme.colors.surface }, unavailable && g.disabled]}
-          accessibilityRole="button" accessibilityLabel="Choose months"
-          accessibilityState={{ expanded: monthPickerOpen, disabled: unavailable }}
-          disabled={unavailable} onPress={() => { if (canChoose()) setMonthPickerOpen(true); }}>
-          <Text style={g.label}>{selectedMonths.length ? `${selectedMonths.length} ${selectedMonths.length === 1 ? "month" : "months"} selected · Edit` : "Choose months"}</Text>
-        </FieldButton>
-        {selectedMonths.length > 0 && <Text style={g.caption}>
-          {selectedMonths.map(month => wheelDateText(month, true)).join(", ")}
-        </Text>}
-      </> : <Text style={g.caption}>No tracked months to show.</Text>}
-      {monthPickerOpen && monthKeys.length > 0 && <DatePickerDialog title="Choose months" monthOnly allowedMonths={monthKeys}
-        minDate={monthKeys[0] + "-01"} maxDate={dates.at(-1)}
-        value={selectedMonths.at(-1) ? selectedMonths.at(-1) + "-01" : undefined}
-        selection={selectedMonths} onCancel={() => setMonthPickerOpen(false)} onConfirmMonths={next => {
-          setMonthPickerOpen(false);
-          if (canChoose()) { setMessage(""); setMonths(next.filter(month => monthKeys.includes(month))); }
-        }} />}
+      <View style={[g.card, { padding: 14, height: 234 }]}>
+        {!monthKeys.length ? (
+          <Text style={g.caption}>No tracked months to show.</Text>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 10, paddingVertical: 2 }}>
+            {monthKeys.map((key) => {
+              const included = selectedMonths.includes(key);
+              const first = new Date(
+                  Number(key.slice(0, 4)),
+                  Number(key.slice(5, 7)) - 1,
+                  1,
+                ),
+                name = first.toLocaleDateString("en-US", {
+                  month: "long",
+                  year: "numeric",
+                }),
+                offset = first.getDay(),
+                daysInMonth = new Date(
+                  first.getFullYear(),
+                  first.getMonth() + 1,
+                  0,
+                ).getDate();
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select ${name}`}
+                  accessibilityState={{ selected: included }}
+                  disabled={unavailable || !!pending}
+                  onPress={() => chooseMonth(key)}
+                  style={{
+                    width: 186,
+                    padding: 10,
+                    borderWidth: 1,
+                    borderColor: included
+                      ? theme.colors.primaryAction
+                      : theme.colors.border,
+                    borderRadius: theme.radius.sm,
+                    backgroundColor: included
+                      ? theme.colors.roseWash
+                      : theme.colors.calendarSurface,
+                    gap: 6,
+                  }}
+                >
+                  <Text
+                    style={[
+                      g.label,
+                      {
+                        textAlign: "center",
+                        color: included
+                          ? theme.colors.primaryAction
+                          : theme.colors.text,
+                      },
+                    ]}
+                  >
+                    {name}
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                    {weekdays.map((d, i) => (
+                      <Text
+                        key={i}
+                        style={{
+                          width: "14.28%",
+                          textAlign: "center",
+                          fontSize: 9,
+                          color: theme.colors.muted,
+                        }}
+                      >
+                        {d}
+                      </Text>
+                    ))}
+                    {Array.from({ length: offset + daysInMonth }, (_, i) => {
+                      const day = i - offset + 1;
+                      if (day < 1)
+                        return (
+                          <View
+                            key={`e${i}`}
+                            style={{ width: "14.28%", height: 19 }}
+                          />
+                        );
+                      const keyDate = dateKey(
+                        new Date(first.getFullYear(), first.getMonth(), day),
+                      );
+                      const saved = tracked.has(keyDate);
+                      return (
+                        <View
+                          key={keyDate}
+                          style={{
+                            width: "14.28%",
+                            height: 19,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: included
+                              ? theme.colors.roseSoft
+                              : "transparent",
+                            borderRadius: 3,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              color: saved
+                                ? theme.colors.primaryActionText
+                                : theme.colors.text,
+                              backgroundColor: saved
+                                ? theme.colors.primaryAction
+                                : "transparent",
+                              overflow: "hidden",
+                              borderRadius: theme.radius.pill,
+                              minWidth: 16,
+                              textAlign: "center",
+                            }}
+                          >
+                            {day}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                  <Text style={[g.caption, { textAlign: "center" }]}>
+                    {dates.filter((d) => d.startsWith(key)).length} tracked days
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+      </View>
       <View style={{ height: 1, backgroundColor: theme.colors.border }} />
       <View style={row}>
         <SymbolView name={{ ios: "exclamationmark.triangle", android: "warning", web: "warning" }} size={18} tintColor={theme.colors.danger} />

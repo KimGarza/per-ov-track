@@ -3,6 +3,7 @@ import { BackButton } from "./SurfacePage";
 import { HistoryModal } from "./HistoryModal";
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ThemeChoices } from './ThemeChoices';
 import { PanelNavigationGuard } from './PanelNavigationGuard';
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -74,6 +75,21 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const narrow = width < 520;
   const compact = width < 680 && !!panel && !narrow;
   const railWidth = narrow ? width : compact ? 240 : Math.min(280, width * 0.82);
+  const finishSwipe = useCallback(({ translationX, velocityX }: { translationX: number; velocityX: number }, success: boolean) => {
+      if (success && (translationX < -70 || translationX < -25 && velocityX < -650) && !guard.current) {
+        setThemesOpen(false); dispatch({ type: 'close' });
+      } else {
+        if (success && guard.current && translationX < -70) guard.current();
+        Animated.spring(slide, { toValue: 1, damping: 23, stiffness: 220, overshootClamping: true,
+          useNativeDriver: Platform.OS !== 'web' }).start();
+      }
+    }, [guard, slide, dispatch]);
+  const dismissSwipe = Gesture.Pan().enabled(open && !panel).activeOffsetX(-14).failOffsetY([-22, 22]).runOnJS(true)
+    .onStart(() => { slide.stopAnimation(); })
+    .onUpdate(({ translationX }) => { slide.setValue(Math.max(0, Math.min(1, 1 + translationX / width))); })
+    // Gesture Handler stores this callback and invokes it only after the gesture ends.
+    // eslint-disable-next-line react-hooks/refs
+    .onEnd(finishSwipe);
   const { theme, styles: g } = useAppTheme();
   const { signOut, profile } = useAuth();
   const { store } = useSync();
@@ -95,10 +111,11 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     </View>
     <HistoryModal retainHistoryWhenHidden historyDepth={open ? 1 + pages.length + Number(themesOpen) : 0} visible={(open || mounted) && pathname !== '/delete-account' && pathname !== '/delete-data' && pathname !== '/support-admin'} transparent animationType="none" onShow={focusHeading}
       onRequestClose={() => navigate(() => { if (themesOpen) setThemesOpen(false); else dispatch({ type: 'back' }); })}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ pointerEvents: "none", position: 'absolute', inset: 0, opacity: slide, backgroundColor: themesOpen ? 'transparent' : theme.colors.overlay }} />
         <Animated.View style={{ pointerEvents: open ? 'auto' : 'none', flex: 1, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }) }] }}>
-        <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
+        <GestureDetector gesture={dismissSwipe}><SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, flexDirection: 'row', pointerEvents: 'box-none' }}>
           <View style={{ width: railWidth, display: narrow && panel ? 'none' : 'flex', backgroundColor: theme.colors.surface, borderRightWidth: 1, borderColor: theme.colors.border, borderTopRightRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card, overflow: "hidden" }}>
             <ScrollView contentContainerStyle={{ padding: compact ? 8 : 20, gap: 10 }} keyboardShouldPersistTaps="handled">
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -147,9 +164,10 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               })} />
             </ScrollView>
           </View>}
-        </SafeAreaView>
+        </SafeAreaView></GestureDetector>
         </Animated.View>
       </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </HistoryModal>
   </MenuContext.Provider></PanelNavigationGuard.Provider>;
 }
