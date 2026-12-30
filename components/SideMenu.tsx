@@ -87,6 +87,8 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
   const dismissSwipe = Gesture.Pan().enabled(open && !panel).activeOffsetX(-14).failOffsetY([-22, 22]).runOnJS(true)
     .onStart(() => { slide.stopAnimation(); })
     .onUpdate(({ translationX }) => { slide.setValue(Math.max(0, Math.min(1, 1 + translationX / width))); })
+    // Gesture Handler stores this callback and invokes it only after the gesture ends.
+    // eslint-disable-next-line react-hooks/refs
     .onEnd(finishSwipe);
   const { theme, styles: g } = useAppTheme();
   const { signOut, profile } = useAuth();

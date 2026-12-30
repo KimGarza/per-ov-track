@@ -3,7 +3,7 @@ import { VelvetSurface } from "./FaithBackdrop";
 import { ModalCloseButton } from "./ModalCloseButton";
 import { HistoryModal } from "./HistoryModal";
 import { BackButton } from "./SurfacePage";
-import { useRef, type PropsWithChildren, type ReactNode } from 'react';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Themed';
@@ -13,7 +13,7 @@ import { useAppTheme } from './ThemeProvider';
 export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth, titleSuffix, titleIcon, headerAction, aboveTitle }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number; titleSuffix?: ReactNode; titleIcon?: ReactNode; headerAction?: ReactNode; aboveTitle?: ReactNode }>) {
   const { name, theme, styles: g } = useAppTheme();
   const { height } = useWindowDimensions();
-  const drag = useRef(new Animated.Value(0)).current;
+  const [drag] = useState(() => new Animated.Value(0));
   const dismissSwipe = Gesture.Pan().enabled(!busy).activeOffsetY(14).failOffsetX([-30, 30]).runOnJS(true)
     .onStart(() => { drag.stopAnimation(); })
     .onUpdate(event => { if (dateHeader) drag.setValue(Math.max(0, event.translationY)); })

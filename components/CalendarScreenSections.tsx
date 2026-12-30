@@ -1,5 +1,5 @@
 import { Animated, Image, Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { useRef } from "react";
+import { useState } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SymbolView } from "expo-symbols";
 import { Text } from "./Themed";
@@ -74,7 +74,7 @@ export function CalendarViewOptions({ s, view, defaultView, canSaveDefault, pref
 }) {
   const { theme, styles: g } = useAppTheme();
   const { height } = useWindowDimensions();
-  const drag = useRef(new Animated.Value(0)).current;
+  const [drag] = useState(() => new Animated.Value(0));
   const dismissSwipe = Gesture.Pan().activeOffsetY([-14, 14]).failOffsetX([-24, 24]).runOnJS(true)
     .onStart(() => { drag.stopAnimation(); })
     .onUpdate(({ translationY }) => drag.setValue(translationY))
