@@ -3,6 +3,7 @@ import { BackButton } from "./SurfacePage";
 import { HistoryModal } from "./HistoryModal";
 import { useSync, visible } from '@/src/providers/SyncProvider';
 import { SymbolView } from 'expo-symbols';
+import { NavigationIcon } from "./HeaderIcons";
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ThemeChoices } from './ThemeChoices';
 import { PanelNavigationGuard } from './PanelNavigationGuard';
@@ -100,7 +101,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
     if (value === 'themes') { dispatch({ type: 'close-panel' }); setThemesOpen(previous => !previous); }
     else { setThemesOpen(false); dispatch({ type: 'select', panel: value }); }
   }, []);
-  const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '▤', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
+  const items: { label: string; icon: string; id: PrimaryPanel; group?: string }[] = [{ label: 'My Account', icon: avatar, id: 'account', group: 'Account' }, { label: 'Themes', icon: 'palette', id: 'themes' }, { label: 'Cycle Settings', icon: '◷', id: 'settings', group: 'Tracking' }, { label: 'Insights', icon: '◷', id: 'insights' }, { label: 'Subscription / Billing', icon: '', id: 'subscription', group: 'More' }, { label: 'Help & Support', icon: '?', id: 'support' }];
   const divider = <View style={{ height: 1, backgroundColor: theme.colors.border, marginHorizontal: compact ? 6 : 12 }} />;
   const inactive = open || mounted || externalOverlay;
   const softenCalendar = (open && !!panel) || externalOverlay;
@@ -126,7 +127,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
               {items.map(item => <View key={item.id}>
               {item.group && !compact && <Text style={{ color: theme.colors.muted, fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: item.id === 'account' ? 4 : 14, marginBottom: 2, paddingHorizontal: 12 }}>{item.group}</Text>}
               <Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: item.id === 'themes' ? themesOpen : activePages[0] === item.id, expanded: item.id === 'themes' ? themesOpen : undefined }} onPress={() => openPanel(item.id)} style={{ paddingVertical: 13, paddingHorizontal: compact ? 6 : 12, minHeight: 48, borderRadius: theme.radius.sm, backgroundColor: (item.id === 'themes' ? themesOpen : activePages[0] === item.id) ? theme.colors.roseWash : theme.colors.surface, gap: 6, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start' }}>
-                {item.id === 'settings' || item.id === 'insights' ? <SymbolView
+                {item.id === 'subscription' ? <NavigationIcon name="moneybag" color={theme.colors.rose} /> : item.id === 'settings' || item.id === 'insights' ? <SymbolView
                   name={item.id === 'settings' ? { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }
                     : { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' }}
                   tintColor={theme.colors.rose} size={24} /> : item.id === 'themes' ? <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} tintColor={theme.colors.rose} size={22} /> : <Text style={{ color: theme.colors.rose, fontSize: 21 }}>{item.icon}</Text>}
@@ -144,7 +145,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
                 </Pressable>
               )}
               {divider}
-              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ padding: 10, minHeight: 44 }}><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>↪ Sign out</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => navigate(() => { dispatch({ type: 'close' }); void signOut().then(() => router.replace('/welcome')); })} style={{ paddingVertical: 10, paddingHorizontal: compact ? 6 : 12, minHeight: 44, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'center' : 'flex-start', gap: 6 }}><NavigationIcon name="signout" color={theme.colors.rose} /><Text style={{ color: theme.colors.rose, fontSize: compact ? 12 : 16 }}>Sign out</Text></Pressable>
             </ScrollView>
           </View>
           {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ flex: 1 }} />}
