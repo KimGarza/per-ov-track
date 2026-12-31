@@ -202,3 +202,23 @@ test("tracker save resets the editor only after persistence succeeds", async () 
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [day]);
 });
+
+test("editing confirmed pregnancy dates updates the linked missed period without changing other reports", () => {
+  const before = settings();
+  Object.assign(before.pregnancyReports[day], {
+    reason: "late", lateDays: ["2025-12-20", day],
+    expectedPeriodsByDay: { "2025-12-20": "2025-12-19", [day]: "2025-12-28" },
+    lastMenstrualStartsByDay: { "2025-12-20": { day: "2025-11-20" }, [day]: { day: "2025-11-25" } },
+  });
+  const changed = applyPregnancyEdit(before, { ...edit, details: { originalEvent: confirmation,
+    discoveryDay: day, expectedPeriod: "2025-12-29", lastPeriod: "2025-12-01" } });
+  const report = changed.pregnancyReports[day];
+  assert.equal(report.expectedPeriodsByDay[day], "2025-12-29");
+  assert.equal(report.expectedPeriodsByDay["2025-12-20"], "2025-12-19");
+  assert.equal(report.lastMenstrualStartsByDay[day].day, "2025-12-01");
+  assert.equal(changed.trackingPauses[0].lastPeriod, "2025-12-01");
+  const cleared = applyPregnancyEdit({ ...before, ...changed }, { ...edit, details: {
+    originalEvent: report.statusEvents[0], discoveryDay: day } });
+  assert.equal(cleared.pregnancyReports[day].expectedPeriodsByDay[day], undefined);
+  assert.equal(cleared.pregnancyReports[day].lastMenstrualStartsByDay[day], undefined);
+});

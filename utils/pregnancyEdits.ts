@@ -192,7 +192,18 @@ export function applyPregnancyEdit(settings: CycleOnboarding, edit: PregnancyEdi
     if (affected.day !== discoveryDay && updatedEvents.some(event => event.day === discoveryDay && event.status === "pregnant"))
       throw new Error("A confirmation already exists on that date.");
     updatedEvents[index] = { ...updatedEvents[index], day: discoveryDay, details: { lastPeriod, conception, dueDate } };
-    reports[key] = { ...reports[key], statusEvents: updatedEvents };
+    // Correct the relevant missed-period record as well as the confirmation.
+    // Keep other historical missed-period entries unchanged.
+    const reportWithDetails = reports[key];
+    const lateDay = reportLateDays(reportWithDetails, key).filter(day => day <= discoveryDay).at(-1);
+    if (index === latest && lateDay && edit.details.expectedPeriod && edit.details.expectedPeriod > lateDay)
+      throw new Error("The missed expected period cannot be after its reported date.");
+    const correctedReport = index === latest
+      ? lateDay
+        ? editLateReport(reportWithDetails, key, lateDay, lateDay, edit.details.expectedPeriod ?? "", lastPeriod ? { day: lastPeriod } : undefined)
+        : { ...reportWithDetails, expectedPeriod: edit.details.expectedPeriod }
+      : reportWithDetails;
+    reports[key] = { ...correctedReport, statusEvents: updatedEvents };
     return { ...patch, trackingPauses: settings.trackingPauses?.map(pause =>
       pause === open && index === latest ? { ...pause, lastPeriod, conception, dueDate } : pause) };
   }

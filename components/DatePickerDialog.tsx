@@ -113,7 +113,7 @@ function Wheel({ part, values, value, rows, onChange, wheelRef }: {
   </View>;
 }
 
-type DialogProps = { title: string; value?: string; initialDate?: string; onCancel: () => void } & WheelRules & (
+type DialogProps = { centerSelectedDate?: boolean; title: string; value?: string; initialDate?: string; onCancel: () => void } & WheelRules & (
   { onConfirm: (date: string) => void; onClear?: () => void; selection?: never; onConfirmMonths?: never } |
   { selection: readonly string[]; onConfirmMonths: (months: string[]) => void; onConfirm?: never; onClear?: never }
 );
@@ -154,10 +154,11 @@ export function DatePickerDialog(props: DialogProps) {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
           <View style={{ flex: 1, gap: theme.spacing.xs }}>
             <Text accessibilityRole="header" style={g.sectionHeading}>{title}</Text>
-            <Text style={g.caption}>{wheelDateText(draft, props.monthOnly)}</Text>
+            {!props.centerSelectedDate && <Text style={g.caption}>{wheelDateText(draft, props.monthOnly)}</Text>}
           </View>
           <ModalCloseButton label="Close date picker" onPress={onCancel} />
         </View>
+        {props.centerSelectedDate && <Text style={[g.caption, { textAlign: "center" }]}>{wheelDateText(draft, props.monthOnly)}</Text>}
         <View style={{ flexDirection: "row", gap: theme.spacing.xs }}>
           {parts.filter(part => !props.monthOnly || part !== "day").map(part => {
             const values = wheelOptions(draft, part, rules);
