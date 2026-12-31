@@ -194,7 +194,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
         <Text style={g.sectionHeading}>{access?.previewPlan ? `Subscription active · ${access.previewPlan === "monthly" ? "Monthly" : "Annual"}` : "Subscription active"}</Text>
       ) : (
         <>
-          {plansForPlatform(Platform.OS).map((plan) => {
+          {plansForPlatform(Platform.OS, testMode).map((plan) => {
             const item = packageForPlan(currentPackages, plan);
             return (
               <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>
@@ -284,3 +284,4 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
     </View>
   );
 }
+

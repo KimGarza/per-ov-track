@@ -52,7 +52,7 @@ test('server-verified purchase persists access; failed verification never grants
   for(const name of fs.readdirSync(dir).filter(name=>name.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(dir,name),'utf8'));
   const adapter={connect:async()=>({query:db.query.bind(db),release(){}})};
   let refunded=false;
-  const verify=()=>verifyAndSaveAccess({db:adapter,userId:'purchase-user',environment:'dev',apiKey:'server-test-key',fetchImpl:async()=>({ok:true,json:async()=>({subscriber:{entitlements:{premium:{product_identifier:'crimson_monthly',expires_date:new Date(Date.now()+86400000).toISOString()}},subscriptions:{crimson_monthly:{is_sandbox:true,store:'test_store',refunded_at:refunded?'2026-12-02':null}}}})})});
+  const verify=()=>verifyAndSaveAccess({db:adapter,userId:'purchase-user',environment:'dev',apiKey:'server-test-key',fetchImpl:async()=>({ok:true,json:async()=>({subscriber:{entitlements:{premium:{product_identifier:'subscription_monthly_no_trial',expires_date:new Date(Date.now()+86400000).toISOString()}},subscriptions:{subscription_monthly_no_trial:{is_sandbox:true,store:'test_store',refunded_at:refunded?'2026-12-02':null}}}})})});
   assert.equal((await verify()).active,true);
   assert.equal((await db.query('SELECT active FROM subscription_access')).rows[0].active,true);
   const paid=entitledPool(adapter,'purchase-user','dev');
@@ -155,3 +155,4 @@ test("a real paid subscription retires the 72-hour free window, and sandbox acce
     assert.deepEqual(window.expires_at, original);
   } finally { await db.close(); }
 });
+
