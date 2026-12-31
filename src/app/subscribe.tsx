@@ -1,7 +1,7 @@
 import { isSupportAdmin } from "@/constants/SupportAdmin";
 import { useEffect, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Animated, PanResponder, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, Platform, ScrollView, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ModalCloseButton } from '@/components/ModalCloseButton';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,7 @@ import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
   const { session, signOut, profile } = useAuth();
-  const previewShortcut = useDevShortcut(true, true);
+  const previewShortcut = useDevShortcut(Platform.OS === "web");
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const [busy, setBusy] = useState(false);

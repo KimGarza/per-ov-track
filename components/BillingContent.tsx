@@ -44,11 +44,12 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
   const unavailable = billingUnavailableReason(testStoreSdkKey);
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const panelShortcut = useDevShortcut(!previewShortcut, true);
+  const panelShortcut = useDevShortcut(!previewShortcut && Platform.OS === "web");
   const shortcut = previewShortcut ?? panelShortcut;
+  const automaticPreview = testMode === "session-preview";
   const previewMode = shortcut.open;
   const [managePreview, setManagePreview] = useState(false);
-  const previewing = previewMode || !!access?.previewPlan;
+  const previewing = automaticPreview || previewMode || !!access?.previewPlan;
   const previewPurchase = async (plan: "monthly" | "annual") => {
     if (!session || locked.current) return;
     locked.current = true;
@@ -95,7 +96,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       operation: "load" | "purchase" | "recover" | "manage",
       item?: PurchasesPackage,
     ) => {
-      if (locked.current || !userId) return;
+      if (locked.current || !userId || previewing) return;
       locked.current = true;
       await Promise.resolve();
       if (!mounted.current) {
@@ -107,7 +108,11 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       setStoreIssue(null);
       try {
         if (operation === "purchase" && item && !unavailable) {
-          await refresh(true); // Capture verified refunds before a new purchase replaces the current transaction.
+          const prior = await refresh(true); // Verify any existing purchase before opening checkout.
+          if (prior?.subscriptionActive) {
+            if (mounted.current) setMessage("Your subscription is active.");
+            return;
+          }
           await buyPackage(userId, item, testStoreSdkKey);
         }
         if (operation === "manage" && testMode && !unavailable) await manageBilling(userId, testStoreSdkKey);
@@ -142,6 +147,18 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
           }
         }
       } catch (error) {
+        if (operation === "purchase" && error && typeof error === "object" && "code" in error && String(error.code) === "6") {
+          // The store already owns this product. Reconcile the existing receipt, never buy it again.
+          try {
+            await reconcileBilling(userId, true, testStoreSdkKey);
+            const verified = await refresh(true);
+            if (mounted.current) setMessage(verified?.subscriptionActive
+              ? "Your subscription is active." : "An existing purchase could not yet be verified. Check your account or restore purchases.");
+          } catch (restoreError) {
+            if (mounted.current) setMessage(userError(restoreError, "Could not restore your existing purchase. Please try again."));
+          }
+          return;
+        }
         if (mounted.current) {
           const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
           const safeCode = typeof code === "number" || (typeof code === "string" && /^\d{1,5}$/.test(code)) ? ` (code ${code})` : "";
@@ -169,7 +186,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
         if (mounted.current) setBusy(false);
       }
     },
-    [userId, unavailable, refresh, testMode, testStoreSdkKey],
+    [userId, unavailable, refresh, testMode, testStoreSdkKey, previewing],
   );
   useEffect(() => {
     mounted.current = true;
@@ -183,15 +200,10 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
   return (
     <View style={g.stack} {...shortcut.tapProps}>
       {previewing && (
-        <Text style={g.eyebrow}>Dev subscription preview · No real charges</Text>
+        <Text style={g.eyebrow}>Test subscription · No real charges</Text>
       )}
       {!previewing && testMode === "test-store" && !unavailable && (
         <Text style={g.eyebrow}>RevenueCat Test Store · No real charges</Text>
-      )}
-      {!previewing && testMode === "store-sandbox" && !unavailable && (
-        <Text style={g.caption}>
-          Use an Apple sandbox or Google Play license tester account for test purchases.
-        </Text>
       )}
       {displayingPaid ? (
         <Text style={g.sectionHeading}>{access?.previewPlan ? `Subscription active · ${access.previewPlan === "monthly" ? "Monthly" : "Annual"}` : "Subscription active"}</Text>
@@ -225,7 +237,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
           {trialOption}
           <View style={{ gap: 4 }}>
           <Text style={g.caption}>
-            Paid plans renew automatically until canceled in the App Store or Google Play.
+            {previewing ? "Test access applies only to your current sign-in session." : "Paid plans renew automatically until canceled in the App Store or Google Play."}
           </Text>
           {!previewing && currentStoreActive && (
             <Text style={g.caption}>
@@ -253,13 +265,16 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
         <ActionButton variant="quiet" disabled={busy} onPress={() => { void updatePreview("end"); }}>End preview</ActionButton>
       </>}
       {!previewing && !!testMode && paid && !unavailable && <ActionButton disabled={busy} onPress={() => void run("manage")}>Manage test subscription</ActionButton>}
-      {!previewing && !testMode && (paid || access?.billingStore || access?.refundPolicyLimited) && (
+      {!access?.previewPlan && !testMode && (paid || access?.billingStore || access?.refundPolicyLimited) && (
         <StoreBillingActions access={access} disabled={busy} />
       )}
       {!previewing && !userId && !unavailable && (
         <Text style={g.caption}>
           Checking your account before loading purchases…
         </Text>
+      )}
+      {!previewing && !paid && !!userId && !unavailable && (
+        <ActionButton variant="quiet" disabled={busy} onPress={() => void run("recover")}>Restore purchases</ActionButton>
       )}
       {showDiagnostics && !previewing && <View style={{ gap: 4 }}>
         <Text style={g.sectionHeading}>Checkout diagnostics</Text>

@@ -287,11 +287,12 @@ test('repeat lifecycle events trigger a review flag and a cleared flag starts a 
   } finally { await db.close(); }
 });
 
-test('dev purchase previews keep each plan in its login session without touching billing', async () => {
-  const { db, adapter } = await fixture('crimrhyth_dev');
+for (const environment of ['dev', 'stage']) test(environment + ' purchase previews keep each plan in its login session without touching billing', async () => {
+  const { db, adapter } = await fixture('crimrhyth_' + environment);
   try {
     const { allowsSubscriptionPreview, changeSubscriptionPreview, subscriptionPreview } = await import('../server/api/dev-subscription-preview.mjs');
-    assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_dev', 'session-one'), true);
+    assert.equal(allowsSubscriptionPreview(environment, 'crimrhyth_' + environment, 'session-one'), true);
+    assert.equal(allowsSubscriptionPreview('stage', 'crimrhyth_dev', 'session-one'), false);
     assert.equal(allowsSubscriptionPreview('prod', 'crimrhyth_prod', 'session-one'), false);
     assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_stage', 'session-one'), false);
     assert.equal(allowsSubscriptionPreview('dev', 'crimrhyth_dev', null), false);
@@ -309,13 +310,16 @@ test('dev purchase previews keep each plan in its login session without touching
     assert.equal(await subscriptionPreview(adapter, 'one', 'session-one'), null);
     await subscriptionPreview(adapter, 'one', 'session-one', 'annual');
     assert.equal(await subscriptionPreview(adapter, 'one', 'session-two'), null);
-    await db.query("SELECT set_config('app.cognito_sub','one',false),set_config('app.billing_environment','dev',false)");
+    await db.query("SELECT set_config('app.cognito_sub','one',false),set_config('app.billing_environment',$1,false)",[environment]);
     const hasAccess = async family => {
       await db.query("SELECT set_config('app.dev_preview_session',$1,false)", [family]);
       return (await db.query("SELECT has_subscription_access(id) AS allowed FROM users WHERE cognito_sub='one'")).rows[0].allowed;
     };
     assert.equal(await hasAccess('session-one'), true);
     assert.equal(await hasAccess('session-two'), false);
+    await db.query("SELECT set_config('app.billing_environment','prod',false)");
+    assert.equal(await hasAccess('session-one'), false);
+    await db.query("SELECT set_config('app.billing_environment',$1,false)",[environment]);
     await db.query("INSERT INTO auth_session_revocations(token_family,expires_at) VALUES('session-one',NOW()+INTERVAL '30 days')");
     assert.equal(await hasAccess('session-one'), false);
 

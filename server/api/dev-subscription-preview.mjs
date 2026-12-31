@@ -1,5 +1,5 @@
 export function allowsSubscriptionPreview(env, database, family) {
-  return env === 'dev' && database === 'crimrhyth_dev' && typeof family === 'string' &&
+  return ((env === 'dev' && database === 'crimrhyth_dev') || (env === 'stage' && database === 'crimrhyth_stage')) && typeof family === 'string' &&
     /^[\w-]{1,128}$/.test(family);
 }
 

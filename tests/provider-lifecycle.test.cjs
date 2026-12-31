@@ -890,3 +890,55 @@ test("account switching hides the old sync snapshot and ignores its delayed repl
   await h.flush();
   assert.equal(render().store.device, "first");
 });
+
+test("installed nonproduction billing immediately submits a session preview, never a store purchase", async () => {
+  for (const env of ["dev", "stage"]) for (const platform of ["android", "ios"]) {
+    for (const plan of ["monthly", "annual"]) {
+      const calls = [];
+      const session = { idToken: "signed-in-token" };
+      let access = { billingId: "billing-account" };
+      const h = harness("components/BillingContent.tsx", name => {
+        if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session }) };
+        if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({
+          status: access.previewPlan ? "active" : "locked", access,
+          refresh: async () => access,
+        }) };
+        if (name.endsWith("/api")) return { ApiError: class extends Error {}, apiPost: async (path, input, options) => {
+          calls.push([path, input.plan, options.token]);
+          access = { ...access, previewPlan: input.plan, subscriptionActive: true, active: true };
+        } };
+        if (name.endsWith("/auth")) return { refreshSession: async () => session };
+        if (name.endsWith("/billing")) {
+          const forbidden = async () => { throw Error("Native billing must never run in session preview"); };
+          return { billingTestMode: () => "session-preview", billingUnavailableReason: () => "session-only",
+            billingUnavailableReasons: () => ["session-only"], buyPackage: forbidden, loadBilling: forbidden, reconcileBilling: forbidden, manageBilling: forbidden };
+        }
+        if (name.endsWith("/billingPlans")) return { packageForPlan: () => undefined,
+          plansForPlatform: () => ["monthly", "annual"].map(id => ({id, title:id, price:"$2", period:"month"})) };
+        if (name.endsWith("ThemeProvider")) return { useAppTheme: () => ({styles:{},theme:{spacing:{}}}) };
+        if (name.endsWith("ActionButton")) return { ActionButton: "action" };
+        if (name.endsWith("Themed")) return { Text: "text" };
+        if (name.endsWith("HistoryModal")) return { HistoryModal: "modal" };
+        if (name.endsWith("LegalPage")) return { LegalViewer: "legal" };
+        if (name.endsWith("StoreBillingActions")) return { StoreBillingActions: "store" };
+        throw Error(name);
+      }, { env: { EXPO_PUBLIC_APP_ENV: env }, native: { Platform: { OS: platform }, View: "view", ActivityIndicator: "indicator" } });
+      function elements(n) {
+        if (!n || typeof n !== "object") return [];
+        if (Array.isArray(n)) return n.flatMap(elements);
+        return [n, ...elements(n.props?.children)];
+      }
+      const tree = h.render("BillingContent", { paywall: true });
+      await h.flush();
+      const buttons = elements(tree).filter(n => n.type === "action" && Array.isArray(n.props.children) && n.props.children[0] === "Choose ");
+      const button = buttons.find(n => n.props.children[1] === plan);
+      assert.ok(button, plan);
+      assert.equal(button.props.disabled, false);
+      button.props.onPress();
+      await h.flush();
+      assert.deepEqual(calls, [["/billing/dev-preview", plan, "signed-in-token"]]);
+      const paid = h.render("BillingContent", { paywall: false });
+      assert.equal(elements(paid).filter(n => n.type === "action" && Array.isArray(n.props.children) && n.props.children[0] === "Choose ").length, 0);
+    }
+  }
+});
