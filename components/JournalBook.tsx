@@ -146,7 +146,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   journal: ReturnType<typeof useEncryptedJournal>;
 }) {
   const { name, theme, styles: g } = useAppTheme();
-  const testing = useDevShortcut();
+  const testing = useDevShortcut(true, true);
   const data = journal.data;
   const today = useToday();
   const firstDay = initialDay ?? today;

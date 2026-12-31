@@ -142,3 +142,20 @@ test("web journal keeps only a matching in-memory login key and forgets it at lo
   await web.forgetJournalKey("one");
   assert.equal(await web.knownJournalKey("one", vault, "login-a"), null);
 });
+
+test("journal setup and unlock report the real cryptographic stages without exposing secrets", async () => {
+  const client = browserJournal();
+  const { createJournalTrace } = require("./journal-diagnostics-loader.cjs");
+  let rows = [];
+  const trace = createJournalTrace(true, next => { rows = next; });
+  const password = "fixture password never logged";
+  const recovery = await client.newRecovery();
+  const { vault } = await client.makeDeviceVault("trace-account", password, recovery, undefined, undefined, trace);
+  assert.ok(rows.some(row => row.label.includes("Argon2id") && row.state === "passed" && row.progress === 100));
+  assert.ok(rows.some(row => row.label === "Verify password and recovery encryption" && row.state === "passed"));
+  trace.reset();
+  await assert.rejects(client.unlockDevice("trace-account", vault, "incorrect password", false, trace));
+  assert.ok(rows.some(row => row.label === "Decrypt password-protected vault" && row.state === "failed"));
+  assert.ok(!JSON.stringify(rows).includes(password));
+  assert.ok(!JSON.stringify(rows).includes(recovery));
+});
