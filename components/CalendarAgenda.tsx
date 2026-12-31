@@ -9,7 +9,7 @@ import { cycleTimeline, cycleSchedule, cycleViewRange, monthHasCycleData } from 
 import type { CycleOnboarding } from "@/utils/onboarding";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
-import { bleedingColor, botanicalPeriodColor, DropMarker, FlowerMarker } from "./CycleMarkers";
+import { bleedingColor, DropMarker, FlowerMarker } from "./CycleMarkers";
 import { pregnancyReportForDay, pregnancyReportLabels } from "@/utils/onboarding";
 import { FlowerMood } from "./EntryControls";
 
@@ -24,7 +24,7 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
   pregnancyMarkers?: Record<string, PregnancyMarker[]>;
   schedule?: ReturnType<typeof cycleSchedule>;
 }) {
-  const { theme, name, styles: g } = useAppTheme();
+  const { theme, styles: g } = useAppTheme();
   const c = theme.colors;
   const monthStart = dateKey(new Date(focus.getFullYear(), focus.getMonth(), 1));
   const monthEnd = dateKey(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
@@ -66,15 +66,13 @@ export function CalendarAgenda({ mode, focus, today, data, settings, onSelect, o
       const confirmedStart = schedule.context.periods.find(p => p.day === day);
       const flow = observation?.kind === "menstrual" ? observation.flow : undefined;
       const amount = ({ spotting: 1, light: 2, normal: 3, heavy: 4 } as const)[flow ?? "normal"];
-      const dropColor = amount === 1 && c.calendarSpotting ? c.calendarSpotting
-        : name === "grace" || name === "sanctuary" ? botanicalPeriodColor(c.calendarPeriod, amount)
-        : bleedingColor(amount, c.calendarPeriod);
+      const dropColor = bleedingColor(amount, c.calendarPeriodFlow);
       if (confirmedStart) lines.push({ text: confirmedStart.inferred ? "Estimated menstrual start" : "Menstrual start" });
       if (marking === "menstrual") lines.push({ text: label + " · " + (flow === "spotting" ? "Spotting" : flow ? flow[0].toUpperCase() + flow.slice(1) + " bleeding" : "Bleeding"), icon: <DropMarker size={size} color={dropColor}/> });
       if (marking === "ovulation") lines.push({ text: label + " · Ovulation", icon: <FlowerMarker size={size} color={c.calendarFertile} innerOutline={observation?.kind === "ovulation" && observation.mucus === "stretchy" ? c.fertileMucusOutline : undefined}/> });
       if (predicted) lines.push({ text: "Estimated · " + (predicted === "menstrual" ? "Period" : "Ovulation"),
         icon: predicted === "menstrual" ? <DropMarker size={size} color={c.predictedPeriod} outline={c.predictedPeriodOutline}/> : <FlowerMarker size={size} color={c.calendarFertile} outlined/> });
-      if (bleeding) lines.push({ text: "Observed · " + (bleeding === 1 ? "Spotting" : "Bleeding"), icon: <DropMarker size={size} color={bleedingColor(bleeding, c.calendarPeriod)}/> });
+      if (bleeding) lines.push({ text: "Observed · " + (bleeding === 1 ? "Spotting" : "Bleeding"), icon: <DropMarker size={size} color={bleedingColor(bleeding, c.agendaOtherBleedingFlow)}/> });
       if (discharge) lines.push({ text: "Observed · " + discharge });
       if (observation?.kind === "other" && observation.detail === "unsure") lines.push({ text: "Observed · Unsure" });
       if (observation?.kind === "ovulation" && observation.mucus) lines.push({ text: "Cervical mucus · " + observation.mucus });
