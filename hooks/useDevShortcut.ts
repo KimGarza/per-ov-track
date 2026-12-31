@@ -6,9 +6,9 @@ import { canUseDevShortcuts } from "@/src/services/developmentAccess";
 const interval = 1500;
 const tapDistance = 12;
 
-export function useDevShortcut(enabled = true) {
+export function useDevShortcut(enabled = true, allowInstalledDevBillingPreview = false) {
   const focused = useIsFocused();
-  const allowed = enabled && focused && canUseDevShortcuts();
+  const allowed = enabled && focused && canUseDevShortcuts(allowInstalledDevBillingPreview);
   const [open, setOpen] = useState(false);
   const presses = useRef({ count: 0, last: 0 });
   const touch = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
