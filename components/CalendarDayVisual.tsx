@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { DropMarker, FlowerMarker } from "./CycleMarkers";
-import { mixColor, ovulationMarkerTint, type CycleKind, type EstimatedPhase } from "@/utils/cycle";
+import type { CycleKind, EstimatedPhase } from "@/utils/cycle";
 import { calendarGridStyles, calendarTodayDotSize as todayDotSize } from "./calendarGridStyles";
 
 export function DayVisual({
@@ -15,8 +15,7 @@ export function DayVisual({
   predictedOutlineWidth,
   selectedDateOutline,
   fill,
-  surface,
-  border,
+  moonColor,
   progress = 0.5,
   fertileOutline,
 }: {
@@ -26,10 +25,9 @@ export function DayVisual({
   estimated: boolean;
   predictedPeriodOutline: string;
   predictedOutlineWidth: number;
-  selectedDateOutline?: string;
+  selectedDateOutline: string;
   fill: string;
-  surface: string;
-  border: string;
+  moonColor: string;
   progress?: number;
   fertileOutline?: string;
 }) {
@@ -67,15 +65,15 @@ export function DayVisual({
       style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}
     >
       {selected && (
-        <>
-          {layer(100, selectedDateOutline ?? border, "selection")}
-          {layer(91, surface, "selection-gap")}
-        </>
+        <View testID="selected-date-outline" style={[StyleSheet.absoluteFill, {
+          borderRadius: 100, borderWidth: 2.5, borderColor: selectedDateOutline,
+          backgroundColor: "transparent",
+        }]} />
       )}
       {(kind || phase === "luteal") && layer(estimated ? 73 : 82, fill, "fill")}
       {kind === "ovulation" && fertileOutline && <View style={{ position: "absolute", inset: "23%" }}><FlowerMarker color={fertileOutline} outlined /></View>}
       {phase === "luteal" && !kind && (
-        <MoonDisc progress={progress} fill={fill} border={border} />
+        <MoonDisc progress={progress} color={moonColor} />
       )}
     </View>
   );
@@ -83,12 +81,10 @@ export function DayVisual({
 /** Decorative cycle progression, not the astronomical moon or a measured hormone level. */
 export function MoonDisc({
   progress,
-  fill,
-  border,
+  color,
 }: {
   progress: number;
-  fill: string;
-  border: string;
+  color: string;
 }) {
   const angle = Math.max(0.04, Math.min(0.96, progress)) * Math.PI * 2,
     waxing = angle <= Math.PI,
@@ -121,7 +117,7 @@ export function MoonDisc({
               height: "3.7%",
               left: `${(left + 1) * 50}%`,
               width: `${Math.max(0, right - left) * 50}%`,
-              backgroundColor: mixColor(fill, border, 0.35),
+              backgroundColor: color,
             }}
           />
         );
@@ -136,16 +132,13 @@ export function CalendarLegend() {
   return (
     <View style={s.legend}>
       {([true, false] as const).map((estimated) => {
-        const shade = (color: string) => estimated
-          ? mixColor(color, c.calendarSurface, theme.opacity.predictionBlend)
-          : color;
         return (
           <View key={estimated ? "estimated" : "logged"} style={s.legendItem}
             accessible accessibilityLabel={estimated ? "Estimated period, ovulation and luteal phase" : "Logged period and ovulation. Luteal phases are estimates."}>
             <DropMarker color={estimated ? c.predictedPeriod : c.calendarPeriod} outline={estimated ? c.predictedPeriodOutline : undefined} outlineWidth={theme.calendar.predictedPeriodOutlineWidth} size={13} />
-            <FlowerMarker color={estimated ? mixColor(c.calendarFertile, c.calendarSurface, ovulationMarkerTint) : c.calendarFertile} size={13} />
+            <FlowerMarker color={estimated ? c.calendarEstimatedOvulation : c.calendarFertile} size={13} />
             <View style={{ width: 13, height: 13 }}>
-              <MoonDisc progress={0.4} fill={shade(c.calendarLuteal)} border={c.calendarInk} />
+              <MoonDisc progress={0.4} color={estimated ? c.legendEstimatedLutealMoon : c.calendarLutealMoon} />
             </View>
             <Text style={s.legendText}>{estimated ? "Estimated" : "Logged"}</Text>
           </View>

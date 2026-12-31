@@ -1,15 +1,10 @@
-import { calendarMarkerColors } from "@/constants/Theme";
-import { mixColor, type BleedingAmount, type CycleKind } from "@/utils/cycle";
+import type { FlowColors } from "@/constants/Theme";
+import type { BleedingAmount, CycleKind } from "@/utils/cycle";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
-export function bleedingColor(amount: BleedingAmount, red: string) {
-  return mixColor(red, calendarMarkerColors.bleedingTint, [0.72, 0.5, 0.23, 0][amount - 1]);
-}
-
-export function botanicalPeriodColor(normal: string, amount: BleedingAmount = 3) {
-  if (amount === 4) return mixColor(normal, "#270818", 0.28);
-  return mixColor(normal, calendarMarkerColors.bleedingTint, [0.49, 0.25, 0][amount - 1]);
+export function bleedingColor(amount: BleedingAmount, colors: FlowColors) {
+  return colors[(["spotting", "light", "normal", "heavy"] as const)[amount - 1]];
 }
 
 export function DropMarker({ color, size, outline, outlineWidth = 0.7 }: {
@@ -122,14 +117,14 @@ export function TodayOutline({ kind, color }: { kind?: CycleKind; color: string 
   );
 }
 
-export function OtherBleedingMarker({ bleeding, red }: { bleeding: BleedingAmount; red: string }) {
+export function OtherBleedingMarker({ bleeding, colors }: { bleeding: BleedingAmount; colors: FlowColors }) {
   return (
     <View
       accessible={false}
       testID="other-bleeding-marker"
       style={{ pointerEvents: "none", position: "absolute", width: "37%", aspectRatio: 1, left: "6%", bottom: -2 }}
     >
-      <DropMarker color={bleedingColor(bleeding, red)} />
+      <DropMarker color={bleedingColor(bleeding, colors)} />
     </View>
   );
 }

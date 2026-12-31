@@ -55,7 +55,7 @@ export function InsightsContent() {
         ["Menstruation", "Bleeding at the start of a cycle.", <DropMarker key="menstruation" color={theme.colors.calendarPeriod} size={22}/>],
         ["Follicular", "Begins with menstruation and continues until ovulation.", <View key="follicular" style={{ width: 19, height: 19, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.calendarInk }}/>],
         ["Ovulation", "An ovary releases an egg.", <FlowerMarker key="ovulation" color={theme.colors.calendarFertile} size={22}/>],
-        ["Luteal", "The part of the cycle after ovulation.", <View key="luteal" style={{ width: 22, height: 22 }}><MoonDisc progress={0.4} fill={theme.colors.calendarLuteal} border={theme.colors.calendarInk}/></View>],
+        ["Luteal", "The part of the cycle after ovulation.", <View key="luteal" style={{ width: 22, height: 22 }}><MoonDisc progress={0.4} color={theme.colors.calendarLutealMoon}/></View>],
       ] as const).map(([name, description, icon]) => <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
         {icon}<Text style={[g.body, { flex: 1 }]}>{name} · <Text style={{ fontStyle: "italic" }}>{description}</Text></Text>
       </View>)}
