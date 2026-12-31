@@ -9,6 +9,8 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const code = ts.transpileModule(fs.readFileSync("src/app/subscribe.tsx", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
+const accessExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/services/subscriptionAccess.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: accessExports });
 function render(status, access) {
   const exports = {};
   const Container = ({ children }) => React.createElement("div", null, children);
@@ -28,6 +30,7 @@ function render(status, access) {
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ signOut() {} }) };
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
+    if (name.endsWith("/subscriptionAccess")) return accessExports;
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };
     throw Error(name);
   } });
@@ -44,6 +47,7 @@ test("the existing free period offers a third card; expired or unverified access
     assert.match(blocked, /Choose your plan/);
     assert.match(blocked, /Monthly/);
     assert.match(blocked, /Annual/);
+    assert.doesNotMatch(blocked, /Loading welcome/);
     assert.doesNotMatch(blocked, /Free 3-Day Trial|Continue to app|Back to app|I already subscribed/);
     if (status === "error") assert.match(blocked, /Try again/);
     else {
@@ -51,6 +55,10 @@ test("the existing free period offers a third card; expired or unverified access
       assert.match(blocked, /Your free access has ended/);
     }
   }
+  const expiredFree = render("locked", { active: false, accessKind: "free", freeAccessEndsAt: "2026-12-22T12:00:00Z" });
+  assert.match(expiredFree, /Monthly/);
+  assert.match(expiredFree, /Annual/);
+  assert.doesNotMatch(expiredFree, /Free 3-Day Trial|Try again/);
   assert.ok(trial.indexOf("My Account &amp; Privacy") < trial.indexOf("Help &amp; Support"));
   assert.ok(trial.indexOf("Help &amp; Support") < trial.indexOf("Sign out"));
   assert.ok(trial.indexOf("Sign out") < trial.indexOf("Terms of Service"));

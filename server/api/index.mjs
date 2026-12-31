@@ -103,7 +103,16 @@ async function relay(operation, payload) {
       Payload: Buffer.from(JSON.stringify({ operation, ...payload })),
     }),
   );
-  if (result.FunctionError) throw new Error('External service unavailable');
+  if (result.FunctionError) {
+    const error = new Error('External service unavailable');
+    if (operation === 'billing') {
+      const type = JSON.parse(new TextDecoder().decode(result.Payload))?.errorType;
+      if (['AccessDeniedException', 'AccessDenied'].includes(type)) error.code = 'BILLING_SECRET_ACCESS_DENIED';
+      else if (type === 'ResourceNotFoundException') error.code = 'BILLING_SECRET_MISSING';
+      else if (['BILLING_PROVIDER_UNAVAILABLE', 'BILLING_PROVIDER_CONFIGURATION', 'BILLING_PROVIDER_RESPONSE'].includes(type)) error.code = type;
+    }
+    throw error;
+  }
   return JSON.parse(new TextDecoder().decode(result.Payload));
 }
 async function cancelDeletionBilling(billingId) {
@@ -496,6 +505,7 @@ export async function handler(event) {
   if (method === 'POST' && (devTrialStatus || path.endsWith('/billing/choose-later'))) {
     try {
       const access = await verifyAccess({ freeOnly: devTrialStatus });
+      if (!access.active && access.freeAccessEndsAt && Date.parse(access.freeAccessEndsAt) <= Date.parse(access.serverNow)) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
       if (access.billingVerificationUnavailable) throw new Error('Billing verification unavailable');
       if (!access.active) return json(402, { error: 'SUBSCRIPTION_REQUIRED' });
       await (

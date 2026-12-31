@@ -3,14 +3,20 @@ const stores = ['app_store', 'play_store'];
 const approvedProducts = () => [process.env.REVENUECAT_MONTHLY_PRODUCT_ID ?? 'crimson_monthly',
   process.env.REVENUECAT_ANNUAL_PRODUCT_ID ?? 'crimson_annual'];
 function approved(productId) { return typeof productId === 'string' && approvedProducts().includes(productId.split(':')[0]); }
+function billingFailure(code, message) {
+  const error = new Error(message);
+  error.name = code;
+  error.code = code;
+  return error;
+}
 async function subscriber({ userId, apiKey, fetchImpl = fetch }) {
-  if (!userId || !apiKey) throw new Error('Billing is not configured');
+  if (!userId || !apiKey) throw billingFailure('BILLING_PROVIDER_CONFIGURATION', 'Billing is not configured');
   const response = await fetchImpl(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`, {
     headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new Error('Billing provider unavailable');
+  if (!response.ok) throw billingFailure([401, 403].includes(response.status) ? 'BILLING_PROVIDER_CONFIGURATION' : 'BILLING_PROVIDER_UNAVAILABLE', 'Billing provider unavailable');
   const data = await response.json();
-  if (!data?.subscriber?.entitlements || !data.subscriber.subscriptions) throw new Error('Invalid billing response');
+  if (!data?.subscriber?.entitlements || !data.subscriber.subscriptions) throw billingFailure('BILLING_PROVIDER_RESPONSE', 'Invalid billing response');
   return data.subscriber;
 }
 

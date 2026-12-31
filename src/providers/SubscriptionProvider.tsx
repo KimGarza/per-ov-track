@@ -26,6 +26,7 @@ import { ApiError, apiGet, apiPost } from "@/src/services/api";
 import { usesLocalBillingSimulation } from "@/src/services/developmentAccess";
 import {
   resolveSubscriptionAccess,
+  hasFreeAccess,
   type AccessStatus,
 } from "@/src/services/subscriptionAccess";
 export type { AccessStatus } from "@/src/services/subscriptionAccess";
@@ -34,6 +35,7 @@ const Context = createContext<{
   status: Status;
   access: AccessStatus | null;
   canEnter: boolean;
+  verificationIssue: string | null;
   refresh: (fresh?: boolean) => Promise<AccessStatus | null>;
   chooseLater: () => Promise<void>;
 } | null>(null);
@@ -46,6 +48,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { session, termsAccepted, requireTerms } = useAuth();
   const sessionFamily = session ? decodeProfile(session.idToken).origin_jti : undefined;
   const [status, setStatus] = useState<Status>("loading");
+  const [verificationIssue, setVerificationIssue] = useState<string | null>(null);
   const [access, setAccess] = useState<AccessStatus | null>(null);
   const [previewFamily, setPreviewFamily] = useState<string>();
   const request = useRef(0);
@@ -116,6 +119,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (expiryTimer.current) clearTimeout(expiryTimer.current);
       setPreviewFamily(verified.previewPlan ? sessionFamily : undefined);
       setAccess(verified);
+      setVerificationIssue(verified.billingVerificationUnavailable ? verified.billingDiagnostic ?? "Backend billing verification unavailable" : null);
       setStatus(stillActive ? "active" : verified.billingVerificationUnavailable ? "error" : "locked");
       if (stillActive) {
         const validity = ++expiryVersion.current;
@@ -153,6 +157,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (id !== request.current) return null;
       if (cached) {
         setAccess(cached);
+        setVerificationIssue(null);
         setStatus("active");
         if (expiryTimer.current) clearTimeout(expiryTimer.current);
         const validity = ++expiryVersion.current;
@@ -171,6 +176,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403))
         void clearOffline(sub).catch(() => {});
       setStatus("error");
+      setVerificationIssue(error instanceof ApiError ? `Access API: ${error.reason}${error.status == null ? "" : ` (HTTP ${error.status})`}` : "Access verification failed before a response was received");
       setAccess(null);
       return null;
     }
@@ -238,10 +244,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const visibleStatus = stalePreview ? "loading" : status;
   const canEnter =
     visibleStatus === "active" &&
-    !(visibleAccess?.accessKind === "free" && !visibleAccess.planPromptSeen);
+    !(hasFreeAccess(visibleAccess) && !visibleAccess?.planPromptSeen);
   return (
     <Context.Provider
-      value={{ status: visibleStatus, access: visibleAccess, canEnter, refresh, chooseLater }}
+      value={{ status: visibleStatus, access: visibleAccess, canEnter, verificationIssue: stalePreview ? null : verificationIssue, refresh, chooseLater }}
     >
       {children}
     </Context.Provider>

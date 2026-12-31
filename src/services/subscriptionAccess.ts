@@ -9,6 +9,7 @@ export type AccessStatus = {
   expiresAt: string | null;
   subscriptionActive?: boolean;
   billingVerificationUnavailable?: boolean;
+  billingDiagnostic?: string;
   accessKind?: 'subscription' | 'free' | 'none';
   freeAccessEndsAt?: string | null;
   serverNow?: string;
@@ -27,4 +28,9 @@ export async function resolveSubscriptionAccess(
 ): Promise<AccessStatus | null> {
   if (!token) return null;
   return verify();
+}
+
+/** Free-window eligibility is derived from the verified access state, never the device clock. */
+export function hasFreeAccess(access: AccessStatus | null): boolean {
+  return access?.active === true && access.accessKind === 'free' && !access.billingVerificationUnavailable;
 }
