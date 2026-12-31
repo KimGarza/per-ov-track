@@ -2,6 +2,7 @@ import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { getRandomBytesAsync, randomUUID, AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { journalStep, type JournalTrace } from "./journalDiagnostics";
 
 export type JournalVault = { version: 1; keyId: string; wrapped: string; scheme?: "account-v1" | "device-v2" };
 export type DeviceVault = JournalVault & {
@@ -96,13 +97,14 @@ export async function forgetJournalKey(account: string) {
 const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 export const newRecovery = async () => hex(await getRandomBytesAsync(32)).match(/.{1,8}/g)!.join("-");
 
-async function passwordKey(password: string, vault: DeviceVault) {
+async function passwordKey(password: string, vault: DeviceVault, trace?: JournalTrace) {
   if (vault.kdf !== "argon2id-64m-t3-p4" || !/^[a-f0-9]{32}$/.test(vault.salt)) throw Error("Invalid key settings");
   const salt = Uint8Array.from(vault.salt.match(/../g)!, pair => parseInt(pair, 16));
-  const bytes = await argon2idAsync(encoder.encode(password), salt, {
+  const bytes = await journalStep(trace, "Derive Argon2id password key (64 MiB)", progress => argon2idAsync(encoder.encode(password), salt, {
     m: 65536, t: 3, p: 4, dkLen: 32, asyncTick: 8,
-  });
-  try { return await AESEncryptionKey.import(bytes); }
+    ...(trace?.enabled ? { onProgress: progress } : {}),
+  }));
+  try { return await journalStep(trace, "Import derived AES key", () => AESEncryptionKey.import(bytes)); }
   finally { bytes.fill(0); }
 }
 
@@ -135,12 +137,12 @@ export async function attachLegacy(account: string, vault: DeviceVault, current:
   return current;
 }
 
-export async function unlockDevice(account: string, vault: DeviceVault, secret: string, recovery = false) {
-  const current = recovery ? await recoverJournalKey(account, vault, secret) : {
+export async function unlockDevice(account: string, vault: DeviceVault, secret: string, recovery = false, trace?: JournalTrace) {
+  const current = recovery ? await journalStep(trace, "Decrypt vault using recovery code", () => recoverJournalKey(account, vault, secret)) : {
     id: vault.keyId,
-    key: await unwrap(account, vault.keyId, "password", await passwordKey(secret, vault), vault.passwordBox),
+    key: await passwordKey(secret, vault, trace).then(protector => journalStep(trace, "Decrypt password-protected vault", () => unwrap(account, vault.keyId, "password", protector, vault.passwordBox))),
   };
-  return attachLegacy(account, vault, current);
+  return journalStep(trace, "Verify unlocked key and any older key", () => attachLegacy(account, vault, current));
 }
 
 export const journalPasswordRequirement = "At least 4 non-space characters";
@@ -149,32 +151,36 @@ export function validJournalPassword(password: string) {
 }
 
 export async function makeDeviceVault(account: string, password: string, recovery: string,
-  current?: JournalKey, previous?: JournalKey) {
+  current?: JournalKey, previous?: JournalKey, trace?: JournalTrace) {
   if (!validJournalPassword(password)) throw Error(journalPasswordRequirement + ".");
-  const key: JournalKey = current ?? { id: randomUUID(), key: await AESEncryptionKey.import(await getRandomBytesAsync(32)), previous };
+  const key: JournalKey = current ?? { id: randomUUID(), key: await journalStep(trace, "Generate and import journal AES key", async () => AESEncryptionKey.import(await getRandomBytesAsync(32))), previous };
   const vault: DeviceVault = {
     version: 1, scheme: "device-v2", revision: randomUUID(), keyId: key.id,
-    kdf: "argon2id-64m-t3-p4", salt: hex(await getRandomBytesAsync(16)), acknowledged: 1,
+    kdf: "argon2id-64m-t3-p4", salt: hex(await journalStep(trace, "Generate encryption salt", () => getRandomBytesAsync(16))), acknowledged: 1,
     wrapped: "", passwordBox: "", acknowledgedAt: new Date().toISOString(),
     check: "",
   };
   const identifier = key.id.replace(/-/g, "").repeat(2);
-  const check = await aesEncryptAsync(Uint8Array.from(identifier.match(/../g)!, pair => parseInt(pair, 16)), key.key, {
-    additionalData: context(account, key.id, "check", "vault"),
+  vault.check = await journalStep(trace, "Encrypt vault verification data", async () => {
+    const check = await aesEncryptAsync(Uint8Array.from(identifier.match(/../g)!, pair => parseInt(pair, 16)), key.key, {
+      additionalData: context(account, key.id, "check", "vault"),
+    });
+    return check.combined("base64");
   });
-  vault.check = await check.combined("base64");
-  const protector = await passwordKey(password, vault);
-  const backup = await AESEncryptionKey.import(normalizeRecoveryCode(recovery), "hex");
-  vault.passwordBox = await wrap(account, key.id, "password", protector, key.key);
-  vault.wrapped = await wrap(account, key.id, "recovery", backup, key.key);
+  const protector = await passwordKey(password, vault, trace);
+  const backup = await journalStep(trace, "Import recovery key", () => AESEncryptionKey.import(normalizeRecoveryCode(recovery), "hex"));
+  vault.passwordBox = await journalStep(trace, "Encrypt password-protected key", () => wrap(account, key.id, "password", protector, key.key));
+  vault.wrapped = await journalStep(trace, "Encrypt recovery-protected key", () => wrap(account, key.id, "recovery", backup, key.key));
   if (previous) {
     vault.previousId = previous.id;
-    vault.previousBox = await wrap(account, key.id, "previous:" + previous.id, key.key, previous.key);
+    vault.previousBox = await journalStep(trace, "Protect previous journal key", () => wrap(account, key.id, "previous:" + previous.id, key.key, previous.key));
   }
-  const verified = await unwrap(account, key.id, "password", protector, vault.passwordBox);
-  const restored = await recoverJournalKey(account, vault, recovery);
-  const expected = await key.key.encoded("hex");
-  if (await verified.encoded("hex") !== expected || await restored.key.encoded("hex") !== expected)
-    throw Error("Could not verify journal setup");
+  await journalStep(trace, "Verify password and recovery encryption", async () => {
+    const verified = await unwrap(account, key.id, "password", protector, vault.passwordBox);
+    const restored = await recoverJournalKey(account, vault, recovery);
+    const expected = await key.key.encoded("hex");
+    if (await verified.encoded("hex") !== expected || await restored.key.encoded("hex") !== expected)
+      throw Error("Could not verify journal setup");
+  });
   return { key, vault };
 }
