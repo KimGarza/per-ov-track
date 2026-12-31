@@ -111,3 +111,12 @@ test('dev and stage debug builds can use the public Test Store key supplied by t
   await assert.rejects(billing.loadBilling('user-a', 'test_public'));
   assert.equal(calls.length, 0);
 });
+
+test('checkout reports configuration, store confirmation and missing premium separately', async () => {
+  const { billing } = fixture('android', 'goog_key', 'prod');
+  const steps = [];
+  await billing.buyPackage('user-a', { identifier: 'monthly' }, undefined, (...step) => steps.push(step));
+  assert.ok(steps.some(([name, state]) => name === 'Initialize RevenueCat with billing account' && state === 'ok'));
+  assert.ok(steps.some(([name, state]) => name === 'Open checkout and receive store confirmation' && state === 'ok'));
+  assert.ok(steps.some(([name, state]) => name === 'Check purchase premium entitlement' && state === 'failed'));
+});

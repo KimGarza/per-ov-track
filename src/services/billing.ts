@@ -40,27 +40,44 @@ export function billingUnavailableReasons(testStoreSdkKey?: string): string[] {
   if (!key && mode !== 'test-store') reasons.push('Platform RevenueCat SDK key is missing.');
   return reasons;
 }
-async function sdkFor(userId: string, testStoreSdkKey?: string) {
+export type BillingTrace = (step: string, state: 'waiting' | 'ok' | 'failed', detail?: string) => void;
+async function sdkFor(userId: string, testStoreSdkKey?: string, trace?: BillingTrace) {
+  trace?.('Validate platform and SDK configuration', 'waiting');
   const reason = billingUnavailableReason(testStoreSdkKey);
   if (reason) throw new Error(reason);
   if (!userId) throw new Error('Sign in to manage your subscription.');
+  trace?.('Validate platform and SDK configuration', 'ok');
+  trace?.('Initialize RevenueCat with billing account', 'waiting');
   const Purchases = (await import('react-native-purchases')).default;
   const apiKey = billingKey(testStoreSdkKey)!.trim();
   if (!(await Purchases.isConfigured())) Purchases.configure({ apiKey, appUserID: userId });
   else if (await Purchases.getAppUserID() !== userId) await Purchases.logIn(userId);
+  trace?.('Initialize RevenueCat with billing account', 'ok');
   return Purchases;
 }
-export function loadBilling(userId: string, testStoreSdkKey?: string) {
+export function loadBilling(userId: string, testStoreSdkKey?: string, trace?: BillingTrace) {
   return serialize(async () => {
-    const sdk = await sdkFor(userId, testStoreSdkKey);
+    const sdk = await sdkFor(userId, testStoreSdkKey, trace);
+    trace?.('Retrieve RevenueCat customer and entitlement', 'waiting');
     await sdk.invalidateCustomerInfoCache();
     const customerInfo = await sdk.getCustomerInfo();
+    trace?.('Retrieve RevenueCat customer and entitlement', 'ok', customerInfo.entitlements?.active?.premium ? 'Premium active' : 'No active premium');
+    trace?.('Retrieve current offering', 'waiting');
     const offerings = await sdk.getOfferings();
+    trace?.('Retrieve current offering', offerings.current ? 'ok' : 'failed', offerings.current ? undefined : 'No current offering');
     return { customerInfo, packages: offerings.current?.availablePackages ?? [] };
   });
 }
-export function buyPackage(userId: string, item: PurchasesPackage, testStoreSdkKey?: string) {
-  return serialize(async () => (await sdkFor(userId, testStoreSdkKey)).purchasePackage(item));
+export function buyPackage(userId: string, item: PurchasesPackage, testStoreSdkKey?: string, trace?: BillingTrace) {
+  return serialize(async () => {
+    const sdk = await sdkFor(userId, testStoreSdkKey, trace);
+    trace?.('Open checkout and receive store confirmation', 'waiting');
+    const result = await sdk.purchasePackage(item);
+    trace?.('Open checkout and receive store confirmation', 'ok');
+    trace?.('Check purchase premium entitlement', result.customerInfo.entitlements?.active?.premium ? 'ok' : 'failed',
+      result.customerInfo.entitlements?.active?.premium ? undefined : 'Store returned purchase but premium is not active yet');
+    return result;
+  });
 }
 export function restoreBilling(userId: string, testStoreSdkKey?: string) {
   return serialize(async () => (await sdkFor(userId, testStoreSdkKey)).restorePurchases());
