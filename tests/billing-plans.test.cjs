@@ -3,25 +3,56 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');const vm=require('node:vm');const ts=require('typescript');
 const exported={};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').join(__dirname,'../utils/billingPlans.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:exported,process:{env:{}}});
-test('only monthly $1.99 and annual $20 USD plans can be purchased; mismatched or unrelated SKUs are hidden',()=>{
- const {subscriptionPlans:plans,packageForPlan:pick}=exported;
- const monthly={packageType:'MONTHLY',product:{identifier:'crimson_monthly:monthly',currencyCode:'USD',price:1.99}};
- const annual={packageType:'ANNUAL',product:{identifier:'crimson_annual',currencyCode:'USD',price:20}};
- assert.equal(pick([monthly,annual],plans[0]),monthly);assert.equal(pick([monthly,annual],plans[1]),annual);
- assert.equal(pick([{...monthly,product:{...monthly.product,price:3}}],plans[0]),undefined);
- assert.equal(pick([{...monthly,product:{...monthly.product,identifier:'other'}}],plans[0]),undefined);
- assert.equal(pick([annual],plans[0]),undefined);
-});
 
-test('native USD plan matching follows the correct Apple and Android prices', () => {
-  for (const [platform, amounts] of [['ios',[1.99,19.99]],['android',[2,20]]]) {
-    const plans = exported.plansForPlatform(platform);
-    for (let i=0;i<plans.length;i++) {
-      const plan=plans[i];
-      assert.equal(plan.amount,amounts[i]);
-      const item={packageType:plan.type,product:{identifier:plan.id==='monthly'?'crimson_monthly':'crimson_annual',currencyCode:'USD',price:amounts[i]}};
-      assert.equal(exported.packageForPlan([item],plan),item);
-      assert.equal(exported.packageForPlan([{...item,product:{...item.product,price:99}}],plan),undefined);
+const { plansForPlatform: plansFor, packageForPlan: pick, planUnavailableReasons: reasons } = exported;
+const item = (identifier, packageType, price, currencyCode = 'USD') => ({ packageType, product: { identifier, currencyCode, price } });
+const apple = [item('crimson_monthly', 'MONTHLY', 1.99), item('crimson_yearly', 'ANNUAL', 19.99)];
+const play = [item('crimson_rhythm_access:monthly', 'MONTHLY', 2), item('crimson_rhythm_access:yearly', 'ANNUAL', 20)];
+const testStore = [item('subscription_monthly_no_trial', 'MONTHLY', 2), item('yearly_subscription_no_trial', 'ANNUAL', 20)];
+
+test('only the configured monthly and annual USD plans can be purchased; mismatched or unrelated SKUs are hidden', () => {
+  for (const [platform, mode, products] of [['ios', null, apple], ['android', null, play], ['android', 'store-sandbox', play], ['ios', 'store-sandbox', apple], ['android', 'test-store', testStore], ['ios', 'test-store', testStore]]) {
+    const plans = plansFor(platform, mode);
+    for (const [index, plan] of plans.entries()) {
+      const product = products[index];
+      assert.equal(plan.amount, product.product.price);
+      assert.equal(pick(products, plan), product);
+      assert.equal(pick([item(product.product.identifier, plan.type, 99)], plan), undefined);
+      assert.equal(pick([item('unapproved', plan.type, plan.amount)], plan), undefined);
+      assert.equal(pick([item(product.product.identifier, plans[1-index].type, plan.amount)], plan), undefined);
+      assert.equal(pick([products[1-index]], plan), undefined);
     }
   }
+});
+
+test('Google Play matches the full base plan ID, not just the shared subscription ID', () => {
+  const [monthly, yearly] = plansFor('android', 'store-sandbox');
+  assert.equal(pick(play, monthly), play[0]);
+  assert.equal(pick(play, yearly), play[1]);
+  for (const plan of [monthly, yearly]) {
+    assert.equal(pick([item('crimson_rhythm_access', plan.type, plan.amount)], plan), undefined);
+    assert.equal(pick([item('crimson_rhythm_access:unapproved', plan.type, plan.amount)], plan), undefined);
+    assert.equal(pick([item('crimson_rhythm_access:monthly:offer', plan.type, plan.amount)], plan), undefined);
+  }
+  assert.equal(pick([item('crimson_rhythm_access:yearly', 'MONTHLY', 2)], monthly), undefined);
+  assert.equal(pick([item('crimson_rhythm_access:monthly', 'ANNUAL', 20)], yearly), undefined);
+});
+
+test('store modes never accidentally select a product from another store or web', () => {
+  for (const [platform, mode, wrong] of [['ios', null, play], ['android', null, apple], ['android', 'store-sandbox', testStore], ['ios', 'store-sandbox', testStore], ['android', 'test-store', play], ['ios', 'test-store', apple], ['web', null, [...play, ...apple, ...testStore]]]) {
+    for (const plan of plansFor(platform, mode)) assert.equal(pick(wrong, plan), undefined);
+  }
+});
+
+test('unavailable plan diagnostics include exact expected and returned catalog IDs, package types and prices', () => {
+  const [monthly] = plansFor('android', 'store-sandbox');
+  assert.equal(reasons(play, monthly).length, 0);
+  assert.match(reasons([], monthly).join(' '), /No packages.*crimson_rhythm_access:monthly/);
+  const wrongId = reasons([item('wrong', 'MONTHLY', 2)], monthly).join(' ');
+  assert.match(wrongId, /Expected crimson_rhythm_access:monthly.*MONTHLY.*USD 2.00/);
+  assert.match(wrongId, /Received wrong.*MONTHLY.*USD 2/);
+  const wrongTypeAndPrice = reasons([item('crimson_rhythm_access:monthly', 'ANNUAL', 9)], monthly).join(' ');
+  assert.match(wrongTypeAndPrice, /package type does not match/);
+  assert.match(wrongTypeAndPrice, /price does not match/);
+  assert.match(wrongTypeAndPrice, /Received crimson_rhythm_access:monthly.*ANNUAL.*USD 9/);
 });
