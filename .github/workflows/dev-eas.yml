@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - dev
-      # - stage
+      # - stage # Remains disabled; only dev Android is authorized.
     paths:
       - '.github/workflows/dev-eas.yml'
       - 'app.config.js'
