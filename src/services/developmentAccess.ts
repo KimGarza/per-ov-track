@@ -11,10 +11,10 @@ export function usesLocalBillingSimulation() {
     isLoopback(window.location.hostname);
 }
 
-export function canUseDevShortcuts(allowInstalledDevBillingPreview = false) {
+export function canUseDevShortcuts(allowInstalledDevTool = false) {
   if (Platform.OS === "web") return usesLocalBillingSimulation();
-  // Release-mode Play/TestFlight dev builds may opt in to billing previews.
+  // Release-mode Play/TestFlight dev builds may opt in to specific developer tools.
   // Other developer tools retain the debug-only requirement.
-  return (__DEV__ || allowInstalledDevBillingPreview) && process.env.EXPO_PUBLIC_APP_ENV === "dev" &&
+  return (__DEV__ || allowInstalledDevTool) && process.env.EXPO_PUBLIC_APP_ENV === "dev" &&
     (Platform.OS === "android" || Platform.OS === "ios");
 }
