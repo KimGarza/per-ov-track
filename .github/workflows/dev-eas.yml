@@ -1,29 +1,29 @@
 name: Queue EAS builds and submissions
 
 on:
-  push:
-    branches:
-      - dev
-      # - stage # Remains disabled; only dev Android is authorized.
-    paths:
-      - '.github/workflows/dev-eas.yml'
-      - 'app.config.js'
-      - 'app.json'
-      - 'assets/**'
-      - 'components/**'
-      - 'constants/**'
-      - 'data/**'
-      - 'eas.json'
-      - 'hooks/**'
-      - 'metro.config.js'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'plugins/**'
-      - 'src/**'
-      - 'utils/**'
+  # push:
+  #   branches:
+  #     - dev
+  #     # - stage # Remains disabled; only dev Android is authorized.
+  #   paths:
+  #     - '.github/workflows/dev-eas.yml'
+  #     - 'app.config.js'
+  #     - 'app.json'
+  #     - 'assets/**'
+  #     - 'components/**'
+  #     - 'constants/**'
+  #     - 'data/**'
+  #     - 'eas.json'
+  #     - 'hooks/**'
+  #     - 'metro.config.js'
+  #     - 'package.json'
+  #     - 'package-lock.json'
+  #     - 'plugins/**'
+  #     - 'src/**'
+  #     - 'utils/**'
   # workflow_dispatch:
-  # Manual and reusable triggers remain disabled.
-  # workflow_call:
+  # Disabled: no automatic or manual trigger. Reusable entry keeps YAML valid.
+  workflow_call:
 
 permissions:
   contents: read
@@ -34,8 +34,8 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/dev'
-    # if: ${{ false }} # Deployment disabled; do not queue builds or submissions.
+    # if: github.ref == 'refs/heads/dev'
+    if: ${{ false }} # Deployment disabled; do not queue builds or submissions.
     strategy:
       matrix:
         include:
