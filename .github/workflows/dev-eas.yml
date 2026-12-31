@@ -1,26 +1,26 @@
 name: Queue EAS builds and submissions
 
 on:
-  # push:
-  #   branches:
-  #     # - dev
-  #     # - stage
-  #   paths:
-  #     - '.github/workflows/dev-eas.yml'
-  #     - 'app.config.js'
-  #     - 'app.json'
-  #     - 'assets/**'
-  #     - 'components/**'
-  #     - 'constants/**'
-  #     - 'data/**'
-  #     - 'eas.json'
-  #     - 'hooks/**'
-  #     - 'metro.config.js'
-  #     - 'package.json'
-  #     - 'package-lock.json'
-  #     - 'plugins/**'
-  #     - 'src/**'
-  #     - 'utils/**'
+  push:
+    branches:
+      - dev
+      # - stage
+    paths:
+      - '.github/workflows/dev-eas.yml'
+      - 'app.config.js'
+      - 'app.json'
+      - 'assets/**'
+      - 'components/**'
+      - 'constants/**'
+      - 'data/**'
+      - 'eas.json'
+      - 'hooks/**'
+      - 'metro.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'plugins/**'
+      - 'src/**'
+      - 'utils/**'
   workflow_dispatch:
 
 permissions:
