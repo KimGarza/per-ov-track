@@ -17,6 +17,14 @@ test('only local dev browsers simulate billing; dev native builds can open the t
   assert.equal(access.canUseDevShortcuts(),local||(platform!=='web'&&debug&&environment==='dev'));
  }
 });
+test('billing preview can opt into installed release-mode dev builds only',()=>{
+ for(const platform of ['web','android','ios']) for(const environment of ['dev','stage','prod',undefined]) for(const debug of [true,false]){
+  const access=load('src/services/developmentAccess.ts',{__DEV__:debug,process:{env:{EXPO_PUBLIC_APP_ENV:environment}},window:{location:{hostname:'localhost'}},require:()=>({Platform:{OS:platform}})});
+  const native=platform==='android'||platform==='ios';
+  assert.equal(access.canUseDevShortcuts(true),environment==='dev'&&(native||debug));
+  assert.equal(access.canUseDevShortcuts(),environment==='dev'&&debug);
+ }
+});
 test('a localhost dev build can infer dev billing from the configured API stage',()=>{
  for(const environment of [undefined,'stage','prod']) for(const stage of ['dev','stage','prod']){
   const access=load('src/services/developmentAccess.ts',{__DEV__:true,process:{env:{EXPO_PUBLIC_APP_ENV:environment,EXPO_PUBLIC_API_URL:'https://api.example.test/'+stage}},window:{location:{hostname:'localhost'}},require:()=>({Platform:{OS:'web'}})});

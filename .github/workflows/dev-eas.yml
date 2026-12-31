@@ -21,9 +21,8 @@ on:
   #     - 'plugins/**'
   #     - 'src/**'
   #     - 'utils/**'
-  # workflow_dispatch:
-  # Disabled: no automatic or manual trigger. This inert reusable-workflow entry keeps YAML valid.
-  workflow_call:
+  # One explicitly authorized dev run; automatic push triggers stay disabled.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,8 +33,7 @@ concurrency:
 
 jobs:
   build:
-    # if: github.ref == 'refs/heads/dev'
-    if: ${{ false }} # Deployment disabled; do not queue builds or submissions.
+    if: github.ref == 'refs/heads/dev'
     strategy:
       matrix:
         include:

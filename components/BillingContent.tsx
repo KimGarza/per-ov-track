@@ -44,7 +44,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
   const unavailable = billingUnavailableReason(testStoreSdkKey);
   const testMode = billingTestMode();
   const [policy, setPolicy] = useState<"terms" | "privacy">();
-  const panelShortcut = useDevShortcut(!previewShortcut);
+  const panelShortcut = useDevShortcut(!previewShortcut, true);
   const shortcut = previewShortcut ?? panelShortcut;
   const previewMode = shortcut.open;
   const [managePreview, setManagePreview] = useState(false);
@@ -182,6 +182,9 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
   }, [run, previewing, unavailable]);
   return (
     <View style={g.stack} {...shortcut.tapProps}>
+      {previewing && (
+        <Text style={g.eyebrow}>Dev subscription preview · No real charges</Text>
+      )}
       {!previewing && testMode === "test-store" && !unavailable && (
         <Text style={g.eyebrow}>RevenueCat Test Store · No real charges</Text>
       )}
