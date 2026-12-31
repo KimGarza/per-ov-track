@@ -74,6 +74,7 @@ export async function verifyAndSaveAccess({
     const serverNow = clock.rows[0].server_now;
     if (status?.active && (!(Date.parse(status.expiresAt) > Date.parse(serverNow)) ||
         (environment === 'prod' && status.sandbox !== false))) {
+      billingDiagnostic = environment === 'prod' && status.sandbox !== false ? 'BILLING_ENVIRONMENT_MISMATCH' : 'BILLING_EXPIRED';
       status = { ...status, active: false };
     }
     billingDiagnostic ??= status?.billingDiagnostic;
@@ -88,7 +89,7 @@ export async function verifyAndSaveAccess({
         accessKind: 'none',
         billingVerificationUnavailable: true,
         freeAccessEndsAt: free?.paid_started_at ? null : free?.expires_at ?? null,
-        ...(environment !== 'prod' && { billingDiagnostic }),
+        ...(billingDiagnostic && { billingDiagnostic }),
         serverNow,
         planPromptSeen: user.plan_prompt_seen,
         billingId: user.billing_id,
@@ -161,7 +162,7 @@ export async function verifyAndSaveAccess({
       planPromptSeen: user.plan_prompt_seen,
       billingId: user.billing_id,
       ...billingPolicy,
-      ...(environment !== 'prod' && billingDiagnostic && { billingDiagnostic }),
+      ...(billingDiagnostic && { billingDiagnostic }),
     };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

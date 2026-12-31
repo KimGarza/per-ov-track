@@ -211,7 +211,7 @@ export default function HomeScreen() {
             </View>
           ),
           trailing: (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", width: 114, gap: 3 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", flexShrink: 0, gap: 3 }}>
               {showPregnancy && <Pressable accessibilityRole="button" accessibilityLabel="Pregnancy tracking" onPress={() => { setPregnancyFocus(undefined); setPregnancyOpen(true); }} hitSlop={6}>
                 <PregnancyIcon color={theme.colors.rose} size={24} />
               </Pressable>}

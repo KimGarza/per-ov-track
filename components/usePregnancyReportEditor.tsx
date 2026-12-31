@@ -235,6 +235,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
       setError("Please check the dates. Leave any unknown date blank."); return;
     }
     if (detailsExpected && (!valid(detailsExpected) || detailsExpected > discoveryDay ||
+        (lateDays.filter(date => date <= discoveryDay).at(-1) ?? discoveryDay) < detailsExpected ||
         lastPeriod && lastPeriod >= detailsExpected)) {
       setError("The missed period must follow the last menstrual start and be on or before discovery."); return;
     }
@@ -357,7 +358,7 @@ export function usePregnancyReportEditor({ day, onClose, reportMode = false, pre
   };
   const detailRows = (eventDay: string, index: number) => [
     { label: "Discovery date", date: stagedDetails?.eventIndex === index ? stagedDetails.discoveryDay : eventDay },
-    { label: "Missed expected period", date: stagedDetails?.expectedPeriod ?? recordedExpected },
+    { label: "Missed expected period", date: stagedDetails?.eventIndex === index ? stagedDetails.expectedPeriod : recordedExpected },
     { label: "Last menstrual start", date: detailsFor(index)?.lastPeriod },
     { label: "Conception date", date: detailsFor(index)?.conception },
     { label: "Estimated delivery date", date: detailsFor(index)?.dueDate },

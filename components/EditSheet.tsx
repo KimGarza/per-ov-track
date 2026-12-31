@@ -10,7 +10,7 @@ import { Text } from '@/components/Themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from './ThemeProvider';
 
-export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth, titleSuffix, titleIcon, headerAction, aboveTitle }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number; titleSuffix?: ReactNode; titleIcon?: ReactNode; headerAction?: ReactNode; aboveTitle?: ReactNode }>) {
+export function EditSheet({ title, onClose, busy, footer, children, primary = false, embedded = false, dateHeader = false, eyebrow, onBack, historyDepth, titleSuffix, titleIcon, headerAction, aboveTitle, editMode = false }: PropsWithChildren<{ title: string; onClose: () => void; busy?: boolean; footer?: ReactNode; primary?: boolean; embedded?: boolean; dateHeader?: boolean; eyebrow?: string; onBack?: () => void; historyDepth?: number; titleSuffix?: ReactNode; titleIcon?: ReactNode; headerAction?: ReactNode; aboveTitle?: ReactNode; editMode?: boolean }>) {
   const { name, theme, styles: g } = useAppTheme();
   const { height } = useWindowDimensions();
   const [drag] = useState(() => new Animated.Value(0));
@@ -28,9 +28,10 @@ export function EditSheet({ title, onClose, busy, footer, children, primary = fa
   const content = <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.overlay }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.sm }}>
         <Pressable accessible={false} importantForAccessibility="no" tabIndex={-1} disabled={busy} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <Animated.View accessibilityViewIsModal onAccessibilityEscape={() => { if (!busy) onClose(); }} style={[g.card, { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', maxHeight: '95%', height: primary ? '90%' : undefined, padding: theme.spacing.md, transform: [{ translateY: drag }] }]}>
+        <Animated.View accessibilityViewIsModal onAccessibilityEscape={() => { if (!busy) onClose(); }} style={[g.card, { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', maxHeight: '95%', height: primary ? '90%' : undefined, padding: theme.spacing.md, transform: [{ translateY: drag }] }, editMode && { borderWidth: 1, borderStyle: "dashed", borderColor: theme.colors.text }]}>
           <VelvetSurface rounded />
           {dateHeader && name === 'grace' && <CardContour strengthened />}
+          {editMode && <Text style={[g.eyebrow, { textAlign: "center", marginBottom: theme.spacing.xs }]}>EDIT MODE</Text>}
           {aboveTitle}
           {onBack && <View style={{ alignSelf: "flex-start" }}><BackButton onPress={() => { if (!busy) onBack(); }} /></View>}
           <GestureDetector gesture={dismissSwipe}><View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
