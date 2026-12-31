@@ -20,6 +20,7 @@ import {
   Pressable,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { AuthField } from "./AuthFields";
 import { AccountPasswordReset } from "./PasswordReset";
@@ -47,6 +48,8 @@ export function AccountContent({
   const { profile, session, signOut, savePreferredName } = useAuth();
   const { theme, styles: g } = useAppTheme();
   const { access } = useSubscription();
+  const { width, fontScale } = useWindowDimensions();
+  const titleContentGap = Math.min(theme.spacing.lg, Math.max(theme.spacing.md, Math.min(width, 740) * 0.045 * Math.max(1, fontScale)));
   const [acknowledged, setAcknowledged] = useState(false);
   const [deletionGrant, setDeletionGrant] = useState<string>();
   const [verificationCode, setVerificationCode] = useState("");
@@ -311,7 +314,7 @@ export function AccountContent({
         </View>
       )}
       {section === "account-options" && (
-        <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.sm }}>
+        <View style={{ marginTop: titleContentGap, gap: theme.spacing.sm }}>
           <ActionButton onPress={() => onNavigate("password")}>
             Change password ›
           </ActionButton>
@@ -324,12 +327,12 @@ export function AccountContent({
         </View>
       )}
       {passwordVisited && session && (
-        <View style={section === "password" ? { marginTop: theme.spacing.sm } : { display: "none" }}>
+        <View style={section === "password" ? { marginTop: titleContentGap } : { display: "none" }}>
           <AccountPasswordReset email={profile?.email ?? ""} token={session.idToken} visible={section === "password"} onComplete={signOut} />
         </View>
       )}
       {section === "delete-account" && (
-        <View style={{ gap: 16, marginTop: theme.spacing.sm }}>
+        <View style={{ gap: 16, marginTop: titleContentGap }}>
           <Text style={{ color: theme.colors.text }}>
             Permanently delete your account and saved cycle data. This cannot be
             undone. Verify your email before deleting. Minimal keyed anti-abuse records may be retained separately from your account and health data.
