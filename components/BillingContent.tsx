@@ -1,6 +1,6 @@
 import { HistoryModal } from "./HistoryModal";
 import { useAuth } from "@/src/providers/AuthProvider";
-import { apiPost } from "@/src/services/api";
+import { ApiError, apiPost } from "@/src/services/api";
 import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { refreshSession } from "@/src/services/auth";
 import { userError } from "@/src/services/diagnostics";
@@ -12,27 +12,33 @@ import { useSubscription } from "@/src/providers/SubscriptionProvider";
 import {
   billingTestMode,
   billingUnavailableReason,
+  billingUnavailableReasons,
   buyPackage,
   loadBilling,
   manageBilling,
   reconcileBilling,
 } from "@/src/services/billing";
-import { packageForPlan, plansForPlatform } from "@/utils/billingPlans";
+import { packageForPlan, plansForPlatform, planUnavailableReasons } from "@/utils/billingPlans";
 import { Text } from "./Themed";
 import { useAppTheme } from "./ThemeProvider";
 import { ActionButton } from "./ActionButton";
 import { StoreBillingActions } from "./StoreBillingActions";
 export function BillingContent({ paywall = false, trialOption, previewShortcut }: { paywall?: boolean; trialOption?: ReactNode; previewShortcut?: ReturnType<typeof useDevShortcut> }) {
   const { session } = useAuth();
-  const { status, access, refresh } = useSubscription();
+  const { status, access, refresh, verificationIssue } = useSubscription();
   const { theme, styles: g } = useAppTheme();
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [storeActive, setStoreActive] = useState(false);
+  const [storeIssue, setStoreIssue] = useState<string | null>(null);
+  const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
+  const showDiagnostics = ["dev", "stage"].includes(process.env.EXPO_PUBLIC_APP_ENV ?? "");
   const mounted = useRef(true);
   const locked = useRef(false);
   const userId = access?.billingId ?? "";
+  const currentPackages = loadedIdentity === userId ? packages : [];
+  const currentStoreActive = loadedIdentity === userId && storeActive;
   const paid = status === "active" && access?.subscriptionActive === true;
   const testStoreSdkKey = access?.testStoreSdkKey;
   const unavailable = billingUnavailableReason(testStoreSdkKey);
@@ -98,6 +104,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       }
       setBusy(true);
       setMessage("");
+      setStoreIssue(null);
       try {
         if (operation === "purchase" && item && !unavailable) {
           await refresh(true); // Capture verified refunds before a new purchase replaces the current transaction.
@@ -130,10 +137,18 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
           const result = await loadBilling(userId, testStoreSdkKey);
           if (mounted.current) {
             setPackages(result.packages);
+            setLoadedIdentity(userId);
             setStoreActive(!!result.customerInfo.entitlements.active.premium);
           }
         }
       } catch (error) {
+        if (mounted.current) {
+          const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+          const safeCode = typeof code === "number" || (typeof code === "string" && /^\d{1,5}$/.test(code)) ? ` (code ${code})` : "";
+          if (!(error && typeof error === "object" && "userCancelled" in error && error.userCancelled))
+            setStoreIssue(error instanceof ApiError ? `${operation}: access API ${error.reason} (${error.status ?? "no HTTP status"})` : `${operation}: RevenueCat/store request failed${safeCode}`);
+          if (operation === "load") { setPackages([]); setLoadedIdentity(null); }
+        }
         if (
           mounted.current &&
           !(
@@ -180,7 +195,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
       ) : (
         <>
           {plansForPlatform(Platform.OS).map((plan) => {
-            const item = packageForPlan(packages, plan);
+            const item = packageForPlan(currentPackages, plan);
             return (
               <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>
                 <Text style={g.sectionHeading}>{plan.title}</Text>
@@ -191,7 +206,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
                 <ActionButton
                   variant="primary"
                   disabled={
-                    busy || status === "loading" || (previewing ? !session : (!userId || !!unavailable || !item || storeActive))
+                    busy || status === "loading" || (previewing ? !session : (!userId || !!unavailable || !item || currentStoreActive))
                   }
                   onPress={() => {
                     if (previewing) void previewPurchase(plan.id);
@@ -200,6 +215,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
                 >
                   Choose {plan.id}
                 </ActionButton>
+                {showDiagnostics && !previewing && !busy && !item && !!userId && !unavailable && loadedIdentity === userId && planUnavailableReasons(currentPackages, plan).map(reason => <Text key={reason} style={g.caption}>{reason}</Text>)}
               </View>
             );
           })}
@@ -208,13 +224,13 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
           <Text style={g.caption}>
             Paid plans renew automatically until canceled in the App Store or Google Play.
           </Text>
-          {!previewing && storeActive && (
+          {!previewing && currentStoreActive && (
             <Text style={g.caption}>
               A purchase was found and is being checked automatically.
             </Text>
           )}
           {!previewing && unavailable && <Text style={g.caption}>{unavailable}</Text>}
-          {!previewing && !unavailable && !busy && packages.length === 0 && (
+          {!previewing && !unavailable && !busy && currentPackages.length === 0 && (
             <Text style={g.caption}>
               Plans are not available yet. Please try again later.
             </Text>
@@ -242,6 +258,16 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
           Checking your account before loading purchases…
         </Text>
       )}
+      {showDiagnostics && !previewing && <View style={{ gap: 4 }}>
+        <Text style={g.sectionHeading}>Checkout diagnostics</Text>
+        {!!verificationIssue && <Text style={g.caption}>{verificationIssue}</Text>}
+        {!!access?.billingDiagnostic && access.billingDiagnostic !== verificationIssue && <Text style={g.caption}>{access.billingDiagnostic}</Text>}
+        {!userId && <Text style={g.caption}>Verified billing account ID is unavailable.</Text>}
+        {billingUnavailableReasons(testStoreSdkKey).map(reason => <Text key={reason} style={g.caption}>{reason}</Text>)}
+        {!!storeIssue && <Text style={g.caption}>{storeIssue}</Text>}
+        {currentStoreActive && <Text style={g.caption}>Existing store entitlement requires server verification.</Text>}
+        {!busy && !!userId && !unavailable && <ActionButton variant="quiet" onPress={() => void run("load")}>Retry loading store plans</ActionButton>}
+      </View>}
       {!paywall && <View style={{ flexDirection: "row", gap: theme.spacing.md, flexWrap: "wrap" }}>
         <Text accessibilityRole="link" onPress={() => setPolicy("terms")} style={g.linkText}>Terms of Service</Text>
         <Text accessibilityRole="link" onPress={() => setPolicy("privacy")} style={g.linkText}>Privacy Policy</Text>

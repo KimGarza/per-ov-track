@@ -19,18 +19,23 @@ function billingKey(testStoreSdkKey?: string) {
   return billingTestMode() === 'test-store' ? (process.env.EXPO_PUBLIC_REVENUECAT_TEST_KEY?.trim() || testStoreSdkKey) : Platform.OS === 'android' ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY : process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY;
 }
 export function billingUnavailableReason(testStoreSdkKey?: string): string | null {
-  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return 'Open the installed Android or iPhone app to subscribe.';
-  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return 'Use a Crimson Rhythm development build to test purchases.';
+  return billingUnavailableReasons(testStoreSdkKey)[0] ?? null;
+}
+export function billingUnavailableReasons(testStoreSdkKey?: string): string[] {
+  const reasons: string[] = [];
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') reasons.push('Open the installed Android or iPhone app to subscribe.');
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) reasons.push('Use a Crimson Rhythm development build to test purchases.');
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
-  if (environment && !['dev', 'stage', 'prod'].includes(environment)) return 'Billing environment is not configured correctly.';
+  if (environment && !['dev', 'stage', 'prod'].includes(environment)) reasons.push('Billing environment is not configured correctly.');
   const mode = billingTestMode();
-  if ((environment === 'dev' || environment === 'stage') && !mode) return Platform.OS === 'android'
+  if ((environment === 'dev' || environment === 'stage') && !mode) reasons.push(Platform.OS === 'android'
     ? 'Google Play test checkout is disabled in this build. Use a store testing build for test purchases.'
-    : 'Store purchase testing is disabled in this build.';
+    : 'Store purchase testing is disabled in this build.');
   const key = billingKey(testStoreSdkKey)?.trim();
-  if (mode === 'test-store' && !key?.startsWith('test_')) return 'RevenueCat Test Store is not configured.';
-  if (mode !== 'test-store' && key?.startsWith('test_')) return 'This build requires a platform-specific RevenueCat key.';
-  return key ? null : 'Subscriptions are not available in this build yet.';
+  if (mode === 'test-store' && !key?.startsWith('test_')) reasons.push('RevenueCat Test Store is not configured.');
+  if (mode !== 'test-store' && key?.startsWith('test_')) reasons.push('This build requires a platform-specific RevenueCat key.');
+  if (!key && mode !== 'test-store') reasons.push('Platform RevenueCat SDK key is missing.');
+  return reasons;
 }
 async function sdkFor(userId: string, testStoreSdkKey?: string) {
   const reason = billingUnavailableReason(testStoreSdkKey);

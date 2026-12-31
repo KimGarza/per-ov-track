@@ -42,6 +42,8 @@ export async function verifyAndSaveAccess({
   // No connection or account lock is held while waiting for the billing provider.
   let status;
   let billingVerificationUnavailable = false;
+  let billingDiagnostic;
+  if (!freeOnly && !apiKey && !billingVerifier) billingDiagnostic = 'BILLING_NOT_CONFIGURED';
   if (!freeOnly && (apiKey || billingVerifier)) {
     try {
       status = billingVerifier
@@ -54,6 +56,7 @@ export async function verifyAndSaveAccess({
           });
     } catch (error) {
       billingVerificationUnavailable = true;
+      billingDiagnostic = ['BILLING_SECRET_ACCESS_DENIED', 'BILLING_SECRET_MISSING', 'BILLING_PROVIDER_UNAVAILABLE', 'BILLING_PROVIDER_CONFIGURATION', 'BILLING_PROVIDER_RESPONSE'].includes(error?.code) ? error.code : 'BILLING_VERIFICATION_FAILED';
       console.error('Billing provider verification unavailable', { name: error?.name });
     }
   }
@@ -83,6 +86,8 @@ export async function verifyAndSaveAccess({
         subscriptionActive: false,
         accessKind: 'none',
         billingVerificationUnavailable: true,
+        freeAccessEndsAt: free?.paid_started_at ? null : free?.expires_at ?? null,
+        ...(environment !== 'prod' && { billingDiagnostic }),
         serverNow,
         planPromptSeen: user.plan_prompt_seen,
         billingId: user.billing_id,
@@ -155,6 +160,7 @@ export async function verifyAndSaveAccess({
       planPromptSeen: user.plan_prompt_seen,
       billingId: user.billing_id,
       ...billingPolicy,
+      ...(environment !== 'prod' && billingDiagnostic && { billingDiagnostic }),
     };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
