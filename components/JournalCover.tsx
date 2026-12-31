@@ -257,7 +257,6 @@ export function JournalDiagnosticPanel({ journal }: { journal: Journal }) {
   const running = journal.diagnosticSteps.some(step => step.state === "running");
   useEffect(() => {
     if (!running) return;
-    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
@@ -266,7 +265,7 @@ export function JournalDiagnosticPanel({ journal }: { journal: Journal }) {
     <Text style={g.label}>Journal diagnostics · DEV only</Text>
     <Text style={g.caption}>Steps and elapsed time. A step waiting over 30 seconds may be stalled. No private journal content is logged.</Text>
     {journal.diagnosticSteps.map(step => {
-      const elapsed = Math.max(0, ((step.ended ?? Math.max(now, Date.now())) - step.started) / 1000);
+      const elapsed = Math.max(0, ((step.ended ?? Math.max(now, step.started)) - step.started) / 1000);
       const waiting = step.state === "running" && elapsed >= 30;
       const symbol = step.state === "passed" ? "✓" : step.state === "failed" ? "✕" : step.state === "cancelled" ? "–" : "…";
       return <View key={step.id} style={{ gap: 2 }} accessibilityLabel={step.label + ": " + step.state}>
