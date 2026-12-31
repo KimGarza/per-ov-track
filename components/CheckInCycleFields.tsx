@@ -264,7 +264,7 @@ export function CheckInCycleFields({ fields, day, past, future, disabled, pregna
                 {bleedingAmounts.map((amount) => (
                   <Pressable key={amount} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Bleeding amount ${amount} of ${bleedingAmounts.length}`} accessibilityState={{ selected: bleeding === amount }} style={[g.borderlessChoice, { flex: 1 }]} onPress={() => updateOther({ bleeding: amount })}>
                     <View style={[g.iconHighlight, bleeding === amount && g.filledSelection]}>
-                      <DropMarker color={bleedingColor(amount, theme.colors.todayPeriod)} size={24} outline={name === "grace" ? theme.colors.todayPeriod : undefined} />
+                      <DropMarker color={bleedingColor(amount, theme.colors.otherBleedingFlow)} size={24} outline={name === "grace" ? theme.colors.todayPeriod : undefined} />
                     </View>
                   </Pressable>
                 ))}
