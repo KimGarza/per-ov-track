@@ -17,7 +17,7 @@ import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
   const { session, signOut, profile } = useAuth();
-  const previewShortcut = useDevShortcut();
+  const previewShortcut = useDevShortcut(true, true);
   const { status, access, canEnter, chooseLater, refresh } = useSubscription();
   const { plans } = useLocalSearchParams<{ plans?: string }>();
   const [busy, setBusy] = useState(false);
