@@ -1,14 +1,15 @@
 # Developer simulations and testing
 
-- Ordinary Android dev and stage store builds disable Google Play purchases. RevenueCat Test Store requires a native debug build. Use the directly installed EAS profiles `billing-test` for dev or `billing-test-staging` for stage, with the corresponding development server. Do not submit these builds to Google Play or TestFlight. The SDK can use `EXPO_PUBLIC_REVENUECAT_TEST_KEY` from the matching Expo environment or the public `test_` SDK key in the corresponding AWS RevenueCat secret. If that secret already has a private `apiKey`, add the public value separately as `testStoreSdkKey`. For actual Play checkout, build with `store-development-play-license-test` or `store-staging-play-license-test`. Distribute those builds only to Google Play license testers and verify the purchase sheet shows a test payment method before confirming.
-- On localhost, open the billing preview with the shared shortcut. The preview uses your signed-in dev session.
-- Mobile dev preview uses a signed-in dev session. Stage and prod cannot use dev previews.
+- Every installed dev/stage release (Android internal/closed testing and Apple TestFlight) opens session-only simulated checkout immediately. Monthly and annual use the authenticated preview endpoint, never a platform purchase API or payment card. Sign-out, expiration, or ending the preview removes it. Production cannot use this endpoint.
+- Direct native debug builds (`billing-test`, `billing-test-staging`) may still use RevenueCat Test Store with a public `test_` key; never upload a debug Test Store build to an app-store track.
+- On a localhost dev browser, Ctrl+Shift+Space three times opens the original billing preview. Billing does not need a native triple-tap; other dev-only tools retain their existing gesture.
+- Existing genuine subscriptions can be recognized in dev/stage; production accepts only verified genuine store transactions. The simulated session never replaces a real receipt.
 - Configure `REVENUECAT_TEST_CUSTOMER_ID` for stage and prod with an existing test customer unique to each expected RevenueCat project. Keep a recognized test entitlement active on those fixtures. The deployment checks that the configured project returns the expected fixture and that stage accepts it while prod rejects it. Dev runs the check when a fixture is configured.
 
 
 ## Shared shortcut
 
-On a localhost Expo dev browser, press **Ctrl+Shift+Space three times**, with no more than 1.5 seconds between presses. Keep the screen focused and move focus out of text fields. On an installed native debug build configured for dev, **tap blank space three times** on the relevant screen. The listener is shared in `hooks/useDevShortcut.ts`. Environment checks live in `src/services/developmentAccess.ts`.
+On a localhost Expo dev browser, press **Ctrl+Shift+Space three times**, with no more than 1.5 seconds between presses. Keep the screen focused and move focus out of text fields. For other supported native dev tools, tap blank space three times; billing itself does not require this gesture. The listener is shared in `hooks/useDevShortcut.ts`. Environment checks live in `src/services/developmentAccess.ts`.
 
 | Screen | Opens | How the simulation works |
 | --- | --- | --- |

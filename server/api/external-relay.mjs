@@ -72,14 +72,14 @@ export async function handler(event) {
       const options = { userId: event.billingId, apiKey: JSON.parse(secret.SecretString).secretApiKey };
       const test = await fetchBillingStatus({ ...options, testOnly: true });
       const environment = await fetchBillingStatus({
-        ...options, testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
+        ...options, allowSandbox: ['dev', 'stage'].includes(process.env.APP_ENV),
       });
       return { test: test.active && test.sandbox === true, active: environment.active };
     }
     return (event.operation === 'billing-deletion' ? cancelDeletedAccountRenewals : fetchBillingStatus)({
       userId: event.billingId,
       apiKey: JSON.parse(secret.SecretString).secretApiKey,
-      testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
+      allowSandbox: ['dev', 'stage'].includes(process.env.APP_ENV),
     });
   }
   if (event.operation === 'account-notification') {

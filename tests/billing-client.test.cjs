@@ -75,35 +75,28 @@ test('debug builds use Test Store and release builds reject Test Store keys', as
   }
 });
 
-test('Android dev and stage release checkout requires store sandbox opt-in, not a dedicated license-test flag', async () => {
-  for (const env of ['dev', 'stage']) {
-    const blocked = fixture('android', 'goog_key', env, false, false);
-    await assert.rejects(blocked.billing.buyPackage('tester', { identifier: 'monthly' }));
-    assert.equal(blocked.calls.length, 0);
-    for (const licenseTest of [false, true]) {
-      const { billing, calls } = fixture('android', 'goog_key', env, false, true, licenseTest);
-      assert.equal(billing.billingTestMode(), 'store-sandbox');
-      assert.equal(billing.billingUnavailableReason(), null);
-      await billing.loadBilling('tester');
-      for (const identifier of ['monthly', 'annual']) {
-        const result = await billing.buyPackage('tester', { identifier });
-        assert.equal(result.item.identifier, identifier);
-      }
-      assert.equal(calls.key, 'goog_key');
-      assert.deepEqual(calls.filter(call => call[0] === 'purchase'), [['purchase', 'tester'], ['purchase', 'tester']]);
+test('installed dev and stage builds cannot call the native purchase SDK, including legacy opt-in profiles', async () => {
+  for (const env of ['dev', 'stage']) for (const [platform, key] of [['android', 'goog_key'], ['ios', 'appl_key']]) {
+    for (const sandboxFlag of [false, true]) for (const licenseTest of [false, true]) {
+      const { billing, calls } = fixture(platform, key, env, false, sandboxFlag, licenseTest);
+      assert.equal(billing.billingTestMode(), 'session-preview');
+      assert.match(billing.billingUnavailableReason(), /session-only/);
+      await assert.rejects(billing.loadBilling('tester'));
+      await assert.rejects(billing.buyPackage('tester', { identifier: 'monthly' }));
+      await assert.rejects(billing.restoreBilling('tester'));
+      await billing.clearBillingIdentity();
+      assert.equal(calls.length, 0);
     }
   }
 });
 
-test('dev and stage store builds purchase with their platform SDK key', async () => {
-  for (const env of ['dev', 'stage']) {
-    for (const [platform, key] of [['android', 'goog_key'], ['ios', 'appl_key']]) {
-      const { billing, calls } = fixture(platform, key, env, false, true, platform === "android");
-      assert.equal(billing.billingTestMode(), 'store-sandbox');
-      await billing.buyPackage('user-a', { identifier: 'monthly' });
-      assert.equal(calls.key, key);
-      assert.deepEqual(calls.at(-1), ['purchase', 'user-a']);
-    }
+test('production Android and Apple use their platform keys for real purchases', async () => {
+  for (const [platform, key] of [['android', 'goog_key'], ['ios', 'appl_key']]) {
+    const { billing, calls } = fixture(platform, key, 'prod');
+    assert.equal(billing.billingTestMode(), null);
+    await billing.buyPackage('user-a', { identifier: 'monthly' });
+    assert.equal(calls.key, key);
+    assert.deepEqual(calls.at(-1), ['purchase', 'user-a']);
   }
 });
 

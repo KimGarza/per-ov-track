@@ -440,7 +440,7 @@ export async function handler(event) {
             return fetchBillingStatus({
               userId: billingId,
               apiKey: JSON.parse(secret.SecretString).secretApiKey,
-              testOnly: ['dev', 'stage'].includes(process.env.APP_ENV),
+              allowSandbox: ['dev', 'stage'].includes(process.env.APP_ENV),
             });
           }
         : undefined;
@@ -589,7 +589,7 @@ export async function handler(event) {
         `SELECT 1 FROM subscription_access a JOIN users u ON u.id=a.user_id
          WHERE u.cognito_sub=$1 AND a.active AND a.verified_until>NOW() AND a.expires_at>NOW()
            AND (NOT a.is_sandbox OR $2 IN ('dev','stage'))
-           AND ((a.access_kind='subscription' AND ($2 NOT IN ('dev','stage') OR a.is_sandbox)) OR (a.access_kind='free' AND EXISTS (
+           AND (a.access_kind='subscription' OR (a.access_kind='free' AND EXISTS (
              SELECT 1 FROM user_free_access x JOIN free_access_windows w USING(email_key)
              WHERE x.user_id=u.id AND w.paid_started_at IS NULL AND w.expires_at>NOW()
            )))`,
