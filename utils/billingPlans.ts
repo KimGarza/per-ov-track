@@ -8,7 +8,7 @@ export const subscriptionPlans = [
 type SubscriptionPlan = Omit<typeof subscriptionPlans[number], 'price' | 'amount'> & {
   price: string; amount: number; productId: string | null;
 };
-type TestMode = 'test-store' | 'store-sandbox' | null;
+type TestMode = 'test-store' | 'store-sandbox' | 'session-preview' | null;
 
 // The store identifiers are the products attached to premium in the default
 // RevenueCat offering. Google Play base plans share a subscription ID, so

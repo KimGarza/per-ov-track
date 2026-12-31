@@ -51,7 +51,7 @@ export async function verifyAndSaveAccess({
         : await fetchBillingStatus({
             userId: billingId,
             apiKey,
-            testOnly: environment !== 'prod',
+            allowSandbox: ['dev', 'stage'].includes(environment),
             fetchImpl,
           });
     } catch (error) {
@@ -73,9 +73,10 @@ export async function verifyAndSaveAccess({
     const clock = await client.query('SELECT clock_timestamp() AS server_now');
     const serverNow = clock.rows[0].server_now;
     if (status?.active && (!(Date.parse(status.expiresAt) > Date.parse(serverNow)) ||
-        (environment !== 'prod' && status.sandbox !== true))) {
+        (environment === 'prod' && status.sandbox !== false))) {
       status = { ...status, active: false };
     }
+    billingDiagnostic ??= status?.billingDiagnostic;
     if (billingVerificationUnavailable && !free?.active) {
       // Preserve the billing identity for checkout. A provider outage does not
       // supply a new verified entitlement or replace an existing one.
@@ -125,7 +126,7 @@ export async function verifyAndSaveAccess({
           verified_until=EXCLUDED.verified_until,is_sandbox=EXCLUDED.is_sandbox,product_id=EXCLUDED.product_id,access_kind=EXCLUDED.access_kind,verification_order=EXCLUDED.verification_order,billing_store=EXCLUDED.billing_store,updated_at=NOW()
         WHERE subscription_access.verification_order < EXCLUDED.verification_order
           AND (NOT $9::boolean OR subscription_access.access_kind <> 'subscription'
-            OR NOT subscription_access.active OR NOT subscription_access.is_sandbox
+            OR NOT subscription_access.active
             OR subscription_access.expires_at <= NOW())
         RETURNING user_id`,
         [

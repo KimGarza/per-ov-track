@@ -11,7 +11,7 @@ const code = ts.transpileModule(fs.readFileSync("src/app/subscribe.tsx", "utf8")
 }).outputText;
 const accessExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/services/subscriptionAccess.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: accessExports });
-function render(status, access) {
+function render(status, access, canEnter = false) {
   const exports = {};
   const Container = ({ children }) => React.createElement("div", null, children);
   const Button = ({ children }) => React.createElement("button", null, children);
@@ -21,9 +21,9 @@ function render(status, access) {
     if (name === "@react-native-async-storage/async-storage") return {};
     if (name.endsWith("/ModalCloseButton")) return { ModalCloseButton: Button };
     if (name === "react" || name === "react/jsx-runtime") return require(name);
-    if (name === "react-native") return { ScrollView: Container, View: Container, ActivityIndicator: Container };
+    if (name === "react-native") return { ScrollView: Container, View: Container, ActivityIndicator: Container, Platform: { OS: 'android' } };
     if (name === "react-native-safe-area-context") return { SafeAreaView: Container };
-    if (name === "expo-router") return { useLocalSearchParams: () => ({}), router: {}, Redirect: Container };
+    if (name === "expo-router") return { useLocalSearchParams: () => ({}), router: {}, Redirect: ({href}) => React.createElement("div", null, href) };
     if (name.endsWith("/api")) return { ApiError: class extends Error {} };
     if (name.endsWith("/Themed")) return { Text: Container };
     if (name.endsWith("/ActionButton")) return { ActionButton: Button };
@@ -31,7 +31,7 @@ function render(status, access) {
     if (name.endsWith("/BillingContent")) return { BillingContent: ({ trialOption }) => React.createElement(Container, null, "Monthly", "Annual", trialOption, "Paid plans renew automatically") };
     if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: {} } }) };
     if (name.endsWith("/subscriptionAccess")) return accessExports;
-    if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter: false, chooseLater() {}, refresh() {} }) };
+    if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ status, access, canEnter, chooseLater() {}, refresh() {} }) };
     throw Error(name);
   } });
   return renderToStaticMarkup(React.createElement(exports.default));
@@ -63,4 +63,12 @@ test("the existing free period offers a third card; expired or unverified access
   assert.ok(trial.indexOf("Help &amp; Support") < trial.indexOf("Sign out"));
   assert.ok(trial.indexOf("Sign out") < trial.indexOf("Terms of Service"));
   assert.ok(trial.indexOf("Terms of Service") < trial.indexOf("Privacy Policy"));
+});
+
+test("verified subscription or preview dismisses the forced paywall", () => {
+  for (const previewPlan of [undefined, "monthly", "annual"]) {
+    const html = render("active", {active: true, subscriptionActive: true, accessKind: "subscription", previewPlan}, true);
+    assert.match(html, /calendar/);
+    assert.doesNotMatch(html, /Choose your plan|Monthly|Annual/);
+  }
 });

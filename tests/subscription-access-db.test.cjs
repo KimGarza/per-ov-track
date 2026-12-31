@@ -30,7 +30,7 @@ test('PostgreSQL RLS enforces subscription, account ownership, expiration, test 
     await assert.rejects(asPaid('sub-a','prod',()=>db.query('INSERT INTO cycle_sync_accounts(user_id) VALUES($1)',[b])),/row-level security/);
     await assert.rejects(asPaid('sub-a','dev',()=>db.query('UPDATE subscription_access SET active=true')),/permission denied/);
     for (const environment of ['dev','stage'])
-      assert.equal((await asPaid('sub-a',environment,()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,0);
+      assert.equal((await asPaid('sub-a',environment,()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,1);
     await db.query('UPDATE subscription_access SET is_sandbox=true WHERE user_id=$1',[a]);
     assert.equal((await asPaid('sub-a','prod',()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,0);
     assert.equal((await asPaid('sub-a','dev',()=>db.query('SELECT * FROM cycle_profiles'))).rows.length,1);
@@ -146,9 +146,10 @@ test("a real paid subscription retires the 72-hour free window, and sandbox acce
     assert.equal((await db.query("SELECT access_kind FROM subscription_access")).rows[0].access_kind, "subscription");
     assert.equal((await verify({ active: false })).accessKind, "free");
     const original = (await db.query("SELECT expires_at FROM free_access_windows")).rows[0].expires_at;
-    assert.equal((await verify(paid(false))).accessKind, "free");
-    assert.equal((await verify(paid(false), "stage")).accessKind, "free");
+    assert.equal((await verify(paid(false))).accessKind, "subscription");
+    assert.equal((await verify(paid(false), "stage")).accessKind, "subscription");
     assert.equal((await verify(paid(false), "prod")).freeAccessEndsAt, null);
+    assert.equal((await verify(paid(true), "prod")).active, false);
     assert.equal((await verify({ active: false }, "prod")).accessKind, "none");
     const window = (await db.query("SELECT expires_at,paid_started_at FROM free_access_windows")).rows[0];
     assert.ok(window.paid_started_at);

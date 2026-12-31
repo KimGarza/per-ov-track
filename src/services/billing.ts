@@ -11,8 +11,10 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 export function billingTestMode() {
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
   const nonProduction = environment === 'dev' || environment === 'stage';
-  // Store testing profiles explicitly opt in; Google Play license testing is controlled by Play.
-  if (nonProduction && process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true') return 'store-sandbox';
+  // Installed non-production releases always use the authenticated session preview.
+  // A true native debug build can still exercise RevenueCat Test Store.
+  if (nonProduction && (Platform.OS === 'android' || Platform.OS === 'ios') &&
+      (!__DEV__ || process.env.EXPO_PUBLIC_BILLING_STORE_SANDBOX === 'true')) return 'session-preview';
   return __DEV__ && (nonProduction || !environment) ? 'test-store' : null;
 }
 function billingKey(testStoreSdkKey?: string) {
@@ -26,8 +28,9 @@ export function billingUnavailableReasons(testStoreSdkKey?: string): string[] {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') reasons.push('Open the installed Android or iPhone app to subscribe.');
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) reasons.push('Use a Crimson Rhythm development build to test purchases.');
   const environment = process.env.EXPO_PUBLIC_APP_ENV;
-  if (environment && !['dev', 'stage', 'prod'].includes(environment)) reasons.push('Billing environment is not configured correctly.');
+  if ((environment && !['dev', 'stage', 'prod'].includes(environment)) || (!environment && !__DEV__)) reasons.push('Billing environment is not configured correctly.');
   const mode = billingTestMode();
+  if (mode === 'session-preview') return ['This testing build uses session-only subscriptions; store checkout is disabled.'];
   if ((environment === 'dev' || environment === 'stage') && !mode) reasons.push(Platform.OS === 'android'
     ? 'Google Play test checkout is disabled in this build. Use a store testing build for test purchases.'
     : 'Store purchase testing is disabled in this build.');
@@ -68,7 +71,7 @@ export function manageBilling(userId: string, testStoreSdkKey?: string) {
 export function clearBillingIdentity() {
   return serialize(async () => {
     if ((Platform.OS !== 'android' && Platform.OS !== 'ios') ||
-        Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
+        Constants.executionEnvironment === ExecutionEnvironment.StoreClient || billingTestMode() === 'session-preview') return;
     const sdk = (await import('react-native-purchases')).default;
     if (await sdk.isConfigured() && !(await sdk.isAnonymous())) await sdk.logOut();
   });

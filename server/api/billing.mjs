@@ -60,7 +60,7 @@ async function subscriber({ userId, apiKey, fetchImpl = fetch }) {
   return data.subscriber;
 }
 
-export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, now = Date.now(), testOnly = false }) {
+export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, now = Date.now(), testOnly = false, allowSandbox = false }) {
   const data = await subscriber({ userId, apiKey, fetchImpl });
   // Only actual store-reported refunds of paid, known products count. Ordinary
   // cancellation, a failed payment, a trial, or a sandbox event is not a strike.
@@ -80,7 +80,7 @@ export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, no
   const testSubscription = subscription?.is_sandbox === true || subscription?.store === 'test_store';
   const eligibleSubscription = subscription && (testOnly
     ? testSubscription
-    : subscription.is_sandbox === false && stores.includes(subscription.store));
+    : (allowSandbox && testSubscription) || (subscription.is_sandbox === false && stores.includes(subscription.store)));
   const visibleStore = eligibleSubscription && stores.includes(subscription.store) ? subscription : testOnly ? undefined : fallback;
   const purchaseAt = visibleStore && visibleStore.period_type !== 'trial' &&
     Number.isFinite(Date.parse(visibleStore.purchase_date ?? '')) && Date.parse(visibleStore.purchase_date) <= now
@@ -88,14 +88,16 @@ export async function fetchBillingStatus({ userId, apiKey, fetchImpl = fetch, no
   const policy = { billingStore: visibleStore?.store ?? null, purchaseAt,
     renewalCanceled: !!visibleStore?.unsubscribe_detected_at, refunded: !!visibleStore?.refunded_at, refunds };
   if (!entitlement || !eligibleSubscription || subscription.refunded_at)
-    return { active: false, expiresAt: null, ...policy };
+    return { active: false, expiresAt: null, ...policy,
+      billingDiagnostic: !entitlement ? 'BILLING_ENTITLEMENT_MISSING' : !entitled ? 'BILLING_PRODUCT_UNVERIFIED' :
+        !eligibleSubscription ? 'BILLING_ENVIRONMENT_MISMATCH' : 'BILLING_REFUNDED' };
   const expiry = entitlement.expires_date;
   const grace = entitlement.grace_period_expires_date ?? subscription.grace_period_expires_date;
   const expiration = Date.parse(expiry ?? ''), graceExpiration = Date.parse(grace ?? '');
   const active = Number.isFinite(expiration) && expiration > now || Number.isFinite(graceExpiration) && graceExpiration > now;
   return { active, expiresAt: active && graceExpiration > now && (!Number.isFinite(expiration) || graceExpiration > expiration)
     ? grace : expiry ?? null, sandbox: testSubscription, store: subscription.store,
-    productId: entitled.productId, ...policy };
+    productId: entitled.productId, ...policy, ...(!active && { billingDiagnostic: "BILLING_EXPIRED" }) };
 }
 
 // Calls the documented RevenueCat cancellation operation for live Google Play
