@@ -709,6 +709,10 @@ jobs:
               exit 1
             fi
           fi
+          if [[ ! "$REVENUECAT_SECRET_ARN" =~ ^arn:[^:]+:secretsmanager:us-east-1:[0-9]{12}:secret:.+ ]]; then
+            echo "::error::Missing or invalid RevenueCat secret ARN for $TARGET_ENV. Configure REVENUECAT_SECRET_ARN before deploying Lambda."
+            exit 1
+          fi
           jq --arg bucket "$ARTIFACT_BUCKET" --arg key "$ARTIFACT_KEY" --arg billing "$REVENUECAT_SECRET_ARN" \
             '. + [{ParameterKey:"ArtifactBucket",ParameterValue:$bucket},{ParameterKey:"ArtifactKey",ParameterValue:$key}]
               | if $billing == "" then . else map(select(.ParameterKey != "RevenueCatSecretArn"))
@@ -733,6 +737,12 @@ jobs:
             --capabilities CAPABILITY_NAMED_IAM \
             --region us-east-1 \
             --no-fail-on-empty-changeset
+          for role_policy in "external-relay-role:ReadBillingSecret" "lambda-role:ReadRevenueCatSecret"; do
+            role="crimrhyth-$TARGET_ENV-${role_policy%%:*}"
+            policy="${role_policy#*:}"
+            aws iam get-role-policy --role-name "$role" --policy-name "$policy" --query PolicyDocument --output json > "$RUNNER_TEMP/billing-policy.json"
+            jq -e --arg arn "$REVENUECAT_SECRET_ARN" '.Statement | any(.Effect == "Allow" and (.Action | if type == "array" then index("secretsmanager:GetSecretValue") != null else . == "secretsmanager:GetSecretValue" end) and (.Resource | if type == "array" then index($arn) != null else . == $arn end))' "$RUNNER_TEMP/billing-policy.json" >/dev/null || { echo "::error::RevenueCat secret permission missing for $role"; exit 1; }
+          done
 
       - name: Verify the API connects with the restricted PostgreSQL login
         if: (matrix.environment == 'dev' || steps.database.outputs.ready == 'true')

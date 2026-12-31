@@ -12,6 +12,7 @@ import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { BillingContent } from '@/components/BillingContent';
 import { useAppTheme } from '@/components/ThemeProvider';
 import { ApiError } from "@/src/services/api";
+import { hasFreeAccess } from '@/src/services/subscriptionAccess';
 import { useSubscription } from '@/src/providers/SubscriptionProvider';
 export default function SubscribeScreen() {
   const { theme, styles: g } = useAppTheme();
@@ -22,7 +23,7 @@ export default function SubscribeScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const subject = session?.accountSubject;
-  const welcomeKey = subject && access?.accessKind === 'free' && !access.planPromptSeen && plans !== '1'
+  const welcomeKey = subject && status === 'active' && hasFreeAccess(access) && !access?.planPromptSeen && plans !== '1'
     ? `crimson.about.dismissed.${subject}` : undefined;
   const [checkedWelcome, setCheckedWelcome] = useState<{ key: string; show: boolean }>();
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function SubscribeScreen() {
     }} />;
   }
   if (canEnter && plans !== '1') return <Redirect href="/(tabs)/calendar" />;
-  const free = status === 'active' && access?.active === true && access.accessKind === 'free';
+  const free = status === 'active' && hasFreeAccess(access);
   const blocked = status === 'locked' || status === 'error';
   const continueTrial = async () => {
     setBusy(true);
@@ -76,7 +77,7 @@ export default function SubscribeScreen() {
             <>
               <Text style={g.body}>
                 {status === 'error'
-                  ? 'We couldn’t check your access. Try again to continue.'
+                  ? 'Subscription verification is temporarily unavailable. You can still view plans below.'
                   : free
                     ? 'You have 72 hours of free access. You won’t be charged unless you choose a plan.'
                     : status === 'active' && access?.subscriptionActive
