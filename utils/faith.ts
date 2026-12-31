@@ -29,7 +29,7 @@ function easterDate(year: number) {
 export function christianDays(year: number): Record<string, ChristianDay> {
   const easter = easterDate(year);
   return {
-    [dateKey(new Date(year, 11, 25, 12))]: { name: 'Christmas · The birth of Jesus', verseId: 'luke-2-11', icon: '☆' },
+    [dateKey(new Date(year, 11, 25, 12))]: { name: 'Christmas · The birth of Jesus', verseId: 'luke-2-11', icon: '✝' },
     [addDays(easter, -7)]: { name: 'Palm Sunday', verseId: 'john-12-13', icon: '❧' },
     [addDays(easter, -3)]: { name: 'The Last Supper', verseId: 'john-13-34', icon: '♧' },
     [addDays(easter, -2)]: { name: 'Good Friday', verseId: 'john-3-16', icon: '✝' },

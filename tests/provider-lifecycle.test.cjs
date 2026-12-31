@@ -175,6 +175,15 @@ test("Account options preserve the mounted password form on Back and prevent dup
   assert.equal(passwordForm("account-options").props.visible, false);
   assert.equal(passwordForm("password").props.visible, true);
   const action = label => locate(render("delete-account"), node => node.type === "action" && node.props.children === label)?.props;
+  const deletionElements = node => {
+    if (Array.isArray(node)) return node.flatMap(deletionElements);
+    if (!node || typeof node !== "object") return [];
+    return [node, ...deletionElements(node.props?.children)];
+  };
+  const initialDeletion = deletionElements(render("delete-account"));
+  const detailsIndex = initialDeletion.findIndex(node => node.type?.name === "AccountDeletionDetails");
+  const agreementIndex = initialDeletion.findIndex(node => node.props?.accessibilityRole === "checkbox");
+  assert.ok(detailsIndex >= 0 && detailsIndex < agreementIndex, "Deletion details precede agreement");
   assert.equal(action("Send verification code").disabled, true);
   assert.equal(action("Confirm delete account"), undefined);
   locate(render("delete-account"), node => node.props?.accessibilityRole === "checkbox").props.onPress();
@@ -184,6 +193,12 @@ test("Account options preserve the mounted password form on Back and prevent dup
   assert.equal(verificationRequests[0].path, "/users/me/deletion-verification/start");
   const codeField = () => locate(render("delete-account"), node => node.type === "auth-field").props;
   assert.equal(action("Verify code").disabled, true);
+  assert.equal(action("Resend verification code"), undefined, "Resend is a text link, not a second large button");
+  const resend = locate(render("delete-account"), node =>
+    node.type === "pressable" && node.props?.accessibilityRole === "button" &&
+    node.props?.children?.props?.children === "Resend verification code");
+  assert.ok(resend);
+  assert.equal(action("Verify code").style.marginLeft, "auto");
   codeField().onChange("12345678");
   action("Verify code").onPress();
   await h.flush();
