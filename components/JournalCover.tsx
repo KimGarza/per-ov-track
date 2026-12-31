@@ -1,5 +1,6 @@
 import { setStringAsync } from "expo-clipboard";
 import { useDevShortcut } from "@/hooks/useDevShortcut";
+import { journalDiagnosticText } from "@/src/services/journalDiagnostics";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -45,7 +46,7 @@ function Eye({ shown, onPress, compact = false, height = 44 }: { shown: boolean;
 export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed, animating }: {
   journal: Journal; onClose: () => void; onUnlockAttempt: () => void; onUnlockFailed: () => void; animating: boolean;
 }) {
-  const testing = useDevShortcut();
+  const testing = useDevShortcut(true, true);
   const { styles: g, theme, name } = useAppTheme();
   const window = useWindowDimensions();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height });
@@ -121,14 +122,19 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
     setError("");
     if (setup) {
       setSubmitted(true);
-      if (!validJournalPassword(password) || password !== confirmation) return;
+      const validation = journal.trace.start("Validate journal password and confirmation");
+      if (!validJournalPassword(password) || password !== confirmation) {
+        journal.trace.fail(validation, new Error("Journal password validation failed"));
+        return;
+      }
+      journal.trace.pass(validation);
     }
     if (panel !== "create" && !secret) return;
     setBusy(true);
     try {
       if (setup && !code) {
         setCopied(false);
-        setCode(await newRecovery());
+        setCode(await journal.trace.run("Generate recovery code", newRecovery));
         setShow(false);
         return;
       }
@@ -235,7 +241,8 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
                 {!!error && <Text accessibilityRole="alert" style={g.errorText}>{error}</Text>}
               </>}
             </View>}
-            {testing.open && <JournalTesting journal={journal} onClose={testing.close} />}
+            {journal.diagnosticsEnabled && <JournalDiagnosticPanel journal={journal} />}
+            {testing.open && <JournalTesting journal={journal} onClose={testing.close} showDiagnostics={false} />}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -243,7 +250,44 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   </View>;
 }
 
-export function JournalTesting({ journal, onClose }: { journal: Journal; onClose: () => void }) {
+export function JournalDiagnosticPanel({ journal }: { journal: Journal }) {
+  const { styles: g } = useAppTheme();
+  const [now, setNow] = useState(Date.now);
+  const [copyMessage, setCopyMessage] = useState("");
+  const running = journal.diagnosticSteps.some(step => step.state === "running");
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  if (!journal.diagnosticsEnabled) return null;
+  return <View style={[g.card, { width: "100%", maxWidth: 420, gap: 8, marginTop: 12 }]}>
+    <Text style={g.label}>Journal diagnostics · DEV only</Text>
+    <Text style={g.caption}>Steps and elapsed time. A step waiting over 30 seconds may be stalled. No private journal content is logged.</Text>
+    {journal.diagnosticSteps.map(step => {
+      const elapsed = Math.max(0, ((step.ended ?? Math.max(now, Date.now())) - step.started) / 1000);
+      const waiting = step.state === "running" && elapsed >= 30;
+      const symbol = step.state === "passed" ? "✓" : step.state === "failed" ? "✕" : step.state === "cancelled" ? "–" : "…";
+      return <View key={step.id} style={{ gap: 2 }} accessibilityLabel={step.label + ": " + step.state}>
+        <Text style={step.state === "failed" ? g.errorText : g.body}>
+          <Text style={{ color: step.state === "passed" ? "#27834B" : step.state === "failed" ? "#B91C1C" : waiting ? "#A16207" : undefined }}>{symbol} </Text>
+          {step.label} · {elapsed.toFixed(1)}s{step.progress === undefined ? "" : " · " + step.progress + "%"}
+          {waiting ? " · STILL WAITING" : ""}
+        </Text>
+        {!!step.detail && <Text selectable style={step.state === "failed" ? g.errorText : g.caption}>{step.detail}</Text>}
+      </View>;
+    })}
+    {running && <Text style={g.caption}>If the timer itself stops updating, the JavaScript thread may be blocked. Do not retry a vault write while it is pending.</Text>}
+    <ActionButton variant="quiet" disabled={!journal.diagnosticSteps.length} onPress={() => {
+      void setStringAsync(journalDiagnosticText(journal.diagnosticSteps, Date.now())).then((ok: boolean) => setCopyMessage(ok ? "Diagnostics copied." : "Could not copy diagnostics."))
+        .catch(() => setCopyMessage("Could not copy diagnostics."));
+    }}>Copy diagnostics</ActionButton>
+    {!!copyMessage && <Text style={g.caption}>{copyMessage}</Text>}
+  </View>;
+}
+
+export function JournalTesting({ journal, onClose, showDiagnostics = true }: { journal: Journal; onClose: () => void; showDiagnostics?: boolean }) {
   const [message, setMessage] = useState("");
   const { store, retry, status } = useSync();
   const { requireTerms } = useAuth();
@@ -258,6 +302,7 @@ export function JournalTesting({ journal, onClose }: { journal: Journal; onClose
   ];
   return <View>
     <ActionButton variant="quiet" onPress={onClose}>Close journal testing</ActionButton>
+    {showDiagnostics && <JournalDiagnosticPanel journal={journal} />}
     <View style={g.card}>
       <Text style={g.caption}>{journal.ready ? "Unlocked" : "Locked"} · {String(store?.documents["journal-vault"]?.value?.scheme ?? "No device vault")} · Last sync {store?.lastSync ?? "pending"}</Text>
       <Text style={g.caption}>{status} · {store?.pending.filter(p => p.key.startsWith("journal:")).length ?? 0} pending · {message}</Text>

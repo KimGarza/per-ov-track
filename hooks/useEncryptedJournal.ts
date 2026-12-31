@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { equal } from "@/server/api/sync-rules.mjs";
 import { randomUUID } from "expo-crypto";
+import { canUseDevShortcuts } from "@/src/services/developmentAccess";
+import { createJournalTrace, type JournalDiagnosticStep } from "@/src/services/journalDiagnostics";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync, visible } from "@/src/providers/SyncProvider";
 import { refreshSession } from "@/src/services/auth";
@@ -116,6 +118,10 @@ export function useEncryptedJournal(account: string) {
   const [rememberFailed, setRememberFailed] = useState(false);
   const [keyError, setKeyError] = useState(false);
 
+  const [diagnosticSteps, setDiagnosticSteps] = useState<JournalDiagnosticStep[]>([]);
+  const diagnosticsEnabled = canUseDevShortcuts(true);
+  const trace = useMemo(() => createJournalTrace(diagnosticsEnabled, setDiagnosticSteps), [diagnosticsEnabled]);
+  const initialSnapshotLogged = useRef(false);
   const [ready, setReady] = useState(false);
   const [migrationError, setMigrationError] = useState(false);
   const [snapshot, setSnapshot] = useState<{
@@ -131,45 +137,48 @@ export function useEncryptedJournal(account: string) {
     return () => { mounted.current = false; };
   }, []);
 
-  const access = async () => {
+  const access = () => trace.run("Verify API configuration and refresh AWS authentication", async () => {
     const base = getApiBaseUrl();
     const current = session && await refreshSession(session);
     if (session && !current && mounted.current) rejectSession(session.idToken);
     if (!base || !current || !mounted.current) throw new Error("Connect and sign in again to continue.");
     return { base, token: current.idToken };
-  };
+  });
 
   const finishMigration = async (unlocked: JournalKey, device: DeviceVault) => {
     setMigrationError(false);
+    const migrationStep = trace.start("Prepare and synchronize journal");
     try {
       if (takeFault(account, "migration")) throw Error("Development interruption");
-      await protectOldDeviceData(account, unlocked);
+      await trace.run("Protect old local journal data", () => protectOldDeviceData(account, unlocked));
       const marker = migrationMarker(account);
-      if ((await AsyncStorage.getItem(marker).catch(() => null)) !== unlocked.id) {
+      if ((await trace.run("Read local migration marker", () => AsyncStorage.getItem(marker)).catch(() => null)) !== unlocked.id) {
         const { base, token } = await access();
         // Use the same worker as the rest of the app to drain writes before and after migration.
-        await synchronize(account, base, token, () => mounted.current);
-        await resealJournal(token, account, unlocked, device.revision, () => mounted.current);
-        await migrateJournal(token, account, unlocked, () => mounted.current);
-        const migrated = await synchronize(account, base, token, () => mounted.current);
+        await trace.run("Synchronize pending writes", () => synchronize(account, base, token, () => mounted.current));
+        await trace.run("Re-encrypt older journal pages", () => resealJournal(token, account, unlocked, device.revision, () => mounted.current));
+        await trace.run("Migrate older journal data", () => migrateJournal(token, account, unlocked, () => mounted.current));
+        const migrated = await trace.run("Synchronize updated vault and pages", () => synchronize(account, base, token, () => mounted.current));
         if (!mounted.current) return;
         if (migrated.documents["journal-vault"]?.value?.keyId !== unlocked.id)
           throw Error("Journal update pending");
         if (Object.values(migrated.documents).some(document => hasLegacy(document.value))) {
           throw new Error("Saved pages still need to finish syncing.");
         }
-        await AsyncStorage.setItem(marker, unlocked.id).catch(() => {});
+        await trace.run("Save local migration marker", () => AsyncStorage.setItem(marker, unlocked.id)).catch(() => {});
       }
       // Do not wait for the scheduled background sync to retrieve the first page index.
-      const local = await load(account);
+      const local = await trace.run("Read local page index", () => load(account));
       if (!local.lastSync) {
         try {
           const { base, token } = await access();
-          await synchronize(account, base, token, () => mounted.current);
+          await trace.run("Fetch first page index", () => synchronize(account, base, token, () => mounted.current));
         } catch { /* Offline local pages are still available. */ }
       }
+      trace.pass(migrationStep);
       if (mounted.current) setReady(true);
-    } catch {
+    } catch (error) {
+      trace.fail(migrationStep, error);
       if (mounted.current) setMigrationError(true);
     }
   };
@@ -182,7 +191,7 @@ export function useEncryptedJournal(account: string) {
     legacyKey.current = null;
     if (session?.journalLogin) {
       setRememberFailed(false);
-      await rememberJournalKey(account, unlocked, session.journalLogin).catch(() => {
+      await trace.run("Save journal key to device secure storage", () => rememberJournalKey(account, unlocked, session.journalLogin)).catch(() => {
         if (mounted.current) setRememberFailed(true);
       });
       if (!mounted.current) return;
@@ -191,24 +200,27 @@ export function useEncryptedJournal(account: string) {
   };
 
   const openWithAccount = async (manual = false) => {
+    trace.reset();
+    initialSnapshotLogged.current = false;
+    const openStep = trace.start("Read journal setup status");
     setKeyError(false);
     setMigrationError(false);
     setPanel("loading");
     try {
-      const local = await load(account);
+      const local = await trace.run("Read encrypted local journal state", () => load(account));
       const cached = local.documents["journal-vault"]?.value as DeviceVault | undefined;
       const allowRemembered = !manual && !takeFault(account, "missing") && !!session?.journalLogin;
       let attemptedRemembered = false;
       if (allowRemembered && cached?.scheme === "device-v2") {
-        const remembered = await knownJournalKey(account, cached, session?.journalLogin).catch(() => null);
+        const remembered = await trace.run("Read cached key from device storage", () => knownJournalKey(account, cached, session?.journalLogin)).catch(() => null);
         if (remembered) {
           attemptedRemembered = true;
-          const valid = takeFault(account, "mismatch") ? null : await attachLegacy(account, cached, remembered).catch(() => null);
-          if (valid) return await activate(cached, valid);
+          const valid = takeFault(account, "mismatch") ? null : await trace.run("Verify cached key", () => attachLegacy(account, cached, remembered)).catch(() => null);
+          if (valid) { trace.pass(openStep); return await activate(cached, valid); }
         }
       }
       const { token } = await access();
-      const response = await apiPost<{ vault: DeviceVault | JournalVault | null }>("/sync", { action: "journal-status" }, { token });
+      const response = await trace.run("Fetch journal vault status from AWS", () => apiPost<{ vault: DeviceVault | JournalVault | null }>("/sync", { action: "journal-status" }, { token }));
       if (!mounted.current) return;
       const existing = response.vault;
       legacyKey.current = null;
@@ -216,19 +228,22 @@ export function useEncryptedJournal(account: string) {
       setVault(existing);
       if (existing?.scheme === "device-v2") {
         if (allowRemembered && !attemptedRemembered) {
-          const remembered = await knownJournalKey(account, existing, session?.journalLogin).catch(() => null);
-          const valid = remembered && !takeFault(account, "mismatch") ? await attachLegacy(account, existing as DeviceVault, remembered).catch(() => null) : null;
-          if (valid) return await activate(existing as DeviceVault, valid);
+          const remembered = await trace.run("Read saved key from device storage", () => knownJournalKey(account, existing, session?.journalLogin)).catch(() => null);
+          const valid = remembered && !takeFault(account, "mismatch") ? await trace.run("Verify saved key", () => attachLegacy(account, existing as DeviceVault, remembered)).catch(() => null) : null;
+          if (valid) { trace.pass(openStep); return await activate(existing as DeviceVault, valid); }
         }
         setPanel("unlock");
+        trace.pass(openStep);
         return;
       }
       if (existing && !existing.scheme) {
-        legacyKey.current = await knownJournalKey(account, existing).catch(() => null);
-        if (!legacyKey.current) { setPanel("legacy"); return; }
+        legacyKey.current = await trace.run("Read older key from device storage", () => knownJournalKey(account, existing)).catch(() => null);
+        if (!legacyKey.current) { setPanel("legacy"); trace.pass(openStep); return; }
       }
       setPanel("create");
-    } catch {
+      trace.pass(openStep);
+    } catch (error) {
+      trace.fail(openStep, error);
       if (mounted.current) setKeyError(true);
     }
   };
@@ -240,22 +255,23 @@ export function useEncryptedJournal(account: string) {
     void Promise.resolve().then(() => boot());
   }, [store]);
 
-  const submit = async (secret: string, password: string, recovery: string, recovering: boolean) => {
+  const submit = (secret: string, password: string, recovery: string, recovering: boolean) => trace.run("Submit journal credentials", async () => {
+    initialSnapshotLogged.current = false;
     if (vault === undefined) throw Error("Journal status unavailable");
     if (panel === "legacy" && vault) {
-      legacyKey.current = await recoverJournalKey(account, vault, secret);
+      legacyKey.current = await trace.run("Recover older journal key", () => recoverJournalKey(account, vault, secret));
       setPanel("create");
       return;
     }
     const device = vault?.scheme === "device-v2" ? vault as DeviceVault : undefined;
-    const current = device ? await unlockDevice(account, device, secret, recovering) : undefined;
+    const current = device ? await unlockDevice(account, device, secret, recovering, trace) : undefined;
     if (current && device && !recovering && panel === "unlock") return activate(device, current);
     let previous = legacyKey.current ?? undefined;
     if (vault?.scheme === "account-v1") {
       const { token } = await access();
-      const old = await apiPost<{ vault: JournalVault; key: string }>("/sync/journal-key", { migrate: true }, { token });
+      const old = await trace.run("Fetch previous account-controlled key", () => apiPost<{ vault: JournalVault; key: string }>("/sync/journal-key", { migrate: true }, { token }));
       if (old.vault.keyId !== vault.keyId) throw Error("Journal changed");
-      previous = await importAccountJournalKey(vault, old.key);
+      previous = await trace.run("Import previous account key", () => importAccountJournalKey(vault, old.key));
     }
     if (previous && vault && previous.id !== vault.keyId) throw Error("Journal changed");
     if (previous) {
@@ -263,20 +279,20 @@ export function useEncryptedJournal(account: string) {
       const saved = await load(account);
       const sample = Object.entries(saved.documents).find(([name, doc]) =>
         journalPage(name) && isSealed(doc.value) && doc.value.keyId === previous?.id);
-      if (sample && isSealed(sample[1].value)) await openJournal(account, previous, sample[0], sample[1].value);
+      if (sample && isSealed(sample[1].value)) await trace.run("Verify previous key against saved page", () => openJournal(account, previous!, sample[0], sample[1].value as SealedJournal));
     }
     if (vault && !current && !previous) throw Error("Older journal is locked");
     if (!mounted.current) return;
-    const created = await makeDeviceVault(account, password, recovery, current, previous);
+    const created = await makeDeviceVault(account, password, recovery, current, previous, trace);
     if (device) {
       created.vault.previousBox = device.previousBox;
       created.vault.previousId = device.previousId;
     }
     const { token } = await access();
-    await apiPost("/sync", { action: "journal-install", expected: device?.revision ?? vault?.keyId ?? null,
-      vault: created.vault }, { token });
+    await trace.run("Save encrypted vault to AWS (journal-install)", () => apiPost("/sync", { action: "journal-install", expected: device?.revision ?? vault?.keyId ?? null,
+      vault: created.vault }, { token }));
     await activate(created.vault, created.key);
-  };
+  });
 
   const lock = async (change = false) => {
     setReady(false);
@@ -294,6 +310,7 @@ export function useEncryptedJournal(account: string) {
     let active = true;
     const keys = new Set([...Object.keys(store.documents), ...store.pending.map(p => p.key), ...Object.keys(store.conflicts)].filter(journalPage));
     const known = cache.current;
+    const reading = !initialSnapshotLogged.current ? trace.start("Decrypt saved pages and open journal") : -1;
     for (const cached of known.keys()) if (!keys.has(cached)) known.delete(cached);
     void (async () => {
       let unreadable = false;
@@ -333,12 +350,15 @@ export function useEncryptedJournal(account: string) {
           };
         } catch { unreadable = true; }
       }));
-      if (active) setSnapshot({
-        keyId: key.id, drafts, unreadable, data: journalData(pages),
-      });
-    })();
-    return () => { active = false; };
-  }, [account, key, ready, store]);
+      if (active) {
+        if (unreadable) trace.fail(reading, new Error("Journal page could not be decrypted"));
+        else trace.pass(reading);
+        initialSnapshotLogged.current = true;
+        setSnapshot({ keyId: key.id, drafts, unreadable, data: journalData(pages) });
+      }
+    })().catch(error => { if (active) { trace.fail(reading, error); setMigrationError(true); } });
+    return () => { active = false; trace.cancel(reading); };
+  }, [account, key, ready, store, trace]);
 
   const storage = useMemo(() => ({
     mergeRemote: false,
@@ -421,6 +441,7 @@ export function useEncryptedJournal(account: string) {
   return {
     loaded: !!store, contentsLoading: !snapshot || (!store?.lastSync && !Object.keys(snapshot.data.diaryStyles ?? {}).length && (status === "pending" || status === "syncing" || status === "loading")), contentsOffline: !store?.lastSync && (status === "saved locally" || status === "action required"), ready: ready && snapshot?.keyId === key?.id,
     migrationError, keyError, panel, submit, lock, account, rememberFailed,
+    diagnosticSteps, diagnosticsEnabled, trace,
     syncPending: !!store?.pending.some(p => journalPage(p.key)),
     retry: () => key && vault?.scheme === "device-v2" ? finishMigration(key, vault as DeviceVault) : openWithAccount(true),
     data: snapshot?.data ?? emptyCycleData(), draft: (day: string) => ({ ...storage, cached: snapshot?.drafts["diary:" + day] }),
