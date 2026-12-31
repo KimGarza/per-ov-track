@@ -89,6 +89,7 @@ function harness(file, modules, { native = {}, env = {} } = {}) {
                     },
                   },
                   Platform: { OS: "android" },
+                  useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
                   ...native,
                 }
               : modules(name),
@@ -133,7 +134,7 @@ test("Account options preserve the mounted password form on Back and prevent dup
     };
     if (name.endsWith("/SubscriptionProvider")) return { useSubscription: () => ({ access: { active: true, accessKind: "free" } }) };
     if (name === "./StoreBillingActions") return { StoreBillingActions: "store-billing-actions" };
-    if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: { sm: 8 } } }) };
+    if (name.endsWith("/ThemeProvider")) return { useAppTheme: () => ({ styles: {}, theme: { colors: {}, spacing: { sm: 8, md: 16, lg: 24 } } }) };
     if (name.endsWith("/SyncProvider")) return { useSync: () => ({ store: null }) };
     if (name.endsWith("/ActionButton")) return { ActionButton: "action" };
     if (name.endsWith("/auth")) return { hasRecentAuthentication: () => true, setSignedOutNotice: message => signedOutNotices.push(message) };
@@ -240,8 +241,16 @@ function subscriptionFixture(offlineGrant = null) {
       return { billingUnavailableReason: () => true, billingTestMode: () => null };
     if (name.endsWith("/AuthProvider")) return { useAuth: () => ({ session }) };
     if (name.endsWith("/api")) return { ApiError, apiGet: () => reply() };
-    if (name.includes("subscriptionAccess"))
-      return { resolveSubscriptionAccess: (_, f) => f() };
+    if (name.includes("subscriptionAccess")) {
+      const accessExports = {};
+      vm.runInNewContext(
+        ts.transpileModule(fs.readFileSync("src/services/subscriptionAccess.ts", "utf8"), {
+          compilerOptions: { module: ts.ModuleKind.CommonJS },
+        }).outputText,
+        { exports: accessExports },
+      );
+      return accessExports;
+    }
     throw Error(name);
   });
   return {
