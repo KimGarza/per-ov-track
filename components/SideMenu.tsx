@@ -85,6 +85,26 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
           useNativeDriver: Platform.OS !== 'web' }).start();
       }
     }, [guard, slide, dispatch]);
+  const [panelSlide] = useState(() => new Animated.Value(0));
+  const panelSwipe = Gesture.Pan().enabled(open && !!panel).activeOffsetX(-14).failOffsetY([-22, 22]).runOnJS(true)
+    .onStart(() => panelSlide.stopAnimation())
+    .onUpdate(({ translationX }) => panelSlide.setValue(Math.min(0, translationX)))
+    // Gesture Handler invokes this only after the gesture ends.
+    // eslint-disable-next-line react-hooks/refs
+    .onFinalize(({ translationX, velocityX }, success) => {
+      const dismiss = success && (translationX < -70 || translationX < -25 && velocityX < -650);
+      // Respect unsaved changes exactly as the close/back buttons do.
+      if (dismiss && !guard.current) {
+        Animated.timing(panelSlide, { toValue: -width, duration: 180, useNativeDriver: Platform.OS !== 'web' })
+          .start(({ finished }) => {
+            if (finished) dispatch({ type: 'close-panel' });
+            panelSlide.setValue(0);
+          });
+      } else {
+        if (dismiss) guard.current?.();
+        Animated.spring(panelSlide, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start();
+      }
+    });
   const dismissSwipe = Gesture.Pan().enabled(open && !panel).activeOffsetX(-14).failOffsetY([-22, 22]).runOnJS(true)
     .onStart(() => { slide.stopAnimation(); })
     .onUpdate(({ translationX }) => { slide.setValue(Math.max(0, Math.min(1, 1 + translationX / width))); })
@@ -149,7 +169,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
             </ScrollView>
           </View>
           {!panel && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={() => navigate(() => { setThemesOpen(false); dispatch({ type: 'close' }); })} style={{ flex: 1 }} />}
-          {panel && <View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface }} onAccessibilityEscape={() => navigate(() => dispatch({ type: 'back' }))}>
+          {panel && <GestureDetector gesture={panelSwipe}><Animated.View style={{ flex: 1, minWidth: 0, backgroundColor: theme.colors.surface, transform: [{ translateX: panelSlide }] }} onAccessibilityEscape={() => navigate(() => dispatch({ type: 'back' }))}>
             <View style={{ padding: compact ? 10 : 20, borderBottomWidth: 1, borderColor: theme.colors.border, gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <BackButton onPress={() => navigate(() => dispatch({ type: 'back' }))} />
@@ -164,7 +184,7 @@ export function SideMenuProvider({ children }: { children: ReactNode }) {
                 else dispatch({ type: 'navigate', panel: value });
               })} />
             </ScrollView>
-          </View>}
+          </Animated.View></GestureDetector>}
         </SafeAreaView></GestureDetector>
         </Animated.View>
       </KeyboardAvoidingView>

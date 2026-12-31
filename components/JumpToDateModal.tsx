@@ -10,6 +10,6 @@ export function JumpToDateModal({ visible, initial, onClose, onJump, minDate, ma
   const bounds = jumpDateBounds(today, [], minDate);
   if (!visible) return null;
   const month = dateKey(initial);
-  return <DatePickerDialog title="Jump to date" value={today.slice(0, 7) === month.slice(0, 7) ? today : month} minDate={minDate ?? bounds.minDate} maxDate={maxDate ?? bounds.maxDate}
+  return <DatePickerDialog centerSelectedDate title="Jump to date" value={today.slice(0, 7) === month.slice(0, 7) ? today : month} minDate={minDate ?? bounds.minDate} maxDate={maxDate ?? bounds.maxDate}
     onCancel={onClose} onConfirm={date => { onJump(parseDate(date)); onClose(); }} />;
 }

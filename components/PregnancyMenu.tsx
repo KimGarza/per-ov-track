@@ -57,10 +57,22 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
     setOutcomeDay, startLoss, outcomeDay, setEstimateSelected, estimateDay, setEstimateDay,
   } = usePregnancyReportEditor(props);
 
+  const beginDetailsEdit = (index: number) => {
+    if (editingDetails || busy) return;
+    const event = statusEvents[index];
+    if (!event || event.status !== "pregnant") return;
+    setExpandedDetails(index);
+    setDiscoveryDay(stagedDetails?.eventIndex === index ? stagedDetails.discoveryDay : event.day);
+    setDetailsExpected(stagedDetails?.eventIndex === index ? stagedDetails.expectedPeriod ?? "" : recordedExpected ?? "");
+    setLastPeriod(detailsFor(index)?.lastPeriod ?? "");
+    setConception(detailsFor(index)?.conception ?? "");
+    setDueDate(detailsFor(index)?.dueDate ?? "");
+    setEditingDetails(true);
+  };
   const replacementDay = reportMode ? day : today;
   const showNotice = stage === "home" && !props.replacement && !reviewDismissed && (reviewDue || reviewEntry);
   const dismiss = () => { setReviewDismissed(true); setReviewEntry(undefined); };
-  return <EditSheet primary aboveTitle={showNotice && <PregnancyReviewNotice opened={dateLabel(key)}
+  return <EditSheet primary editMode={editingReport && stage === "home" && !closed} aboveTitle={showNotice && <PregnancyReviewNotice opened={dateLabel(key)}
     canStart={replacementDay > key && !onboarding.pregnancyReports?.[replacementDay] &&
       !testDraft && !stagedTests && !statusEventsDraft && !stagedDetails && !removedLateDays.length}
     onKeep={dismiss} onDismiss={dismiss}
@@ -84,11 +96,8 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
     </View> : stage === "details" && confirmed ? <View style={[g.tagRow, { justifyContent: "flex-end" }]}>
       <ActionButton disabled={busy} onPress={goBack}>Cancel</ActionButton>
       <ActionButton variant="primary" disabled={busy} onPress={() => saveDetails()}>Save details</ActionButton>
-    </View> : editingFooter || removeReport || showHistory ? <View style={[g.tagRow, { justifyContent: "flex-end", alignItems: "center" }]}>
-      {removeReport && <ActionButton variant="quiet" style={{ marginRight: showHistory ? 0 : "auto" }} disabled={busy} onPress={() => setEndDialog(true)}
-        leading={<SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={18} tintColor={theme.colors.text} />}>
-        Delete report
-      </ActionButton>}
+    </View> : editingFooter || removeReport || showHistory ? <View style={{ gap: theme.spacing.xs }}>
+      <View style={[g.tagRow, { justifyContent: "flex-end", alignItems: "center" }]}>
       {showHistory && <ActionButton variant="quiet" style={{ marginRight: "auto", paddingHorizontal: 6 }} onPress={() => setStage("history")}
         leading={<SymbolView name={{ ios: "clock.arrow.circlepath", android: "history", web: "history" }} size={15} tintColor={theme.colors.text} />}>
         <Text style={g.caption}>View history</Text>
@@ -97,6 +106,11 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
         <ActionButton disabled={busy} onPress={reportMode ? onClose : () => props.onSaved(key)}>Cancel</ActionButton>
         <ActionButton disabled={busy || editingDetails || pregnancyConflict} variant="primary" onPress={saveChanges}>Save changes</ActionButton>
       </>}
+      </View>
+      {removeReport && <ActionButton variant="quiet" style={{ alignSelf: "flex-start", paddingLeft: 0 }} disabled={busy} onPress={() => setEndDialog(true)}
+        leading={<SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={18} tintColor={theme.colors.text} />}>
+        Delete report
+      </ActionButton>}
     </View> : undefined}>
     <View style={g.stack}>
       {reopenDialog && <DecisionDialog title="This pregnancy report was resolved"
@@ -112,7 +126,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
         onCancel={() => setDeleteHistory(false)} />}
       {endDialog && <DecisionDialog title="Close or delete this report?" tiles illustratedTiles
         message="Save this report to history or delete it and its entries."
-        choices={[{ label: "Save to history", icon: color => <SymbolView name={{ ios: "archivebox", android: "archive", web: "archive" }} size={34} tintColor={color} />, onSelect: () => endReport("archive") },
+        choices={[{ label: "Save to history and close report", icon: color => <SymbolView name={{ ios: "archivebox", android: "archive", web: "archive" }} size={34} tintColor={color} />, onSelect: () => endReport("archive") },
           { label: "Delete report", icon: color => <SymbolView name={{ ios: "trash", android: "delete_outline", web: "delete_outline" }} size={34} tintColor={color} />, danger: true, onSelect: () => endReport("delete") }]} onCancel={() => setEndDialog(false)} />}
       {pendingEdit && <DecisionDialog title="How would you like to resume cycle tracking?"
         choices={[{ label: "Wait until I log my next cycle", onSelect: () => { setPendingEdit(null); pendingEdit(false); } },
@@ -247,7 +261,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !!testDraft }} disabled={busy || !!testDraft}
             onPress={() => { setEditingReport(true); chooseTest(); }} style={[g.tagRow, { alignSelf: "flex-start", opacity: testDraft ? 0.5 : 1 }]}>
             <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: theme.colors.text, borderRadius: 12,
-              width: 22, height: 22, alignItems: "center", justifyContent: "center" }}><Text style={g.body}>+</Text></View>
+              width: 22, height: 22, alignItems: "center", justifyContent: "center" }}><SymbolView name={{ ios: "plus", android: "add", web: "add" }} size={16} tintColor={theme.colors.text} /></View>
             <Text style={g.body}>Add Test</Text>
           </Pressable>
           {testDraft && testDraft.index === undefined && testForm}
@@ -335,9 +349,13 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
               {trash("Remove pregnancy status", () => removeEvent(index), editingDetails)}
             </View>
             {event.status === "pregnant" && <>
-              <ActionButton variant="quiet" disabled={editingDetails} onPress={() => setExpandedDetails(expandedDetails === index ? undefined : index)}>
-                {expandedDetails === index ? "Hide details" : "View details"}
-              </ActionButton>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <ActionButton variant="quiet" disabled={editingDetails} onPress={() => setExpandedDetails(expandedDetails === index ? undefined : index)}>
+                  {expandedDetails === index ? "Hide details" : "View details"}
+                </ActionButton>
+                {confirmed && (!existing?.reportKey || existing.reportKey === key) && !editingDetails &&
+                  pencil("Edit pregnancy dates", () => beginDetailsEdit(index))}
+              </View>
               {expandedDetails === index && (editingDetails ? <>
                 {detailsFields}
                 <View style={[g.tagRow, { justifyContent: "flex-end" }]}>
@@ -349,14 +367,6 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
                   style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 4 }}>
                   <Text style={g.body}>{label}</Text><Text style={g.caption}>{value ? dateLabel(value) : <Text style={{ fontStyle: "italic" }}>— Undefined</Text>}</Text>
                 </View>)}
-                {confirmed && (!existing?.reportKey || existing.reportKey === key) && pencil("Edit pregnancy details", () => {
-                  setDiscoveryDay(stagedDetails?.eventIndex === index ? stagedDetails.discoveryDay : event.day);
-                  setDetailsExpected(stagedDetails?.expectedPeriod ?? recordedExpected ?? "");
-                  setLastPeriod(detailsFor(index)?.lastPeriod ?? "");
-                  setConception(detailsFor(index)?.conception ?? "");
-                  setDueDate(detailsFor(index)?.dueDate ?? "");
-                  setEditingDetails(true);
-                })}
               </>)}
             </>}
           </View>)}
