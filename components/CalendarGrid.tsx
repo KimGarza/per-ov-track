@@ -6,10 +6,7 @@ import { pregnancyMarkerLabel, type PregnancyMarker } from "@/utils/pregnancyCal
 import { useMemo } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/Themed";
-import { calendarMarkerColors } from "@/constants/Theme";
 import {
-  mixColor,
-  ovulationMarkerTint,
   otherSymptoms,
   dateKey,
   type CycleObservation,
@@ -19,7 +16,7 @@ import {
 } from "@/utils/cycle";
 import { christianDays } from "@/utils/faith";
 import { useAppTheme } from "./ThemeProvider";
-import { bleedingColor, botanicalPeriodColor, OtherBleedingMarker } from "./CycleMarkers";
+import { bleedingColor, OtherBleedingMarker } from "./CycleMarkers";
 
 export { CalendarLegend, MoonDisc } from "./CalendarDayVisual";
 export { MonthNavigation } from "./CalendarMonthNavigation";
@@ -124,19 +121,15 @@ export function CalendarGrid({
             (!days[key] || pendingDays[key] || key > today);
           const observation = observations[key];
           const amount = observation?.kind === "menstrual" ? ({ spotting: 1, light: 2, normal: 3, heavy: 4 } as const)[observation.flow ?? "normal"] : undefined;
-          const fill =
-            kind === "menstrual" ? c.calendarPeriod : c.calendarFertile;
           const period = kind === "menstrual";
           const richPeriodShades = period && (name === "grace" || name === "sanctuary");
           const displayFill = period && estimated
             ? c.predictedPeriod
-            : period && amount === 1 && c.calendarSpotting
-              ? c.calendarSpotting
-              : richPeriodShades
-                ? botanicalPeriodColor(fill, amount)
-                : estimated
-                  ? mixColor(fill, c.calendarSurface, ovulationMarkerTint)
-                  : period && amount ? bleedingColor(amount, fill) : fill;
+            : period
+              ? amount || richPeriodShades
+                ? bleedingColor(amount ?? 3, c.calendarPeriodFlow)
+                : c.calendarPeriod
+              : estimated ? c.calendarEstimatedOvulation : c.calendarFertile;
           const phase = !kind && (datePicker || !inRange) ? phases[key] : undefined;
           const isToday = key === today;
           const historical = !!historicalBefore && key < historicalBefore;
@@ -221,16 +214,15 @@ export function CalendarGrid({
                   fill={
                     kind
                       ? historical && !estimated && kind === "ovulation"
-                        ? mixColor(displayFill, calendarMarkerColors.historical, ovulationMarkerTint)
+                        ? c.calendarHistoricalOvulation
                         : historical && period && !richPeriodShades && !estimated
-                          ? mixColor(displayFill, calendarMarkerColors.historical, 0.7)
+                          ? amount ? bleedingColor(amount, c.calendarHistoricalPeriodFlow) : c.calendarHistoricalPeriod
                           : displayFill
                       : phase === "luteal"
                         ? c.calendarLuteal
                         : c.calendarSurface
                   }
-                  surface={c.calendarSurface}
-                  border={c.calendarInk}
+                  moonColor={c.calendarLutealMoon}
                   selectedDateOutline={c.selectedDateOutline}
                   progress={lutealProgress[key]}
                 />
@@ -271,7 +263,7 @@ export function CalendarGrid({
                   {detailMarkers.length > 3 && <Text style={{ color: dateColor, fontSize: 9 }}>+{detailMarkers.length - 3}</Text>}
                   {!detailMarkers.length && week !== undefined && <Text style={{ color: dateColor, fontSize: 8 }}>W{week}</Text>}
                 </View> : null}
-                {other.bleeding && <OtherBleedingMarker bleeding={other.bleeding} red={c.todayPeriod} />}
+                {other.bleeding && <OtherBleedingMarker bleeding={other.bleeding} colors={c.otherBleedingFlow} />}
               </Pressable>
               {isToday && (
                 <View

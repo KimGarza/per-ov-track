@@ -53,14 +53,13 @@ test("month grid uses one ovulation flower, an explicit forecast outline, and no
   }).outputText, { exports, require(name) {
     if (name === "react/jsx-runtime") return require(name);
     if (name === "react-native") return { View: view, StyleSheet: { absoluteFill: {} } };
-    if (name === "@/utils/cycle") return { mixColor: (_, __, amount) => { assert.equal(amount, 0.35); return "#123456"; } };
     if (name === "./CycleMarkers") return {
       DropMarker: ({ outline, outlineWidth }) => React.createElement("i", { "data-outline": outline, "data-width": outlineWidth }),
       FlowerMarker: () => React.createElement("i", { "data-flower": true }),
     };
     return {};
   } });
-  const common = { selected: false, fill: "#ffe4e0", surface: "#fff", border: "#000",
+  const common = { selected: false, fill: "#ffe4e0", moonColor: "#123456", selectedDateOutline: "#000",
     predictedPeriodOutline: "#B65B72", predictedOutlineWidth: 1.3 };
   const markup = props => renderToStaticMarkup(React.createElement(exports.DayVisual, { ...common, ...props }));
   assert.match(markup({ kind: "menstrual", estimated: true }), /data-outline="#B65B72" data-width="1.3"/);
@@ -70,4 +69,8 @@ test("month grid uses one ovulation flower, an explicit forecast outline, and no
   assert.doesNotMatch(follicular, /border-color:/);
   assert.doesNotMatch(follicular, /background-color:/);
   assert.match(markup({ phase: "luteal", estimated: false }), /background-color:#123456/);
+  const selected = markup({ selected: true, estimated: false });
+  assert.match(selected, /border-radius:100px;border-width:2\.5px;border-color:#000;background-color:transparent/);
+  assert.doesNotMatch(selected, /background-color:(?!transparent)/);
+  assert.equal((markup({ selected: true, kind: "ovulation", estimated: false }).match(/data-flower=/g) ?? []).length, 1);
 });

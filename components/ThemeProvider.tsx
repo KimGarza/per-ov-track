@@ -1,4 +1,3 @@
-import { mixColor } from "@/utils/cycle";
 import { reportError } from "@/src/services/diagnostics";
 import {
   useMemo,
@@ -139,11 +138,7 @@ export function EntryTone({
             colors: {
               ...parent.theme.colors,
               ...entryMarkerTones[tone],
-              surface: mixColor(
-                parent.theme.colors.surface,
-                tone === "past" ? parent.theme.colors.roseWash : parent.theme.colors.border,
-                tone === "past" ? 0.3 : 0.22,
-              ),
+              surface: tone === "past" ? parent.theme.colors.entryPastSurface : parent.theme.colors.entryFutureSurface,
             },
           }
         : parent.theme,
