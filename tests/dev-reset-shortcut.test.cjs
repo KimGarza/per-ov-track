@@ -9,7 +9,7 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS } },
 ).outputText;
 
-function renderShortcut(platform, { allowed = true, focused = true } = {}) {
+function renderShortcut(platform, { allowed = true, focused = true, installedDevBillingPreview = false, releaseBuild = false } = {}) {
   const listeners = new Map();
   const state = [];
   let cursor = 0;
@@ -39,13 +39,13 @@ function renderShortcut(platform, { allowed = true, focused = true } = {}) {
       };
       if (name === 'react-native') return { Platform: { OS: platform } };
       if (name === 'expo-router') return { useIsFocused: () => focused };
-      if (name.endsWith('/developmentAccess')) return { canUseDevShortcuts: () => allowed };
+      if (name.endsWith('/developmentAccess')) return { canUseDevShortcuts: optIn => allowed && (!releaseBuild || optIn) };
       throw Error(name);
     },
   });
   function render() {
     cursor = 0;
-    return exports.useDevShortcut();
+    return exports.useDevShortcut(true, installedDevBillingPreview);
   }
   assert.equal(render().open, false);
   return { listeners, render, advance: millis => { now += millis; } };
@@ -89,6 +89,17 @@ test('mobile counts three taps on whitespace and ignores controls and swipes', (
   }
 });
 
+test('installed release dev billing preview receives three whitespace taps only when opted in', () => {
+  for (const platform of ['ios', 'android']) {
+    assert.deepEqual(Object.keys(renderShortcut(platform, { releaseBuild: true }).render().tapProps), []);
+    const app = renderShortcut(platform, { releaseBuild: true, installedDevBillingPreview: true });
+    const { onTouchStart, onTouchEnd } = app.render().tapProps;
+    const event = { target: 1, currentTarget: 1, nativeEvent: { touches: [{}], identifier: 0, pageX: 100, pageY: 100, timestamp: 100 } };
+    for (let i = 0; i < 3; i++) { onTouchStart(event); onTouchEnd(event); }
+    assert.equal(app.render().open, true);
+    assert.deepEqual(Object.keys(renderShortcut(platform, { allowed: false, releaseBuild: true, installedDevBillingPreview: true }).render().tapProps), []);
+  }
+});
 test('same-origin reset only invokes AWS for a verified local request and exact confirmation', async () => {
   const { Readable } = require('node:stream');
   const invocations = [];
