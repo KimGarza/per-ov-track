@@ -3,7 +3,7 @@ name: Queue EAS builds and submissions
 on:
   # push:
   #   branches:
-  #     # - dev
+  #     - dev
   #     # - stage
   #   paths:
   #     - '.github/workflows/dev-eas.yml'
@@ -21,7 +21,9 @@ on:
   #     - 'plugins/**'
   #     - 'src/**'
   #     - 'utils/**'
-  workflow_dispatch:
+  # workflow_dispatch:
+  # Disabled: no automatic or manual trigger. This inert reusable-workflow entry keeps YAML valid.
+  workflow_call:
 
 permissions:
   contents: read
@@ -32,7 +34,8 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/dev'
+    # if: github.ref == 'refs/heads/dev'
+    if: ${{ false }} # Deployment disabled; do not queue builds or submissions.
     strategy:
       matrix:
         include:
