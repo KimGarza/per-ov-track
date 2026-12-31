@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePanelNavigationGuard } from "./PanelNavigationGuard";
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   Pressable,
   Text,
@@ -24,6 +25,29 @@ import {
 } from "react-native";
 import { AuthField } from "./AuthFields";
 import { AccountPasswordReset } from "./PasswordReset";
+
+export function AccountDeletionDetails() {
+  const { styles: g } = useAppTheme();
+  return <View style={{ gap: 12 }}>
+    <Text style={g.body}>
+        Deletion removes your account, cycle and journal records, and database
+        support messages. A keyed identifier and original free-access deadline
+        remain for repeat-trial prevention. Delivered support email and backups
+        require separate processing. A minimal keyed refund-abuse restriction may also be retained.
+        Google Play renewal cancellation is requested automatically during in-app deletion;
+        Apple subscriptions must be canceled through Apple. Store refund requests remain separate.
+      </Text>
+      <Text style={g.body}>
+        If you used Sign in with Apple, you can also disconnect Crimson Rhythm
+        in your Apple Account settings after submitting the deletion request.
+      </Text>
+      <ActionButton variant="quiet" onPress={() => {
+        void Linking.openURL("https://support.apple.com/en-us/102571");
+      }}>
+        Apple instructions for disconnecting
+      </ActionButton>
+  </View>;
+}
 
 export const avatarChoices = [
   { id: "flower", icon: "✿" },
@@ -339,6 +363,7 @@ export function AccountContent({
           </Text>
           {!access?.previewPlan && (access?.subscriptionActive || access?.billingStore || access?.offlineMode || !access) &&
             <StoreBillingActions access={access} deletion disabled={busy || deleting} />}
+          <AccountDeletionDetails />
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: acknowledged }}
             disabled={busy || deleting} onPress={() => setAcknowledged(value => !value)}
             style={{ minHeight: 44, justifyContent: "center" }}>
@@ -354,15 +379,23 @@ export function AccountContent({
                   if (acknowledged && /^\d{8}$/.test(verificationCode.trim()))
                     void verifyDeletionCode(session.idToken);
                 }} />}
-              {codeSent && <ActionButton disabled={busy || !acknowledged || !/^\d{8}$/.test(verificationCode.trim())}
-                onPress={() => void verifyDeletionCode(session.idToken)}>Verify code</ActionButton>}
-              <ActionButton disabled={busy || !acknowledged} onPress={() => void verifyDeletion(
+              {codeSent ? (
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <Pressable accessibilityRole="button" disabled={busy || !acknowledged}
+                    style={[g.textAction, { flexShrink: 1 }]}
+                    onPress={() => void verifyDeletion(() => requestDeletionCode(session.idToken), "Couldn’t send a verification code. Please try again.")}>
+                    <Text style={[g.linkText, (busy || !acknowledged) && { opacity: theme.opacity.disabled }]}>Resend verification code</Text>
+                  </Pressable>
+                  <ActionButton disabled={busy || !acknowledged || !/^\d{8}$/.test(verificationCode.trim())}
+                    onPress={() => void verifyDeletionCode(session.idToken)} style={{ marginLeft: "auto" }}>Verify code</ActionButton>
+                </View>
+              ) : <ActionButton disabled={busy || !acknowledged} onPress={() => void verifyDeletion(
                 () => requestDeletionCode(session.idToken), "Couldn’t send a verification code. Please try again.",
-              )}>{codeSent ? "Resend verification code" : "Send verification code"}</ActionButton>
+              )} style={{ alignSelf: "flex-end" }}>Send verification code</ActionButton>}
             </>
           )}
           {session && deletionGrant && acknowledged && (
-            <ActionButton variant="danger" disabled={busy || deleting}
+            <ActionButton variant="danger" style={{ alignSelf: "flex-end" }} disabled={busy || deleting}
               onPress={() => void deleteAccount(session.idToken, deletionGrant)}>
               {deleting ? "Deleting account…" : "Confirm delete account"}
             </ActionButton>

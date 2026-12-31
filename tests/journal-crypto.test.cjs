@@ -6,7 +6,7 @@ const ts = require("typescript");
 const { randomUUID, randomBytes } = require("node:crypto");
 
 // Execute the real Expo Web AES implementation against Node's Web Crypto.
-function browserJournal(nativeStore) {
+function browserJournal(nativeStore, nativePlatform = "ios") {
   const cache = new Map();
   const expo = path.join(process.cwd(), "node_modules/expo-crypto/src/aes");
   const load = file => {
@@ -20,7 +20,7 @@ function browserJournal(nativeStore) {
       if (name.startsWith("@noble/")) return require(name);
       if (name === "expo") return { NativeModule: class {}, registerWebModule: C => new C() };
       if (name === "expo-modules-core") return { CodedError: Error };
-      if (name === "react-native") return { Platform: { OS: nativeStore ? "ios" : "web" } };
+      if (name === "react-native") return { Platform: { OS: nativeStore ? nativePlatform : "web" } };
       if (name === "expo-secure-store") return nativeStore ?? {
         setItemAsync() { throw Error("The web journal must not persist the key."); },
       };
@@ -29,7 +29,23 @@ function browserJournal(nativeStore) {
         randomUUID,
         getRandomBytesAsync: async n => Uint8Array.from(randomBytes(n)),
       };
-      const extension = name === "./ExpoCryptoAES" ? ".web.ts" : ".ts";
+      if (name === "@sonnetstationsolutions/expo-argon2") return {
+        Argon2Type: { Argon2id: 2 }, ARGON2_VERSION_13: 0x13,
+        async hashRaw(params) {
+          assert.equal(params.memory, 65536);
+          assert.equal(params.iterations, 3);
+          assert.equal(params.parallelism, 4);
+          assert.equal(params.hashLength, 32);
+          assert.equal(params.version, 0x13);
+          assert.equal(params.type, 2);
+          // Reference implementation stands in for the native bridge in Node CI.
+          const { argon2id } = require("@noble/hashes/argon2.js");
+          return argon2id(params.password, params.salt, { m: params.memory,
+            t: params.iterations, p: params.parallelism, dkLen: params.hashLength, version: params.version });
+        },
+      };
+      const extension = name === "./ExpoCryptoAES" ? ".web.ts" :
+        name === "./journalPasswordKdf" && nativeStore ? ".native.ts" : ".ts";
       return load(path.resolve(path.dirname(file), name + extension));
     }, module, module.exports);
     return module.exports;
@@ -158,4 +174,28 @@ test("journal setup and unlock report the real cryptographic stages without expo
   assert.ok(rows.some(row => row.label === "Decrypt password-protected vault" && row.state === "failed"));
   assert.ok(!JSON.stringify(rows).includes(password));
   assert.ok(!JSON.stringify(rows).includes(recovery));
+});
+
+
+test("Android and iOS KDF adapters use the existing web vault format, credentials and account binding", async () => {
+  const web = browserJournal();
+  const ios = browserJournal({}, "ios");
+  const android = browserJournal({}, "android");
+  const account = "cross-platform-fixture";
+  const password = "A long café 🔐 journal password";
+  const recovery = await web.newRecovery();
+  const { vault, key } = await web.makeDeviceVault(account, password, recovery);
+  const name = "journal:2026-12-30:1";
+  const page = await web.sealJournal(account, key, name, "cross-platform");
+  for (const client of [ios, android]) {
+    const unlocked = await client.unlockDevice(account, vault, password);
+    assert.equal(await client.openJournal(account, unlocked, name, page), "cross-platform");
+    await assert.rejects(client.unlockDevice("wrong-account", vault, password));
+    const recovered = await client.unlockDevice(account, vault, recovery, true);
+    assert.equal(await client.openJournal(account, recovered, name, page), "cross-platform");
+  }
+  const nativeRecovery = await android.newRecovery();
+  const nativeVault = await android.makeDeviceVault(account, password, nativeRecovery);
+  const webKey = await web.unlockDevice(account, nativeVault.vault, password);
+  assert.equal(await webKey.key.encoded("hex"), await nativeVault.key.key.encoded("hex"));
 });

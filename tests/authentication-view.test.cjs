@@ -134,7 +134,10 @@ test("signin, verification and password recovery expose the appropriate dedicate
       assert.ok(code >= 0 && code < resend && resend < submit, mode);
     }
     if (mode === "signin") assert.doesNotMatch(html, /Resend email verification code/);
-    if (mode === "reset") assert.doesNotMatch(html, /aria-label="(?:New password|Confirm password)"/);
+    if (mode === "reset") {
+      assert.doesNotMatch(html, /aria-label="(?:New password|Confirm password)"/);
+      assert.match(html, /If an account exists for this email/);
+    }
     if (mode === "signin") {
       assert.doesNotMatch(html, /role="checkbox"|Terms and Conditions/i);
       assert.match(html, /Consumer Health Data Privacy Policy/);

@@ -168,7 +168,7 @@ export function PasswordReset({ email, token, visible = true, codeInitiallySent 
       <Text style={styles.caption}>
         {stage === "send" ? "Request a code for your email sign-in."
           : stage === "verify" ? (token ? "Enter the verification code from your email."
-            : "If this email can reset a password, we’ll send a code. Enter it here.")
+            : "If an account exists for this email, you’ll receive a verification code. Enter it here.")
           : "Choose and confirm a new password."}
       </Text>
       {!!error && <AuthErrorNotice>{error}</AuthErrorNotice>}
