@@ -1,7 +1,7 @@
 import { ScrollView, Text, Linking, View } from 'react-native';
 import { SurfacePage, backToPreviousScreen } from '@/components/SurfacePage';
 import { useCallback, useRef } from 'react';
-import { AccountContent } from '@/components/AccountContent';
+import { AccountContent, AccountDeletionDetails } from '@/components/AccountContent';
 import { PanelNavigationGuard } from '@/components/PanelNavigationGuard';
 import { ModalCloseButton } from '@/components/ModalCloseButton';
 import { ActionButton } from '@/components/ActionButton';
@@ -45,25 +45,10 @@ export default function DeleteAccount() {
       {canDelete && (
         <AccountContent section="delete-account" onNavigate={() => {}} />
       )}
-      <Text style={g.body}>
-        Deletion removes your account, cycle and journal records, and database
-        support messages. A keyed identifier and original free-access deadline
-        remain for repeat-trial prevention. Delivered support email and backups
-        require separate processing. A minimal keyed refund-abuse restriction may also be retained.
-        Google Play renewal cancellation is requested automatically during in-app deletion;
-        Apple subscriptions must be canceled through Apple. Store refund requests remain separate.
-      </Text>
-      <Text style={g.body}>
-        If you used Sign in with Apple, you can also disconnect Crimson Rhythm
-        in your Apple Account settings after submitting the deletion request.
-      </Text>
-      <ActionButton variant="quiet" onPress={() => {
-        void Linking.openURL("https://support.apple.com/en-us/102571");
-      }}>
-        Apple instructions for disconnecting
-      </ActionButton>
+      {!canDelete && <AccountDeletionDetails />}
     </ScrollView>
     </SurfacePage>
     </PanelNavigationGuard.Provider>
   );
 }
+

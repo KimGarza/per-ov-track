@@ -1,4 +1,4 @@
-import { argon2idAsync } from "@noble/hashes/argon2.js";
+import { deriveJournalPasswordKey } from "./journalPasswordKdf";
 import { getRandomBytesAsync, randomUUID, AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -100,10 +100,12 @@ export const newRecovery = async () => hex(await getRandomBytesAsync(32)).match(
 async function passwordKey(password: string, vault: DeviceVault, trace?: JournalTrace) {
   if (vault.kdf !== "argon2id-64m-t3-p4" || !/^[a-f0-9]{32}$/.test(vault.salt)) throw Error("Invalid key settings");
   const salt = Uint8Array.from(vault.salt.match(/../g)!, pair => parseInt(pair, 16));
-  const bytes = await journalStep(trace, "Derive Argon2id password key (64 MiB)", progress => argon2idAsync(encoder.encode(password), salt, {
-    m: 65536, t: 3, p: 4, dkLen: 32, asyncTick: 8,
-    ...(trace?.enabled ? { onProgress: progress } : {}),
-  }));
+  const passwordBytes = encoder.encode(password);
+  let bytes: Uint8Array;
+  try {
+    bytes = await journalStep(trace, "Derive Argon2id password key (64 MiB)", progress =>
+      deriveJournalPasswordKey(passwordBytes, salt, trace?.enabled ? progress : undefined));
+  } finally { passwordBytes.fill(0); }
   try { return await journalStep(trace, "Import derived AES key", () => AESEncryptionKey.import(bytes)); }
   finally { bytes.fill(0); }
 }
@@ -184,3 +186,4 @@ export async function makeDeviceVault(account: string, password: string, recover
   });
   return { key, vault };
 }
+

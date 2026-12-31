@@ -25,6 +25,7 @@ test('all prepared topics contain five distinct real catalog verses', () => {
 test('daily verses are unique and assigned to calendar dates', () => {
   assert.equal(dailyVerse('2026-10-14').id, dailyVerse('2026-10-14').id);
   assert.equal(dailyVerse('2026-12-25').reference, 'Luke 2:11');
+  assert.equal(christianDays(2026)['2026-12-25'].icon, '✝');
   assert.equal(christianDays(2027)['2027-03-28'].name, 'Easter Sunday');
   assert.equal(christianDays(2028)['2028-04-16'].name, 'Easter Sunday');
   const readings = Array.from({ length: 366 }, (_, index) => {
