@@ -88,7 +88,7 @@ export default function TermsConsent() {
           <ActionButton variant="quiet" disabled={busy} onPress={() => router.push("/account")}>
             My Account &amp; Privacy
           </ActionButton>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.spacing.sm }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: termsUpdateRequired ? "flex-end" : "space-between", gap: theme.spacing.sm }}>
           <ActionButton
             disabled={busy}
             onPress={() => {
@@ -126,3 +126,4 @@ export default function TermsConsent() {
     </SafeAreaView>
   );
 }
+

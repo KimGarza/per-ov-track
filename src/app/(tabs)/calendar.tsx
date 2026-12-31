@@ -165,7 +165,6 @@ export default function HomeScreen() {
     ? [cycle.start, cycle.through].map(day => parseDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })).join(" – ")
       + (cycle.expected ? " · estimated" : "")
     : undefined;
-  const monthsAhead = (month.getFullYear() - todayDate.getFullYear()) * 12 + month.getMonth() - todayDate.getMonth();
   const cardWidth = Math.min(viewport.width, theme.layout.maxWidth) - theme.spacing.sm * 2;
   const compactHeader = cardWidth < 400;
   const calendarHeaderInset = theme.spacing.lg;
@@ -177,19 +176,19 @@ export default function HomeScreen() {
       <SymbolView name={{ ios: "arrow.uturn.backward", android: "today", web: "today" }} size={24} tintColor={theme.colors.rose} />
     </Pressable>
   );
-  const calendarHeader = (
+  const renderCalendarHeader = (pageMonth = month) => (
     <>
       <MonthNavigation
-        month={month}
+        month={pageMonth}
         onChange={changeMonth}
         navigation={view === "cycle" ? {
           unit: "cycle", title: cycleTitle, subtitle: cycleSubtitle,
           previous: cycle?.previous ? () => moveCycle(cycle.previous!) : !cycle && previousAvailableCycle ? () => moveCycle(previousAvailableCycle.start) : undefined,
           next: cycle?.next ? () => moveCycle(cycle.next!) : !cycle && nextAvailableCycle ? () => moveCycle(nextAvailableCycle.start) : undefined,
         } : {
-          unit: "month", title: month.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-          previous: previousMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)) : undefined,
-          next: dateKey(month).slice(0, 7) + "-01" < lastMonth ? () => changeMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)) : undefined,
+          unit: "month", title: pageMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+          previous: dateKey(new Date(pageMonth.getFullYear(), pageMonth.getMonth() - 1, 1)) >= historyStart ? () => changeMonth(new Date(pageMonth.getFullYear(), pageMonth.getMonth() - 1, 1)) : undefined,
+          next: dateKey(pageMonth).slice(0, 7) + "-01" < lastMonth ? () => changeMonth(new Date(pageMonth.getFullYear(), pageMonth.getMonth() + 1, 1)) : undefined,
         }}
         headerActions={{
           compact: compactHeader,
@@ -198,7 +197,7 @@ export default function HomeScreen() {
           titleInset,
           notice: schedule.mode === "pending" || schedule.mode === "pregnancy" || schedule.mode === "postpartum"
             ? <Text style={[g.caption, s.headerNotice]}>Pregnancy tracking · Cycle predictions paused</Text>
-            : view === "month" && !monthHasCycleData(data, schedule, month)
+            : view === "month" && !monthHasCycleData(data, schedule, pageMonth)
               ? <Text style={[g.caption, s.headerNotice]}>No logged cycles</Text> : undefined,
           leading: (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -223,7 +222,7 @@ export default function HomeScreen() {
           ),
         }}
       />
-      {schedule.enabled && !!schedule.first && (schedule.stale || monthsAhead >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
+      {schedule.enabled && !!schedule.first && (schedule.stale || ((pageMonth.getFullYear() - todayDate.getFullYear()) * 12 + pageMonth.getMonth() - todayDate.getMonth()) >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate without recent logs or farther ahead.</Text>
       )}
     </>
@@ -241,6 +240,20 @@ export default function HomeScreen() {
       onBlankPress={active ? () => setJumpOpen(true) : undefined}
     />;
   };
+  const renderMonthCard = (date: Date, active = false) => (
+    <View style={[g.card, g.framedCard, s.calendar, { marginHorizontal: 0 }]}>
+      <VelvetSurface rounded />
+      {/* Calendar outer frame remains intentionally disabled. */}
+      <CalendarArtwork />
+      {calendarMoonlight}
+      <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
+        {renderCalendarHeader(date)}
+        <View style={s.gridContent}>{renderMonthGrid(date, active)}</View>
+        <OrnamentalDivider />
+        <CalendarLegend />
+      </View>
+    </View>
+  );
   return (
     <SafeAreaView style={g.screen} edges={["top"]}>
       {name !== "grace" && <FaithBackdrop />}
@@ -300,33 +313,20 @@ export default function HomeScreen() {
                   dispatchView({ type: "select", value: option });
                 }} />}
               {view === "month" ? (
-                <View style={[g.card, g.framedCard, s.calendar]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
-                  <VelvetSurface rounded />
-                  {/* Calendar outer frame. Restore this contour to bring back the double border.
-                  <CardContour strengthened />
-                  */}
-                  <CalendarArtwork />
-                  {calendarMoonlight}
-                  <View style={[s.calendarContent, { pointerEvents: "box-none" }]}>
-                    {calendarHeader}
-                    <View style={s.gridContent}>
-                      <CalendarSwipeArea page={dateKey(month)}
-                        previous={previousMonth && renderMonthGrid(previousPage)}
-                        next={dateKey(nextPage) <= lastMonth && renderMonthGrid(nextPage)}
-                        onPrevious={() => changeMonth(previousPage)} onNext={() => changeMonth(nextPage)}>
-                        {renderMonthGrid(month, true)}
-                      </CalendarSwipeArea>
-                    </View>
-                    <OrnamentalDivider />
-                    <CalendarLegend />
-                  </View>
+                <View style={{ marginHorizontal: s.calendar.marginHorizontal }} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
+                  <CalendarSwipeArea page={dateKey(month)}
+                    previous={previousMonth && renderMonthCard(previousPage)}
+                    next={dateKey(nextPage) <= lastMonth && renderMonthCard(nextPage)}
+                    onPrevious={() => changeMonth(previousPage)} onNext={() => changeMonth(nextPage)}>
+                    {renderMonthCard(month, true)}
+                  </CalendarSwipeArea>
                 </View>
               ) : (
                 <View style={[g.card, g.framedCard, s.agenda]} onLayout={name === "sanctuary" ? onCalendarLayout : undefined}>
                   <VelvetSurface rounded />
                   <CardContour strengthened />
                   {calendarMoonlight}
-                  {calendarHeader}
+                  {renderCalendarHeader()}
                   <CalendarAgenda mode={view} focus={view === "cycle" ? parseDate(cycle?.start ?? today) : month} today={today} data={data} settings={onboarding} schedule={schedule} pregnancyMarkers={pregnancyDatesByDay} onSelect={openDay} onLongSelect={longSelect} />
                 </View>
               )}
@@ -374,3 +374,4 @@ export default function HomeScreen() {
     </SafeAreaView>
   );
 }
+
