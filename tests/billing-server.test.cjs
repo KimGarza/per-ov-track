@@ -108,3 +108,15 @@ test('refund and account-deletion renewal policies recognize only approved Googl
     assert.equal(cancels, expected);
   }
 });
+
+test('nonproduction verification accepts both genuine and test purchases without changing production isolation', async () => {
+  for (const store of ['play_store', 'app_store']) for (const sandbox of [true, false]) {
+    const body = response({ store, is_sandbox: sandbox });
+    const result = await status(body, { allowSandbox: true });
+    assert.equal(result.active, true);
+    assert.equal(result.sandbox, sandbox);
+    assert.equal((await status(body)).active, !sandbox);
+  }
+  assert.equal((await status(response({ store: 'test_store' }), { allowSandbox: true })).active, true);
+  assert.equal((await status(response({ refunded_at: '2026-11-14' }), { allowSandbox: true })).active, false);
+});
