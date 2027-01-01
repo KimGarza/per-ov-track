@@ -42,7 +42,7 @@ export function CycleOptions({ kind, flow = 'normal', mucus, onFlow, onMucus, di
               >
                 <View style={[g.iconHighlight, selected && [g.filledSelection, { borderRadius: theme.radius.sm }]]}>
                   <View style={{ opacity: flowShades[value] }}>
-                    <DropMarker color={theme.colors.todayPeriod} size={26} />
+                    <DropMarker color={theme.colors.checkInBleedingAccent} size={26} />
                   </View>
                 </View>
                 <Text style={[g.tagText, { textTransform: 'capitalize' }]}>{value}</Text>
