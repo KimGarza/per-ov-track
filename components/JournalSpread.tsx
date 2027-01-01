@@ -72,7 +72,8 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
 }) {
   const [viewportWidth, setViewportWidth] = useState(0);
   const width = compact ? viewportWidth * 2 : viewportWidth;
-  const [side, setSide] = useState<0 | 1>(focusedSide);
+  const [selection, setSelection] = useState<{ requested: 0 | 1; side: 0 | 1 }>({ requested: focusedSide, side: focusedSide });
+  const side = selection.requested === focusedSide ? selection.side : focusedSide;
   const [pan] = useState(() => new Animated.Value(0));
   const filterId = "journal-tint-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { openBook, turnSheets } = journalArtwork[themeName];
@@ -129,15 +130,16 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
     if (direction < 0 ? canGoBack : canGoNext) onTurn(direction, play);
   }, [canGoBack, canGoNext, onTurn, play]);
   const snap = useCallback((next: 0 | 1) => {
-    setSide(next);
-    if (reduce) pan.setValue(-next * viewportWidth);
-    else Animated.timing(pan, { toValue: -next * viewportWidth, duration: 210, useNativeDriver: true }).start();
+    setSelection({ requested: focusedSide, side: next });
     onFocusSide?.(next);
-  }, [pan, viewportWidth, onFocusSide, reduce]);
+  }, [focusedSide, onFocusSide]);
   useEffect(() => {
-    setSide(focusedSide);
-    pan.setValue(compact ? -focusedSide * viewportWidth : 0);
-  }, [compact, focusedSide, pan, viewportWidth]);
+    const target = compact ? -side * viewportWidth : 0;
+    if (reduce) { pan.setValue(target); return; }
+    const animation = Animated.timing(pan, { toValue: target, duration: 210, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [compact, side, pan, viewportWidth, reduce]);
   const move = useCallback((direction: number) => {
     if (compact && ((direction > 0 && side === 0) || (direction < 0 && side === 1))) {
       if (panEnabled) snap(direction > 0 ? 1 : 0);
