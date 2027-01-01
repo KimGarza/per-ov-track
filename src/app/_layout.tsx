@@ -136,7 +136,7 @@ function RootLayoutNav() {
       <StatusBar style={theme.statusBar} />
       <View style={{ flex: 1 }}>
         {textured && <FaithBackdrop />}
-        <Stack screenOptions={{ headerShown: false, ...(textured ? { contentStyle: { backgroundColor: "transparent" } } : {}) }}>
+        <Stack screenOptions={{ headerShown: false, orientation: "portrait", ...(textured ? { contentStyle: { backgroundColor: "transparent" } } : {}) }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="delete-data" options={{ title: "Delete your data" }} />
           <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
@@ -147,7 +147,7 @@ function RootLayoutNav() {
             options={{ title: "Account deletion" }}
           />
           <Stack.Protected guard={accountReady && canEnter} redirectTo={destination}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, orientation: "default" }} />
             <Stack.Screen
               name="cloud-check"
               options={{ title: "Cloud connection test" }}

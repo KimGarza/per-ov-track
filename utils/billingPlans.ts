@@ -1,12 +1,12 @@
 import type { PurchasesPackage } from 'react-native-purchases';
 
 export const subscriptionPlans = [
-  { id: 'monthly', title: 'Monthly', price: '$1.99', period: 'month', amount: 1.99, type: 'MONTHLY' },
-  { id: 'annual', title: 'Annual', price: '$20', period: 'year', amount: 20, type: 'ANNUAL' },
+  { id: 'monthly', title: 'Monthly', price: '$2.99', period: 'month', amount: 2.99, type: 'MONTHLY' },
+  { id: 'annual', title: 'Annual', price: '$19.99', period: 'year', amount: 19.99, type: 'ANNUAL' },
 ] as const;
 
 type SubscriptionPlan = Omit<typeof subscriptionPlans[number], 'price' | 'amount'> & {
-  price: string; amount: number; productId: string | null;
+  price: string; amount: number; productId: string | null; catalogAmount: number;
 };
 type TestMode = 'test-store' | 'store-sandbox' | 'session-preview' | null;
 
@@ -14,24 +14,26 @@ type TestMode = 'test-store' | 'store-sandbox' | 'session-preview' | null;
 // RevenueCat offering. Google Play base plans share a subscription ID, so
 // removing the suffix would prevent us from distinguishing the two plans.
 const storeProducts = {
-  android: { monthly: { id: 'crimson_rhythm_access:monthly', amount: 2 }, annual: { id: 'crimson_rhythm_access:yearly', amount: 20 } },
-  ios: { monthly: { id: 'crimson_monthly', amount: 1.99 }, annual: { id: 'crimson_yearly', amount: 19.99 } },
-  test: { monthly: { id: 'subscription_monthly_no_trial', amount: 2 }, annual: { id: 'yearly_subscription_no_trial', amount: 20 } },
+  android: { monthly: 'crimson_rhythm_access:monthly', annual: 'crimson_rhythm_access:yearly' },
+  ios: { monthly: 'crimson_monthly', annual: 'crimson_yearly' },
+  test: { monthly: 'subscription_monthly_no_trial', annual: 'yearly_subscription_no_trial' },
 } as const;
+
+// These amounts are for validating the existing, non-charging Test Store only.
+const testCatalogAmounts = { monthly: 2, annual: 20 } as const;
 
 export function plansForPlatform(platform: string, testMode: TestMode = null): SubscriptionPlan[] {
   const products = platform === 'android' || platform === 'ios'
     ? storeProducts[testMode === 'test-store' ? 'test' : platform]
     : null;
   return subscriptionPlans.map(plan => {
-    const product = products?.[plan.id];
-    const amount = product?.amount ?? plan.amount;
-    return { ...plan, productId: product?.id ?? null, amount, price: '$' + amount.toFixed(2).replace(/\.00$/, '') };
+    return { ...plan, productId: products?.[plan.id] ?? null,
+      catalogAmount: testMode === 'test-store' ? testCatalogAmounts[plan.id] : plan.amount };
   });
 }
 
 function priceMatches(item: PurchasesPackage, plan: SubscriptionPlan) {
-  return item.product.currencyCode !== 'USD' || Math.abs(item.product.price - plan.amount) < 0.005;
+  return item.product.currencyCode !== 'USD' || Math.abs(item.product.price - plan.catalogAmount) < 0.005;
 }
 
 export function packageForPlan(packages: PurchasesPackage[], plan: SubscriptionPlan) {
@@ -43,7 +45,7 @@ export function packageForPlan(packages: PurchasesPackage[], plan: SubscriptionP
 export function planUnavailableReasons(packages: PurchasesPackage[], plan: SubscriptionPlan): string[] {
   if (packageForPlan(packages, plan)) return [];
   if (!plan.productId) return ['No purchase product is configured for this platform.'];
-  const expected = `Expected ${plan.productId} · ${plan.type} · USD ${plan.amount.toFixed(2)}.`;
+  const expected = `Expected ${plan.productId} · ${plan.type} · USD ${plan.catalogAmount.toFixed(2)}.`;
   if (!packages.length) return ['No packages returned by the current RevenueCat offering.', expected];
   const matching = packages.filter(item => item.product.identifier === plan.productId);
   const reasons = [expected];
