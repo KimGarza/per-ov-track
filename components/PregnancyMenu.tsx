@@ -285,7 +285,7 @@ function PregnancyReportMenu(props: PregnancyMenuProps & {
 
         </>}
         {((!editingReport || closed) && (visibleLateDays.some(date => !reportMode || date === day) || visibleTests.length > 0 || statusEvents.length > 0)) && (
-          <View style={[g.card, { borderRadius: theme.radius.sm, gap: 2 }]}>
+          <View testID="pregnancy-log-history" style={g.pregnancyLog}>
             {[
               ...visibleLateDays.filter(date => !reportMode || date === day).map(date => ({
                 date, title: "Late period", edit: undefined, eventIndex: undefined, pregnant: false, detail: savedReport ? [
