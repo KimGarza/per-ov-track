@@ -9,8 +9,6 @@ test("calendar cards use a spaced stride and keep the destination in place until
   const events = {};
   let springConfig, complete;
   let changes = 0;
-  let refIndex = 0;
-  const refs = [];
   let stateIndex = 0;
   const animated = { value: 0, setValue(value) { this.value = value; }, stopAnimation() {} };
   const Pan = () => {
@@ -24,8 +22,7 @@ test("calendar cards use a spaced stride and keep the destination in place until
   }).outputText, { exports, require(name) {
     if (name === "react/jsx-runtime") return require(name);
     if (name === "react") return {
-      useState: () => [stateIndex++ === 0 ? 360 : animated, () => {}],
-      useRef: initial => refs[refIndex++] ?? (refs[refIndex - 1] = { current: initial }),
+      useState: initial => { const i = stateIndex++; return [i === 0 ? 360 : i === 1 ? animated : initial(), () => {}]; },
       useLayoutEffect: fn => fn(), useMemo: fn => fn(),
     };
     if (name === "react-native") return { Platform: { OS: "android" }, View: "view",

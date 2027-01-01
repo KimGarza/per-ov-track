@@ -47,7 +47,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   journal: Journal; onClose: () => void; onUnlockAttempt: () => void; onUnlockFailed: () => void; animating: boolean;
 }) {
   const testing = useDevShortcut(true, true);
-  const { styles: g, theme, name } = useAppTheme();
+  const { styles: g, name } = useAppTheme();
   const window = useWindowDimensions();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height });
   const width = journalPaperWidth(viewport.width, viewport.height);
