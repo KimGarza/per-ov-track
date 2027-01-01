@@ -124,11 +124,6 @@ export default function HomeScreen() {
     ? cycleTimeline(data, onboarding, today, parseDate(editor.day), schedule)
     : timeline;
   const [jumpOpen, setJumpOpen] = useState(false);
-  const rows = Math.ceil(
-    (month.getDay() +
-      new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) /
-      7,
-  );
   const calendarHeight = Math.min(
     viewport.height * 0.75,
     viewport.height - theme.calendar.headerHeight - theme.spacing.lg,
@@ -137,7 +132,7 @@ export default function HomeScreen() {
     theme.calendar.minRowHeight,
     Math.min(
       viewport.width < 400 ? 54 : viewport.width < 545 ? 62 : theme.calendar.maxRowHeight,
-      Math.floor((calendarHeight - theme.calendar.chromeHeight) / rows),
+      Math.floor((calendarHeight - theme.calendar.chromeHeight) / 6),
     ),
   );
   const openDay = (day: string, field?: keyof JournalEntry) => {
@@ -176,6 +171,9 @@ export default function HomeScreen() {
       <SymbolView name={{ ios: "arrow.uturn.backward", android: "today", web: "today" }} size={24} tintColor={theme.colors.rose} />
     </Pressable>
   );
+  const showPredictionNotice = (pageMonth: Date) => schedule.enabled && !!schedule.first &&
+    (schedule.stale || ((pageMonth.getFullYear() - todayDate.getFullYear()) * 12 + pageMonth.getMonth() - todayDate.getMonth()) >= 3 ||
+      view === "cycle" && !!cycle && cycle.start > today);
   const renderCalendarHeader = (pageMonth = month) => (
     <>
       <MonthNavigation
@@ -198,7 +196,7 @@ export default function HomeScreen() {
           notice: schedule.mode === "pending" || schedule.mode === "pregnancy" || schedule.mode === "postpartum"
             ? <Text style={[g.caption, s.headerNotice]}>Pregnancy tracking · Cycle predictions paused</Text>
             : view === "month" && !monthHasCycleData(data, schedule, pageMonth)
-              ? <Text style={[g.caption, s.headerNotice]}>No logged cycles</Text> : undefined,
+              ? <Text numberOfLines={2} style={[g.caption, s.headerNotice]}>No logged cycles</Text> : undefined,
           leading: (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Jump to date" onPress={() => setJumpOpen(true)} style={s.calendarIcon}>
@@ -222,7 +220,12 @@ export default function HomeScreen() {
           ),
         }}
       />
-      {schedule.enabled && !!schedule.first && (schedule.stale || ((pageMonth.getFullYear() - todayDate.getFullYear()) * 12 + pageMonth.getMonth() - todayDate.getMonth()) >= 3 || view === "cycle" && !!cycle && cycle.start > today) && (
+      {view === "month" && schedule.enabled && !!schedule.first ? (
+        <Text accessible={showPredictionNotice(pageMonth)} aria-hidden={!showPredictionNotice(pageMonth)}
+          style={[g.caption, s.predictionNotice, !showPredictionNotice(pageMonth) && { opacity: 0 }]}>
+          Predictions may be less accurate without recent logs or farther ahead.
+        </Text>
+      ) : showPredictionNotice(pageMonth) && (
         <Text style={[g.caption, s.predictionNotice]}>Predictions may be less accurate without recent logs or farther ahead.</Text>
       )}
     </>
@@ -235,7 +238,7 @@ export default function HomeScreen() {
       month={date} today={today} days={data.days} predictedDays={pageTimeline.predicted}
       pendingDays={data.pendingDays} phaseDays={pageTimeline.phases} lutealProgress={pageTimeline.lutealProgress}
       pregnancyMarkers={pregnancyDatesByDay} pregnancyWeek={day => pregnancyWeek(onboarding, day)}
-      observations={data.observations} selected={active ? selected : undefined} rowHeight={rowHeight}
+      observations={data.observations} selected={active ? selected : undefined} rowHeight={rowHeight} fixedMonthHeight
       historicalBefore={pageTimeline.anchor} onSelect={openDay} onLongSelect={active ? longSelect : undefined}
       onBlankPress={active ? () => setJumpOpen(true) : undefined}
     />;

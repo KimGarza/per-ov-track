@@ -161,7 +161,7 @@ function AboutCrimsonRhythm({ onDismiss }: { onDismiss: () => void }) {
       <View style={{ alignSelf: 'flex-end' }}><ModalCloseButton label="Close welcome" onPress={dismiss} /></View>
       <Text accessibilityRole="header" style={g.heading}>Welcome to Crimson Rhythm ♡</Text>
       <Text style={g.body}>Simple period tracking with a little 2010s charm.</Text>
-      <Text style={g.body}>A cute calendar, a monthly plan around $2, and reminders only if you turn them on.</Text>
+      <Text style={g.body}>A cute calendar, a $2.99 monthly plan, and reminders only if you turn them on.</Text>
       <Text style={g.body}>More themes to come! Feedback welcome.</Text>
       <ActionButton variant="primary" onPress={dismiss}>Continue</ActionButton>
     </Animated.View>

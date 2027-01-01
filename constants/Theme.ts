@@ -55,7 +55,7 @@ export const themes = {
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
     viewOptions: { border: '#cd8679', text: '#4a101d', selected: '#de9090', action: '#470e0b', actionBorder: '#D99D90' },
     authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#b47064', cycleDataButtonFill: '#eeaa9e', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
-    background: '#f6a5a4', surface: '#ffbaba', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffbaba', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
+    background: '#f6a5a4', surface: '#ffcfcf', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffbaba', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#c4c4c4',
     calendarPeriod: 'rgb(189, 44, 63)', predictedPeriod: '#ffa8b2', predictedPeriodOutline: '#B65B72', calendarFertile: '#70b382', fertileMucusOutline: '#395a42', calendarInk: '#4a0e0a', selectedDateOutline: '#692230', today: '#9A763A', checkInBleedingAccent: '#6E2635', overlay: '#422E2866',
     onBackground: '#280005', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',

@@ -6,7 +6,7 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-const theme = { colors: { surface: "#ffbcbc", border: "#aa8888", text: "#4a101d", onBackground: "#280005" } };
+const theme = { colors: { surface: "#ffbcbc", border: "#aa8888", text: "#4a101d", onBackground: "#280005", primaryAction: "#a51b37", primaryActionText: "#fff7f0" } };
 const view = ({ children, style }) => {
   const s = Object.assign({}, ...[style].flat());
   return React.createElement("div", {
@@ -29,6 +29,7 @@ function load(path) {
     if (name === "react-native-svg") return { default: view, Path: view };
     if (name === "./JournalField") return { JournalField: view, journalPlaceholderInk: "#825f58" };
     if (name === "./JournalLettering") return { JournalLettering: view };
+    if (name === "./JournalSpread") return { bookRatio: 1188 / 780 };
     if (name === "./JournalTools") return { diaryFont: () => "Kalam", diaryInk: { text: "#4a101d" } };
     if (name === "./OptionPopover") return { OptionPopover: view };
     if (name === "@/server/api/sync-rules.mjs") return { journalLimits: {} };
@@ -51,24 +52,25 @@ test("desktop toolbar spans the row while mobile retains two full-width groups",
   assert.equal((mobile.match(/data-justify="space-between" data-width="100%"/g) ?? []).length, 2);
 });
 
-test("external journal actions align with the edited page and retain save/discard callbacks", () => {
+test("external journal actions always align left with labeled buttons and retain callbacks", () => {
   const { JournalPageEditActions } = load("components/JournalPage.tsx");
   const events = [];
-  for (const right of [false, true]) {
-    const element = JournalPageEditActions({ right, disabled: false, inset: 8,
+  for (let page = 0; page < 2; page++) {
+    const element = JournalPageEditActions({ disabled: false, inset: 8,
       onSave: () => events.push("save"), onDiscard: () => events.push("discard") });
-    assert.equal(element.props.style.justifyContent, right ? "flex-end" : "flex-start");
+    assert.equal(element.props.style.justifyContent, "flex-start");
     const [save, discard] = element.props.children;
     assert.equal(save.props.accessibilityLabel, "Save journal entry");
     assert.equal(discard.props.accessibilityLabel, "Discard journal changes");
-    assert.equal(save.props.children.props.size, 25);
+    assert.equal(save.props.children.props.children, "Save");
+    assert.equal(discard.props.children.props.children, "Discard");
     assert.equal(discard.props.children.props.style.color, theme.colors.onBackground);
     assert.equal(save.props.disabled, false);
     save.props.onPress();
     discard.props.onPress();
   }
   assert.deepEqual(events, ["save", "discard", "save", "discard"]);
-  const disabled = JournalPageEditActions({ right: false, disabled: true, inset: 8, onSave() {}, onDiscard() {} });
+  const disabled = JournalPageEditActions({ disabled: true, inset: 8, onSave() {}, onDiscard() {} });
   assert.ok(disabled.props.children.every(child => child.props.disabled));
 });
 
@@ -81,4 +83,19 @@ test("themed open journal artwork uses statically required WebP files", () => {
     assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
   }
+});
+
+test("journal geometry keeps a two-page spread in landscape and compact panning in portrait", () => {
+  const { journalPaperWidth, journalIsCompact, journalTopGap } = load("components/JournalHeader.tsx");
+  assert.equal(journalIsCompact(390), true);
+  assert.equal(journalIsCompact(844), false);
+  assert.equal(journalIsCompact(620), false);
+  assert.equal(journalIsCompact(768), false);
+  for (const [width, height] of [[320, 600], [390, 844], [844, 390], [1024, 768]]) {
+    assert.ok(journalPaperWidth(width, height) < width);
+    assert.ok(journalTopGap(height) >= 18);
+  }
+  const route = readFileSync("src/app/(tabs)/_layout.tsx", "utf8");
+  assert.match(route, /name="journal" options=\{\{ animation: "none", orientation: "default"/);
+  assert.match(route, /orientation: "portrait"/);
 });

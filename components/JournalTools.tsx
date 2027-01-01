@@ -45,18 +45,18 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
   const open = (slot: MenuSlot) => anchors.current[slot]?.measureInWindow((x, y, width, height) =>
     setMenu({ slot, anchor: { x, y, width, height } }));
   return <View style={{ flex: 1, minWidth: 0 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: compact ? "wrap" : "nowrap", paddingHorizontal: 4, paddingVertical: 2, justifyContent: "space-between", columnGap: compact ? 0 : 8, borderWidth: 1, borderRadius: 10,
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: compact ? "wrap" : "nowrap", paddingHorizontal: compact ? 6 : 10, paddingVertical: 2, justifyContent: "space-between", columnGap: compact ? 0 : 8, borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, flex: compact ? undefined : 1.5, justifyContent: "space-between" }}>
       {tools.map(({ slot, label }, index) => (
-        <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
+        <View key={slot} style={{ flex: slot === "font" ? 0.85 : 1.1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
           {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
           <Pressable ref={node => { anchors.current[slot] = node; }} accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
             accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
             onPress={() => open(slot)}
-            style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 4,
-              minHeight: 44, paddingHorizontal: compact ? 2 : 6 }}>
-            <Text style={[g.label, { fontSize: compact ? 11 : 13 }]}>{label}</Text>
+            style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: compact ? 0 : 3,
+              minHeight: 44, paddingHorizontal: compact ? 1 : 3 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[g.label, { flexShrink: 1, fontSize: compact ? 11 : 13 }]}>{label}</Text>
             {slot === "font" ? <Text style={[g.label, { fontSize: 15, fontFamily: diaryFont(value.font) }]}>Aa</Text>
               : <View style={{
                 width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,

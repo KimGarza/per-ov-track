@@ -1,9 +1,11 @@
-import { Image } from "react-native";
+import { Image, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 export function PregnancyIcon({ color, size = 23 }: { color: string; size?: number }) {
-  return <Image accessible={false} source={require("../assets/images/pregnancy/tracker.png")}
-    resizeMode="contain" style={{ width: size, height: size, tintColor: color }} />;
+  return <View accessible={false} style={{ width: size, height: size, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
+    <Image accessible={false} source={require("../assets/images/pregnancy/tracker-new.webp")}
+      resizeMode="contain" fadeDuration={0} style={{ width: size * 1.45, height: size * 1.45, tintColor: color }} />
+  </View>;
 }
 
 export function PregnancyTestIcon({ size = 18, color }: { size?: number; color?: string }) {
