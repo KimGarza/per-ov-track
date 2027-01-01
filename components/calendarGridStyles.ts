@@ -47,11 +47,11 @@ export const calendarGridStyles = (theme: Theme) => {
     },
     columnDivider: {
       pointerEvents: "none", position: "absolute", right: 0, top: "20%", bottom: "20%",
-      width: 1, backgroundColor: c.calendarInk, opacity: 0.24,
+      width: 1, backgroundColor: c.calendarInk, opacity: 0.35,
     },
     rowDivider: {
       pointerEvents: "none", position: "absolute", bottom: 0, left: "16%", right: "16%",
-      height: 1, backgroundColor: c.calendarInk, opacity: 0.24,
+      height: 1, backgroundColor: c.calendarInk, opacity: 0.35,
     },
     day: {
       width: "100%",

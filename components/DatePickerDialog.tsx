@@ -152,13 +152,20 @@ export function DatePickerDialog(props: DialogProps) {
         width: "100%", maxWidth: 384, alignSelf: "center", padding: theme.spacing.md, gap: theme.spacing.sm, elevation: 8,
       }]}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
-          <View style={{ flex: 1, gap: theme.spacing.xs }}>
+          {props.centerSelectedDate ? <>
+            <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+              style={[g.sectionHeading, { flexShrink: 1 }]}>{title}</Text>
+            <Text testID="jump-selected-date" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+              style={[g.caption, { flex: 1, textAlign: "center" }]}>{wheelDateText(draft, props.monthOnly)}</Text>
+          </> : <View style={{ flex: 1, gap: theme.spacing.xs }}>
             <Text accessibilityRole="header" style={g.sectionHeading}>{title}</Text>
-            {!props.centerSelectedDate && <Text style={g.caption}>{wheelDateText(draft, props.monthOnly)}</Text>}
-          </View>
+            <Text style={g.caption}>{wheelDateText(draft, props.monthOnly)}</Text>
+          </View>}
           <ModalCloseButton label="Close date picker" onPress={onCancel} />
         </View>
-        {props.centerSelectedDate && <Text style={[g.caption, { textAlign: "center" }]}>{wheelDateText(draft, props.monthOnly)}</Text>}
+        {props.centerSelectedDate && <View testID="jump-title-divider" aria-hidden style={{
+          height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.border, marginHorizontal: theme.spacing.sm, opacity: 0.6,
+        }} />}
         <View style={{ flexDirection: "row", gap: theme.spacing.xs }}>
           {parts.filter(part => !props.monthOnly || part !== "day").map(part => {
             const values = wheelOptions(draft, part, rules);
@@ -175,7 +182,11 @@ export function DatePickerDialog(props: DialogProps) {
         </View>}
         <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap", gap: theme.spacing.xs }}>
           {onClear && <Pressable {...fieldWebProps} accessibilityRole="button" onPress={onClear} style={{ marginRight: "auto", padding: theme.spacing.sm }}><Text style={g.label}>Clear date</Text></Pressable>}
-          <Pressable {...fieldWebProps} accessibilityRole="button" onPress={onCancel} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: theme.spacing.sm }}><Text style={g.label}>Cancel</Text></Pressable>
+          <Pressable {...fieldWebProps} accessibilityRole="button" onPress={onCancel} style={[
+             { minHeight: 44, justifyContent: "center", paddingHorizontal: theme.spacing.sm },
+             props.centerSelectedDate && { minWidth: 64, alignItems: "center", borderWidth: 1,
+               borderColor: theme.colors.primaryAction, borderRadius: theme.radius.pill, paddingHorizontal: theme.spacing.md },
+           ]}><Text style={g.label}>Cancel</Text></Pressable>
           <Pressable {...fieldWebProps} accessibilityRole="button" onPress={() => {
             if (onConfirmMonths) onConfirmMonths(selectedMonths);
             else onConfirm?.(getDraft());

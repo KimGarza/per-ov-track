@@ -42,7 +42,10 @@ export const redirectUri = Platform.OS === 'web' && typeof window !== 'undefined
   : Constants.executionEnvironment === ExecutionEnvironment.StoreClient
     ? Linking.createURL('auth/callback')
     : 'crimsonrhythm://auth/callback';
-const storageKey = 'crimson-rhythm-session-v1';
+// Keep native sessions separate even when store tracks share an app identifier.
+// The client ID is unique to the target Cognito configuration. Do not import
+// the legacy unscoped session: it may belong to a different environment.
+const storageKey = clientId ? `crimson-rhythm-session-v2.${clientId}` : undefined;
 
 export type Session = { accessToken: string; idToken: string; refreshToken?: string; expiresAt: number; accountSubject?: string; accountCreatedAt?: string; journalLogin?: string; preferredName?: string | null; namePromptPending?: boolean };
 export type Profile = { sub: string; auth_time?: number; origin_jti?: string; email_verified?: boolean | string; email?: string; name?: string; given_name?: string; family_name?: string; preferredName?: string | null; accountCreatedAt?: string };
@@ -92,6 +95,7 @@ async function persistSession(session: Session | null) {
     // Never persist OAuth tokens in browser localStorage; web sessions are memory-only.
     return;
   }
+  if (!storageKey) return;
   if (session) await SecureStore.setItemAsync(storageKey, JSON.stringify(session));
   else await SecureStore.deleteItemAsync(storageKey);
 }
@@ -105,7 +109,7 @@ export function saveSession(session: Session | null) {
   return next;
 }
 export async function loadSession(): Promise<Session | null> {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web' || !storageKey) return null;
   const raw = await SecureStore.getItemAsync(storageKey);
   if (!raw) return null;
   try { return JSON.parse(raw) as Session; } catch { await saveSession(null); return null; }

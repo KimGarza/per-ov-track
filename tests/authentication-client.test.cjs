@@ -242,3 +242,34 @@ test('destructive account actions recognize the recent-authentication time bound
  assert.equal(service.hasRecentAuthentication(claimsToken({})), false);
  assert.equal(service.hasRecentAuthentication('invalid'), false);
 });
+
+test("native store builds sharing a package name isolate Cognito sessions by client ID", async () => {
+ const data = new Map([["crimson-rhythm-session", JSON.stringify(expiredSession)]]);
+ const make = clientId => load("src/services/auth.ts", {
+  process: { env: { EXPO_PUBLIC_COGNITO_DOMAIN: "pool.auth.us-east-1.amazoncognito.com", EXPO_PUBLIC_COGNITO_CLIENT_ID: clientId } },
+  require(name) {
+   if (name === "expo-auth-session" || name === "expo-linking") return {};
+   if (name === "expo-constants") return { default: {}, ExecutionEnvironment: { StoreClient: "expo" } };
+   if (name === "react-native") return { Platform: { OS: "android" } };
+   if (name === "./diagnostics") return { reportError() {} };
+   if (name === "expo-secure-store") return {
+    getItemAsync: async key => data.get(key) ?? null,
+    setItemAsync: async (key, value) => { data.set(key, value); },
+    deleteItemAsync: async key => { data.delete(key); },
+   };
+   throw Error(name);
+  },
+ });
+ const dev = make("dev-client"), stage = make("stage-client"), prod = make("prod-client");
+ assert.equal(await dev.loadSession(), null);
+ assert.equal(await stage.loadSession(), null);
+ await dev.saveSession({ ...expiredSession, idToken: "dev-id" });
+ await stage.saveSession({ ...expiredSession, idToken: "stage-id" });
+ assert.equal((await dev.loadSession()).idToken, "dev-id");
+ assert.equal((await stage.loadSession()).idToken, "stage-id");
+ assert.equal(await prod.loadSession(), null);
+ await stage.saveSession(null);
+ assert.equal(await stage.loadSession(), null);
+ assert.equal((await dev.loadSession()).idToken, "dev-id");
+ assert.ok(data.has("crimson-rhythm-session"));
+});

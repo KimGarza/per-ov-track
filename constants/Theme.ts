@@ -43,7 +43,7 @@ export type ThemeColors = {
   onPeriod: string; onFertile: string; mutedOnFertile: string;
   border: string; backgroundBorder: string; white: string; shadow: string; cardShadow: string;
   botanicalBorder: string; botanicalCenter: string;
-  frameGold: string; cardHalo: string; backgroundLight: string; backgroundDeep: string;
+  frameGold: string; cardHalo: string; backgroundLight: string; backgroundDeep: string; backgroundTopTint: string;
 };
 export type Theme = Omit<typeof designTokens, 'fonts'> & { fonts: { heading: string; body: string | undefined; mono: string; journal: string }; } & { colors: ThemeColors; statusBar: 'light' | 'dark'; decoration: 'none' | 'celestial' | 'botanical' };
 function defineTheme(colors: ThemeColors, statusBar: Theme['statusBar'], decoration: Theme['decoration'] = 'none', fonts: Theme['fonts'] = { ...designTokens.fonts, journal: 'CormorantGaramond' }, frame = designTokens.frame): Theme {
@@ -53,22 +53,22 @@ export const themes = {
   grace: defineTheme({
     primaryAction: '#a51b37', primaryActionGradientEnd: '#9D3348', primaryActionText: '#FFF7F0',
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
-    viewOptions: { border: '#E6C0AD', text: '#4a101d', selected: '#F7DDD4', action: '#8B2332', actionBorder: '#D99D90' },
+    viewOptions: { border: '#cd8679', text: '#4a101d', selected: '#de9090', action: '#470e0b', actionBorder: '#D99D90' },
     authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#b47064', cycleDataButtonFill: '#eeaa9e', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
-    background: '#f6a5a4', surface: '#ffcbc2', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#fac5c0', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
-    calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#E6D5C7',
-    calendarPeriod: 'rgb(208, 57, 92)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#9ECC93', fertileMucusOutline: '#4D8548', calendarInk: '#461715', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#358042', overlay: '#422E2866',
-    onBackground: '#4a101d', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
+    background: '#f6a5a4', surface: '#ffbcbc', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffbcbc', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
+    calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#c4c4c4',
+    calendarPeriod: 'rgb(189, 44, 63)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#70b382', fertileMucusOutline: '#395a42', calendarInk: '#4a0e0a', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#7eb48e', overlay: '#422E2866',
+    onBackground: '#280005', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
     calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#D5BBB2', symptomMoodFill: '#DDAAAF', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#ffffff', onFertile: '#ffffff', mutedOnFertile: '#71534B',
     border: '#ae6c61', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#72130c',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(255, 147, 147)', backgroundDeep: '#942f2f',
-    // Independent palette values, frozen from the former color calculations.
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(255, 147, 147)', backgroundDeep: '#8e2a34', backgroundTopTint: '#f6b1ad80',
+    // Independent palette values; explicitly configured rather than mixed at runtime.
     entryPastSurface: '#F2C6BD', entryFutureSurface: '#EDB6AD',
     moodFlowerFill: '#B59490',
-    calendarEstimatedOvulation: '#A8CE98', calendarHistoricalOvulation: '#A0C690',
-    calendarLutealMoon: '#BA9692', legendEstimatedLutealMoon: '#C29B92',
-    calendarPeriodFlow: { spotting: '#E795A4', light: '#DC6881', normal: '#D0395C', heavy: '#A12B49' },
+    calendarEstimatedOvulation: '#8ed7a2', calendarHistoricalOvulation: '#A0C690',
+    calendarLutealMoon: '#a47772', legendEstimatedLutealMoon: '#C29B92',
+    calendarPeriodFlow: { spotting: '#f8647b', light: '#d9344d', normal: '#af1f35', heavy: '#750d1d' },
     calendarHistoricalPeriodFlow: { spotting: '#C39480', light: '#BF8775', normal: '#BC796A', heavy: '#AE7564' },
     calendarHistoricalPeriod: '#BC796A',
     otherBleedingFlow: { spotting: '#D6BABB', light: '#B78D92', normal: '#8F5560', heavy: '#6E2635' },
@@ -86,7 +86,7 @@ export const themes = {
     calendarActionFill: '#E8A0AD', calendarActionText: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', symptomMoodFill: '#EDC9C2', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
     border: '#DDC8AC', backgroundBorder: '#795640', white: '#FFF3DC', shadow: '#21080D', cardShadow: '#ffb564',
-    botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018',
+    botanicalBorder: '#DDC8AC', botanicalCenter: '#EBC677', frameGold: '#BA9B70', cardHalo: '#70414B', backgroundLight: '#51202B', backgroundDeep: '#3D1018', backgroundTopTint: 'transparent',
     // Independent palette values, frozen from the former color calculations.
     entryPastSurface: '#F7E9D2', entryFutureSurface: '#F2E3CC',
     moodFlowerFill: '#F4E4CB',
@@ -111,7 +111,7 @@ export const themes = {
     calendarActionFill: '#4B3044', calendarActionText: '#F4EAE1', rose: '#f0d3ff', roseSoft: '#fc84c2', roseWash: '#3D2A3B', symptomMoodFill: '#623E56', sage: '#485244', olive: '#BAC4AB',
     onPeriod: '#d9d9d9', onFertile: '#ffffff', mutedOnFertile: '#394137',
     border: '#796675', backgroundBorder: '#594558', white: '#F6F0EA', shadow: '#080609', cardShadow: '#d7bef8',
-    botanicalBorder: '#927D74', botanicalCenter: '#CDB19A', frameGold: '#eddbcc', cardHalo: '#44354A', backgroundLight: '#583b2e', backgroundDeep: '#151019',
+    botanicalBorder: '#927D74', botanicalCenter: '#CDB19A', frameGold: '#eddbcc', cardHalo: '#44354A', backgroundLight: '#583b2e', backgroundDeep: '#151019', backgroundTopTint: 'transparent',
     // Independent palette values, frozen from the former color calculations.
     entryPastSurface: '#211823', entryFutureSurface: '#2B232D',
     moodFlowerFill: '#3D2A3B',

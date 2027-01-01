@@ -20,7 +20,7 @@ import { reportError } from "@/src/services/diagnostics";
 import { DraftResetError } from "@/src/services/sync/engine";
 import { type DiaryFormatting, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
 import { adjustJournalFonts, changedJournalRange, styleJournalRange, type JournalRecord } from "@/utils/journalFormatting";
-import { JournalInputStyles, JournalPage, type JournalSelection, type JournalTextField } from "./JournalPage";
+import { JournalInputStyles, JournalPage, JournalPageEditActions, type JournalSelection, type JournalTextField } from "./JournalPage";
 import { FaithBackdrop } from "./FaithBackdrop";
 import { HeaderIcon } from "./HeaderIcons";
 import { JournalTools, defaultDiaryStyle } from "./JournalTools";
@@ -180,6 +180,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const future = day > today;
   const editable = journal.ready && !busy && draft.ready && !future && !front;
   const paperWidth = journalPaperWidth(viewport.width, viewport.height);
+  const compact = viewport.width > 0 && viewport.width < 650;
 
   const { fontScale } = useWindowDimensions();
   const [contentsPage, setContentsPage] = useState(0);
@@ -466,9 +467,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
       onActivate={field => activatePage(pageNumber, field)}
       canAttemptEdit={editable && !confirmation}
-      onSave={() => { void navigate(finishEditing, true); }}
       onUndoRedo={undoRedo}
-      onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
       confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
       onChange={(field, value) => changeText(pageNumber, field, value)}
@@ -518,9 +517,9 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
                 <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginRight: 7, marginTop: 8, marginBottom: 6 - coverTop }]}>
-                  {!front && <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={paperWidth < 380}
+                  {!front && <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={compact}
                     defaultSize={editing?.field === "title" ? 15 : 16} onBullets={toggleBullets} onChange={applyFormatting} />}
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginLeft: "auto", flexShrink: 1, gap: 4 }}>
+                  <View style={{ flexDirection: compact && !front ? "column-reverse" : "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", marginLeft: "auto", flexShrink: 0, gap: 4 }}>
                     {!front && <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
@@ -543,7 +542,13 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   </Svg>}>Lock journal</ActionButton>
                   <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery</ActionButton>
                 </OptionPopover>}
-                <JournalSpread key={name} themeName={name}
+                {!front && editing && <JournalPageEditActions right={editing.page === number + 1}
+                  disabled={!editable || !!confirmation} inset={compact ? 8 : coverLeft + 8}
+                  onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
+                <JournalSpread key={name + ":" + day + ":" + number + ":" + indexPage} themeName={name}
+                  compact={compact} panEnabled={!editing && !confirmation && !busy}
+                  focusedSide={!front && activePage === number + 1 ? 1 : 0}
+                  onFocusSide={side => { if (!front) setActivePage(number + side); }}
                   canGoBack={!confirmation && !busy && draft.ready && (front ? indexPage > 0 : true)}
                   canGoNext={!confirmation && !busy && draft.ready && (front || (!future && number + 1 < journalLimits.lastPage))}
                   onTurn={(direction, play) => {
@@ -556,7 +561,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                         setContentsPage(indexPage + direction);
                       });
                     } else {
-                      requestExit({ kind: "turn", target: direction < 0 && number <= 2 ? { day, number: 0 } : addressFor(number + direction * 2), play, direction });
+                      requestExit({ kind: "turn", target: direction < 0 && number <= 2 ? { day, number: 0 } : addressFor(number + (direction < 0 && compact ? -1 : direction * 2)), play, direction });
                     }
                   }}
                 >
@@ -572,7 +577,9 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </JournalSpread>
                 {front && <JournalContentsPagination page={indexPage} count={spreads} disabled={busy} onPage={setContentsPage} />}
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}>
+              {testing.open && <JournalTesting journal={journal} onClose={testing.close} />}
+            </ScrollView>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 4 }}>
                 <Text style={[g.caption, { flexShrink: 1, textAlign: "center", fontStyle: "italic" }]}>Your journal is encrypted and password-protected. Please don’t store security credentials inside</Text>
                 <Pressable ref={securityButton} accessibilityRole="button" accessibilityLabel="About journal security"
                   accessibilityState={{ expanded: !!securityAnchor }} onHoverIn={Platform.OS === "web" ? showSecurity : undefined}
@@ -583,8 +590,6 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
               {securityAnchor && <OptionPopover anchor={securityAnchor} align="left" onClose={() => setSecurityAnchor(null)}>
                 <Text style={g.body}>Your journal is designed for private writing. Its contents are encrypted, and your journal password helps protect access to your entries. Keep account passwords, recovery codes and other sign-in secrets in a password manager.</Text>
               </OptionPopover>}
-              {testing.open && <JournalTesting journal={journal} onClose={testing.close} />}
-            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
