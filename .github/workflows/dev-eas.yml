@@ -77,5 +77,5 @@ jobs:
       #     NODE
       # - name: Queue combined Android and iOS builds and submissions
       #   run: eas build --platform all --profile "$EAS_PROFILE" --auto-submit-with-profile "$EAS_PROFILE" --non-interactive --no-wait
-      - name: Queue store builds and testing submissions
-        run: eas build --platform android --profile "$EAS_PROFILE" --auto-submit-with-profile "$EAS_PROFILE" --non-interactive --no-wait
+      # - name: Queue store builds and testing submissions
+      #   run: eas build --platform android --profile "$EAS_PROFILE" --auto-submit-with-profile "$EAS_PROFILE" --non-interactive --no-wait
