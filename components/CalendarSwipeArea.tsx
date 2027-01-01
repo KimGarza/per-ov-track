@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Animated, Platform, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
@@ -7,6 +7,28 @@ type CalendarSwipeProps = {
   onPrevious: () => void; onNext: () => void;
 };
 const calendarCardGap = 12;
+
+// This controller is scoped to one keyed, mounted swipe track. Its private
+// event state is only used by gesture callbacks, not by the React render.
+function createSwipeLifecycle() {
+  let generation = 0;
+  let active = false;
+  let settling = false;
+  return {
+    reset() { generation++; active = false; settling = false; },
+    invalidate() { generation++; active = false; },
+    start() { active = !settling; },
+    canMove() { return active && !settling; },
+    beginSettle() {
+      if (!active || settling) return null;
+      active = false;
+      settling = true;
+      return generation;
+    },
+    isCurrent(value: number) { return value === generation; },
+    release() { settling = false; },
+  };
+}
 
 export function CalendarSwipeArea(props: CalendarSwipeProps) {
   // Each committed month gets a fresh, centered animation value. Reusing the
@@ -17,19 +39,15 @@ export function CalendarSwipeArea(props: CalendarSwipeProps) {
 function SwipeTrack({ children, previous, next, onPrevious, onNext }: CalendarSwipeProps) {
   const [width, setWidth] = useState(0);
   const [offset] = useState(() => new Animated.Value(0));
-  const settling = useRef(false);
-  const gestureActive = useRef(false);
-  const generation = useRef(0);
+  const [lifecycle] = useState(createSwipeLifecycle);
   useLayoutEffect(() => {
-    generation.current++;
-    settling.current = false;
-    gestureActive.current = false;
+    lifecycle.reset();
     offset.setValue(0);
     return () => {
-      generation.current++;
+      lifecycle.invalidate();
       offset.stopAnimation();
     };
-  }, [offset, width]);
+  }, [lifecycle, offset, width]);
   const canGoPrevious = !!previous;
   const canGoNext = !!next;
   const stride = width + calendarCardGap;
@@ -38,30 +56,28 @@ function SwipeTrack({ children, previous, next, onPrevious, onNext }: CalendarSw
     .activeOffsetX([-16, 16])
     .failOffsetY([-18, 18])
     .runOnJS(true)
-    .onStart(() => { gestureActive.current = !settling.current; })
+    .onStart(() => lifecycle.start())
     .onUpdate(({ translationX }) => {
-      if (!gestureActive.current || settling.current) return;
+      if (!lifecycle.canMove()) return;
       offset.setValue(Math.max(canGoNext ? -stride : 0, Math.min(canGoPrevious ? stride : 0, translationX)));
     })
     .onFinalize(({ translationX, velocityX }, success) => {
-      if (!gestureActive.current || settling.current) return;
-      gestureActive.current = false;
-      settling.current = true;
+      const animationGeneration = lifecycle.beginSettle();
+      if (animationGeneration === null) return;
       const projected = translationX + velocityX * 0.12;
       const direction = success && Math.abs(projected) >= width * 0.25 ? Math.sign(projected) : 0;
       const change = direction > 0 && canGoPrevious ? onPrevious : direction < 0 && canGoNext ? onNext : undefined;
-      const animationGeneration = generation.current;
       Animated.spring(offset, {
         toValue: change ? direction * stride : 0,
         damping: 24, stiffness: 230, mass: 0.8, overshootClamping: true, useNativeDriver: Platform.OS !== "web",
       }).start(({ finished }) => {
-        if (animationGeneration !== generation.current) return;
+        if (!lifecycle.isCurrent(animationGeneration)) return;
         // Do not reset the completed offset: the destination remains visible
         // until the new month's keyed track is committed with offset zero.
         if (finished && change) change();
-        else { settling.current = false; offset.setValue(0); }
+        else { lifecycle.release(); offset.setValue(0); }
       });
-    }), [canGoNext, canGoPrevious, offset, onNext, onPrevious, stride, width]);
+    }), [canGoNext, canGoPrevious, lifecycle, offset, onNext, onPrevious, stride, width]);
 
   return <GestureDetector gesture={gesture}>
     <View style={{ overflow: "hidden" }} onLayout={({ nativeEvent }) => {
