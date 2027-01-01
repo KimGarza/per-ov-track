@@ -1,4 +1,3 @@
-import { DetailIcon } from "./DetailIcon";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SymbolView } from "expo-symbols";
@@ -45,19 +44,19 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
   const [menu, setMenu] = useState<{ slot: MenuSlot; anchor: AnchorRect } | null>(null);
   const open = (slot: MenuSlot) => anchors.current[slot]?.measureInWindow((x, y, width, height) =>
     setMenu({ slot, anchor: { x, y, width, height } }));
-  return <View style={{ flexShrink: 1, minWidth: 0 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", borderWidth: 1, borderRadius: 10,
+  return <View style={{ flex: 1, minWidth: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", paddingHorizontal: 4, paddingVertical: 2, justifyContent: compact ? "space-between" : "flex-start", borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, justifyContent: "space-between" }}>
       {tools.map(({ slot, label }, index) => (
         <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
           {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
           <Pressable ref={node => { anchors.current[slot] = node; }} accessibilityRole="button" accessibilityLabel={slot === "ink" ? "Ink color" : label}
             accessibilityState={{ expanded: menu?.slot === slot, disabled }} disabled={disabled}
             onPress={() => open(slot)}
-            style={{ flexDirection: "row", alignItems: "center", gap: compact ? 1 : 4,
-              minHeight: 44, paddingHorizontal: compact ? 3 : 6 }}>
-            {slot !== "font" && <DetailIcon name={slot === "ink" ? "quill" : "highlight"} size={14} color={theme.colors.text} />}
-            <Text style={[g.label, { fontSize: 13 }]}>{label}</Text>
+            style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 4,
+              minHeight: 44, paddingHorizontal: compact ? 2 : 6 }}>
+            <Text style={[g.label, { fontSize: compact ? 11 : 13 }]}>{label}</Text>
             {slot === "font" ? <Text style={[g.label, { fontSize: 15, fontFamily: diaryFont(value.font) }]}>Aa</Text>
               : <View style={{
                 width: slot === "ink" ? 12 : 19, height: 12, borderRadius: 6, borderWidth: 1,
@@ -67,6 +66,8 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
           </Pressable>
         </View>
       ))}
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, justifyContent: "space-between" }}>
       {(["bold", "italic", "underline"] as const).map((slot, index) => <Pressable key={slot}
         accessibilityRole="button" accessibilityLabel={slot} accessibilityState={{ selected: !!value[slot], disabled }}
         disabled={disabled} onPress={() => onChange({ ...value, [slot]: !value[slot] }, slot)}
@@ -81,6 +82,7 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
         style={{ minHeight: 36, minWidth: 30, alignItems: "center", justifyContent: "center" }}>
         <SymbolView name={{ ios: "list.bullet", android: "format_list_bulleted", web: "format_list_bulleted" }} size={16} tintColor={theme.colors.text} />
       </Pressable>
+      </View>
     </View>
     {menu && <OptionPopover anchor={menu.anchor} onClose={() => setMenu(null)}>
       <ScrollView keyboardShouldPersistTaps="handled">

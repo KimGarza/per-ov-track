@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type ImageSourcePropType } from "react-native";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Image, Platform, Pressable, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage, RadialGradient, Rect, Stop } from "react-native-svg";
+import { reportError } from "@/src/services/diagnostics";
 import type { ThemeName } from "@/constants/Theme";
 
 type JournalArtwork = {
@@ -58,14 +59,22 @@ const warmTint = [
   0, 0, 0, 1, 0,
 ].join(" ");
 
-export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, children }: {
+export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, children, compact = false, panEnabled = true, focusedSide = 0, onFocusSide }: {
   themeName: ThemeName;
+  compact?: boolean;
+  panEnabled?: boolean;
+  focusedSide?: 0 | 1;
+  onFocusSide?: (side: 0 | 1) => void;
   canGoBack: boolean;
   canGoNext: boolean;
   onTurn: (direction: number, play: PlayTurn) => void;
   children: (play: PlayTurn) => ReactNode;
 }) {
-  const [width, setWidth] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const width = compact ? viewportWidth * 2 : viewportWidth;
+  const [side, setSide] = useState<0 | 1>(focusedSide);
+  const sideRef = useRef<0 | 1>(focusedSide);
+  const pan = useRef(new Animated.Value(0)).current;
   const filterId = "journal-tint-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { openBook, turnSheets } = journalArtwork[themeName];
   const useLegacyTint = themeName === "burgundy";
@@ -120,15 +129,36 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
   const turn = useCallback((direction: number) => {
     if (direction < 0 ? canGoBack : canGoNext) onTurn(direction, play);
   }, [canGoBack, canGoNext, onTurn, play]);
+  const snap = useCallback((next: 0 | 1) => {
+    sideRef.current = next;
+    setSide(next);
+    if (reduce) pan.setValue(-next * viewportWidth);
+    else Animated.timing(pan, { toValue: -next * viewportWidth, duration: 210, useNativeDriver: true }).start();
+    onFocusSide?.(next);
+  }, [pan, viewportWidth, onFocusSide, reduce]);
+  useEffect(() => {
+    pan.setValue(compact ? -sideRef.current * viewportWidth : 0);
+  }, [compact, pan, viewportWidth]);
+  useEffect(() => {
+    if (sideRef.current === focusedSide) return;
+    sideRef.current = focusedSide;
+    setSide(focusedSide);
+    pan.setValue(compact ? -focusedSide * viewportWidth : 0);
+  }, [compact, focusedSide, pan, viewportWidth]);
+  const move = useCallback((direction: number) => {
+    if (compact && ((direction > 0 && side === 0) || (direction < 0 && side === 1))) {
+      if (panEnabled) snap(direction > 0 ? 1 : 0);
+    } else turn(direction);
+  }, [compact, side, snap, turn, panEnabled]);
   const swipe = useMemo(() => Gesture.Pan()
-    .enabled((canGoBack || canGoNext) && !turnRequest)
+    .enabled((compact ? panEnabled : (canGoBack || canGoNext)) && !turnRequest)
     .activeOffsetX([-24, 24])
     .failOffsetY([-18, 18])
     .runOnJS(true)
     .onEnd(({ translationX, translationY }) => {
       if (Math.abs(translationX) < 50 || Math.abs(translationX) < Math.abs(translationY) * 1.5) return;
-      turn(translationX > 0 ? -1 : 1);
-    }), [canGoBack, canGoNext, turn, turnRequest]);
+      move(translationX > 0 ? -1 : 1);
+    }), [canGoBack, canGoNext, move, turnRequest, compact, panEnabled]);
 
   const height = width / bookRatio;
   const corner = (direction: number, lower = false) => (
@@ -139,7 +169,7 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
       style={[spread.corner, direction < 0 ? spread.leftCorner : spread.rightCorner,
         lower ? spread.bottomCorner : spread.topCorner]}
       hitSlop={6}
-      onPress={() => turn(direction)}
+      onPress={() => move(direction)}
     />
   );
 
@@ -156,9 +186,12 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
       </Svg>
     </View>
     <GestureDetector gesture={swipe} touchAction="pan-y">
-      <View collapsable={false} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={spread.book}>
+      <View collapsable={false} onLayout={event => setViewportWidth(event.nativeEvent.layout.width)} style={[spread.book, compact && { aspectRatio: bookRatio / 2 }]}>
+        <Animated.View style={{ width: compact ? width : "100%", height: "100%", transform: [{ translateX: compact ? pan : 0 }] }}>
         <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
-          {width > 0 && <Svg width={width} height={height} aria-hidden>
+          {width > 0 && Platform.OS === "android" && !useLegacyTint && !frame && <Image source={openBook} resizeMode="stretch" fadeDuration={0} accessible={false}
+            style={[StyleSheet.absoluteFill, { width, height }]} onError={() => reportError("journal-artwork", new Error("Unable to render journal paper"))} />}
+          {width > 0 && (Platform.OS !== "android" || useLegacyTint || !!frame) && <Svg width={width} height={height} aria-hidden>
             {useLegacyTint && <Defs><Filter id={filterId} x="0%" y="0%" width="100%" height="100%">
               <FeColorMatrix type="matrix" values={warmTint} />
             </Filter></Defs>}
@@ -173,8 +206,9 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
             style={spread.preload} />)}
         </View>
         {!frame && <><PageFlowers />{children(play)}</>}
-        {!frame && canGoBack && <>{corner(-1)}{corner(-1, true)}</>}
-        {!frame && canGoNext && <>{corner(1)}{corner(1, true)}</>}
+        {!frame && (canGoBack || (compact && side === 1)) && <>{corner(-1)}{corner(-1, true)}</>}
+        {!frame && (canGoNext || (compact && side === 0)) && <>{corner(1)}{corner(1, true)}</>}
+        </Animated.View>
       </View>
     </GestureDetector>
   </View>;
