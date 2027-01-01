@@ -37,7 +37,7 @@ export type ThemeColors = {
   agendaDayDivider: string; agendaEntryDivider: string;
   background: string; surface: string; calendarSurface: string; calendarEdge: string; calendarInterior: string; text: string; muted: string; placeholder: string;
   crossShadow?: string; calendarPeriod: string; predictedPeriod: string; predictedPeriodOutline: string; calendarFertile: string; fertileMucusOutline: string; calendarInk: string; selectedDateOutline: string; calendarFollicular: string; symptomChipFill: string; symptomSelectedFill?: string; calendarLuteal: string;
-  today: string; todayPeriod: string; todayFertile: string; overlay: string;
+  today: string; checkInBleedingAccent: string; overlay: string;
   onBackground: string; mutedOnBackground: string; accentOnBackground: string;
   calendarActionFill: string; calendarActionText: string; rose: string; roseSoft: string; roseWash: string; symptomMoodFill: string; sage: string; olive: string;
   onPeriod: string; onFertile: string; mutedOnFertile: string;
@@ -55,14 +55,14 @@ export const themes = {
     danger: '#8B2332', dangerEnd: '#9E3A45', onDanger: '#FFF7F0',
     viewOptions: { border: '#cd8679', text: '#4a101d', selected: '#de9090', action: '#470e0b', actionBorder: '#D99D90' },
     authCardSurface: '#FFF7F0', cycleDataButtonShadowColor: '#b47064', cycleDataButtonFill: '#eeaa9e', agendaDayDivider: '#C69C97', agendaEntryDivider: '#DFB9B4',
-    background: '#f6a5a4', surface: '#ffbcbc', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffbcbc', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
+    background: '#f6a5a4', surface: '#ffbaba', calendarSurface: '#ffe4c8', calendarEdge: '#d30a0a', calendarInterior: '#ffbaba', text: '#4a101d', muted: '#351310', placeholder: '#A4867B',
     calendarFollicular: '#ffe4e0', symptomChipFill: 'transparent', calendarLuteal: '#c4c4c4',
-    calendarPeriod: 'rgb(189, 44, 63)', predictedPeriod: '#ffc0c1', predictedPeriodOutline: '#B65B72', calendarFertile: '#70b382', fertileMucusOutline: '#395a42', calendarInk: '#4a0e0a', selectedDateOutline: '#692230', today: '#9A763A', todayPeriod: '#6E2635', todayFertile: '#7eb48e', overlay: '#422E2866',
+    calendarPeriod: 'rgb(189, 44, 63)', predictedPeriod: '#ffa8b2', predictedPeriodOutline: '#B65B72', calendarFertile: '#70b382', fertileMucusOutline: '#395a42', calendarInk: '#4a0e0a', selectedDateOutline: '#692230', today: '#9A763A', checkInBleedingAccent: '#6E2635', overlay: '#422E2866',
     onBackground: '#280005', mutedOnBackground: '#71534B', accentOnBackground: '#ff7d69',
-    calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#EDB6AC', roseWash: '#D5BBB2', symptomMoodFill: '#DDAAAF', sage: '#CCD7B9', olive: '#7D8967',
+    calendarActionFill: '#f7beb9', calendarActionText: '#59232F', rose: '#4a101d', roseSoft: '#c86d6f', roseWash: '#e49494', symptomMoodFill: '#DDAAAF', sage: '#CCD7B9', olive: '#7D8967',
     onPeriod: '#ffffff', onFertile: '#ffffff', mutedOnFertile: '#71534B',
     border: '#ae6c61', backgroundBorder: '#E9C4B6', white: '#FFF7F1', shadow: '#816650', cardShadow: '#72130c',
-    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(255, 147, 147)', backgroundDeep: '#8e2a34', backgroundTopTint: '#f6b1ad80',
+    botanicalBorder: '#BAA18A', botanicalCenter: '#BC8C69', frameGold: '#96635b', cardHalo: '#E9BDB0', backgroundLight: 'rgb(255, 147, 147)', backgroundDeep: '#7f1c1c', backgroundTopTint: '#f6b1ad80',
     // Independent palette values; explicitly configured rather than mixed at runtime.
     entryPastSurface: '#F2C6BD', entryFutureSurface: '#EDB6AD',
     moodFlowerFill: '#B59490',
@@ -81,7 +81,7 @@ export const themes = {
     authCardSurface: '#F8EBD5', cycleDataButtonShadowColor: '#21080D48', cycleDataButtonFill: '#F8EBD5', agendaDayDivider: '#B6A28B', agendaEntryDivider: '#D8C4A9',
     background: '#380808', surface: '#F8EBD5', calendarSurface: '#FFF0DA', calendarEdge: '#7c4200', calendarInterior: '#fce7c5', text: '#35171C', muted: '#593B30', placeholder: '#947D70',
     calendarFollicular: '#F5E7D4', symptomChipFill: 'transparent', calendarLuteal: '#E2CCB0',
-    calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', fertileMucusOutline: '#648B46', calendarInk: '#35171C', selectedDateOutline: '#35171C', today: '#A57723', todayPeriod: '#842438', todayFertile: '#3D512B', overlay: '#35171C80',
+    calendarPeriod: 'rgb(249, 52, 52)', predictedPeriod: '#ffcac3', predictedPeriodOutline: '#ffc4b9', calendarFertile: '#b9e09f', fertileMucusOutline: '#648B46', calendarInk: '#35171C', selectedDateOutline: '#35171C', today: '#A57723', checkInBleedingAccent: '#842438', overlay: '#35171C80',
     onBackground: '#e9d5b2', mutedOnBackground: '#EBC677', accentOnBackground: '#EBC677',
     calendarActionFill: '#E8A0AD', calendarActionText: '#4F1725', rose: '#9F2838', roseSoft: '#A92D3C', roseWash: '#F4E4CB', symptomMoodFill: '#EDC9C2', sage: '#4C603B', olive: '#78804A',
     onPeriod: '#FFF3DC', onFertile: '#FFF3DC', mutedOnFertile: '#F4E4CB',
@@ -106,7 +106,7 @@ export const themes = {
     background: '#151019', surface: '#151019', calendarSurface: '#291F2B', calendarEdge: '#3C2D3B', calendarInterior: '#130f1b', text: '#d9d9d9', muted: '#C9AEC6', placeholder: '#B9A0B7',
     calendarFollicular: '#443c53', symptomChipFill: 'transparent', symptomSelectedFill: '#593849', calendarLuteal: '#594451',
     crossShadow: '#422344', calendarPeriod: 'rgb(145, 0, 41)', predictedPeriod: '#a56477', predictedPeriodOutline: '#E4A0AD', calendarFertile: 'rgb(125, 174, 85)', fertileMucusOutline: '#D0E9B3', calendarInk: '#ffeaf8', selectedDateOutline: '#ffc2ea',
-    today: '#D6BAA3', todayPeriod: '#ffdaea', todayFertile: '#A6CF89', overlay: '#0B080DD9',
+    today: '#D6BAA3', checkInBleedingAccent: '#ffdaea', overlay: '#0B080DD9',
     onBackground: '#ecd5c7', mutedOnBackground: '#C9AEC6', accentOnBackground: '#a4a3d6',
     calendarActionFill: '#4B3044', calendarActionText: '#F4EAE1', rose: '#f0d3ff', roseSoft: '#fc84c2', roseWash: '#3D2A3B', symptomMoodFill: '#623E56', sage: '#485244', olive: '#BAC4AB',
     onPeriod: '#d9d9d9', onFertile: '#ffffff', mutedOnFertile: '#394137',
@@ -141,6 +141,7 @@ export const createGlobalStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme === themes.grace ? 'transparent' : theme.colors.background },
   content: { width: '100%', maxWidth: theme.layout.maxWidth, alignSelf: 'center', padding: theme.layout.gutter, paddingBottom: theme.spacing.xl },
   card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, padding: theme.spacing.lg, borderWidth: theme.frame.cardStroke, borderColor: theme.colors.border, boxShadow: theme === themes.grace ? `0 1px 31px ${theme.colors.cardShadow}70` : `0 3px 11px ${theme.colors.cardShadow}48` },
+  pregnancyLog: { backgroundColor: theme.decoration === 'botanical' ? theme.colors.roseSoft : theme.colors.roseWash, padding: theme.spacing.lg, gap: 2, borderRadius: 0, borderWidth: 0 },
   framedCard: { backgroundColor: theme.colors.calendarInterior, borderWidth: 0 },
   cardContour: {
     position: 'absolute',
@@ -243,6 +244,6 @@ export const defaultTheme = themes[defaultThemeName];
 export const defaultStyles = createGlobalStyles(defaultTheme);
 
 export const entryMarkerTones = {
-  past: { calendarPeriod: '#BEAA8E', calendarFertile: '#C8BBA5', todayPeriod: '#75614D', todayFertile: '#827054', otherBleedingFlow: { spotting: '#D8CBC2', light: '#BAAB9E', normal: '#958372', heavy: '#75614D' } },
-  future: { calendarPeriod: '#CDCDCD', calendarFertile: '#DDDDDD', todayPeriod: '#777777', todayFertile: '#888888', otherBleedingFlow: { spotting: '#D9D1CD', light: '#BBB6B3', normal: '#969493', heavy: '#777777' } },
+  past: { calendarPeriod: '#BEAA8E', calendarFertile: '#C8BBA5', checkInBleedingAccent: '#75614D', otherBleedingFlow: { spotting: '#D8CBC2', light: '#BAAB9E', normal: '#958372', heavy: '#75614D' } },
+  future: { calendarPeriod: '#CDCDCD', calendarFertile: '#DDDDDD', checkInBleedingAccent: '#777777', otherBleedingFlow: { spotting: '#D9D1CD', light: '#BBB6B3', normal: '#969493', heavy: '#777777' } },
 };
