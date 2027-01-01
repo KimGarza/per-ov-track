@@ -117,3 +117,54 @@ test("both calendar dividers retain the selected ink color and requested opacity
     assert.equal(rules[key].opacity, 0.35);
   }
 });
+
+
+test("today retains the same recorded and predicted marker colors and receives only its independent dot", () => {
+  const exports = {};
+  const view = ({ children, testID }) => React.createElement("div", { "data-testid": testID }, children);
+  const baseTheme = {
+    colors: {
+      calendarInk: "#4a0e0a", calendarPeriod: "#bd2c3f", calendarPeriodFlow: { spotting: "#f8647b", light: "#d9344d", normal: "#af1f35", heavy: "#750d1d" },
+      predictedPeriod: "#ffa8b2", calendarEstimatedOvulation: "#8ed7a2", calendarFertile: "#70b382",
+      calendarHistoricalPeriodFlow: {}, calendarHistoricalOvulation: "#A0C690", calendarSurface: "#ffe4c8",
+      onPeriod: "#ffffff", onFertile: "#ffffff",
+    },
+    calendar: { defaultRowHeight: 70, dayMaxWidth: 70 },
+  };
+  const dateKey = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  vm.runInNewContext(ts.transpileModule(readFileSync("components/CalendarGrid.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require(name) {
+    if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "react-native") return { View: view, Pressable: ({ children, accessibilityLabel }) => React.createElement("button", { "aria-label": accessibilityLabel }, children) };
+    if (name === "@/components/Themed") return { Text: view };
+    if (name === "./CalendarDayVisual") return { DayVisual: ({ kind, fill }) => React.createElement("i", { "data-kind": kind, "data-fill": fill }) };
+    if (name === "./CalendarMonthNavigation") return {};
+    if (name === "./calendarGridStyles") return { calendarGridStyles: () => ({}), calendarTodayDotSize: 6 };
+    if (name === "./FieldBox") return { fieldWebProps: {} };
+    if (name === "./PregnancyCalendarMarker") return { PregnancyCalendarMarker: () => null };
+    if (name === "@/utils/pregnancyCalendar") return { pregnancyMarkerLabel: {} };
+    if (name === "@/utils/cycle") return { dateKey, otherSymptoms: () => ({}) };
+    if (name === "@/utils/faith") return { christianDays: () => ({}) };
+    if (name === "./ThemeProvider") return { useAppTheme: () => ({ name: "grace", theme: baseTheme }) };
+    if (name === "./CycleMarkers") return { bleedingColor: (amount, colors) => colors[["spotting", "light", "normal", "heavy"][amount - 1]], OtherBleedingMarker: () => null };
+    throw Error(name);
+  } });
+  const today = "2027-01-06", earlier = "2027-01-05", next = "2027-01-07";
+  for (const [kind, flow, logged, expected] of [
+    ["menstrual", "spotting", true, "#f8647b"], ["menstrual", "light", true, "#d9344d"],
+    ["menstrual", "normal", true, "#af1f35"], ["menstrual", "heavy", true, "#750d1d"],
+    ["menstrual", undefined, false, "#ffa8b2"], ["ovulation", undefined, true, "#70b382"],
+    ["ovulation", undefined, false, "#8ed7a2"],
+  ]) {
+    const keys = logged ? [earlier, today] : [today, next];
+    const records = Object.fromEntries(keys.map(key => [key, kind]));
+    const observations = Object.fromEntries(keys.map(key => [key, { kind, flow }]));
+    const html = renderToStaticMarkup(React.createElement(exports.CalendarGrid, {
+      month: new Date(2027, 0, 1), today, days: logged ? records : {}, predictedDays: logged ? {} : records,
+      observations, onSelect() {},
+    }));
+    assert.equal((html.match(new RegExp('data-kind="' + kind + '" data-fill="' + expected + '"', "g")) ?? []).length, 2, kind + " " + flow);
+    assert.equal((html.match(/data-testid="today-marker"/g) ?? []).length, 1);
+  }
+});

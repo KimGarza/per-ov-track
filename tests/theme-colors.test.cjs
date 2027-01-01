@@ -11,7 +11,7 @@ function load(path, deps = {}) {
   }).outputText, { exports, require: name => deps[name] });
   return exports;
 }
-const { themes, entryMarkerTones } = load("constants/Theme.ts", {
+const { themes, entryMarkerTones, createGlobalStyles } = load("constants/Theme.ts", {
   "react-native": { Platform: { select: options => options.default }, StyleSheet: { create: styles => styles } },
 });
 const { mixColor } = load("utils/cycle.ts");
@@ -54,12 +54,12 @@ test("independent theme colors preserve former RGB values except explicitly requ
 
 test("Grace & Bloom applies only the requested base color values", () => {
   const expected = {
-    background: "#f6a5a4", surface: "#ffbcbc", calendarSurface: "#ffe4c8",
-    calendarEdge: "#d30a0a", calendarInterior: "#ffbcbc", text: "#4a101d",
+    background: "#f6a5a4", surface: "#ffbaba", calendarSurface: "#ffe4c8",
+    calendarEdge: "#d30a0a", calendarInterior: "#ffbaba", text: "#4a101d",
     muted: "#351310", placeholder: "#A4867B", calendarInk: "#4a0e0a",
     calendarLuteal: "#c4c4c4", calendarPeriod: "rgb(189, 44, 63)",
-    calendarFertile: "#70b382", fertileMucusOutline: "#395a42", todayFertile: "#7eb48e",
-    onBackground: "#280005", backgroundDeep: "#8e2a34", backgroundTopTint: "#f6b1ad80",
+    calendarFertile: "#70b382", fertileMucusOutline: "#395a42", predictedPeriod: "#ffa8b2", roseSoft: "#c86d6f", roseWash: "#e49494",
+    onBackground: "#280005", backgroundDeep: "#7f1c1c", backgroundTopTint: "#f6b1ad80",
   };
   for (const [key, value] of Object.entries(expected)) assert.equal(themes.grace.colors[key], value);
   assert.equal(themes.grace.colors.selectedDateOutline, "#692230");
@@ -69,4 +69,32 @@ test("Grace & Bloom applies only the requested base color values", () => {
   assert.equal(options.action, "#470e0b");
   assert.equal(themes.burgundy.colors.backgroundTopTint, "transparent");
   assert.equal(themes.sanctuary.colors.backgroundTopTint, "transparent");
+});
+
+
+test("pregnancy history is a flat panel in every theme", () => {
+  for (const [name, theme] of Object.entries(themes)) {
+    const styles = createGlobalStyles(theme);
+    const panel = styles.pregnancyLog;
+    assert.equal(panel.backgroundColor, name === "grace" ? theme.colors.roseSoft : theme.colors.roseWash);
+    assert.equal(panel.padding, styles.card.padding);
+    assert.equal(panel.borderRadius, 0);
+    assert.equal(panel.borderWidth, 0);
+    assert.equal(panel.boxShadow, undefined);
+    assert.equal(panel.elevation, undefined);
+    assert.equal(panel.gap, 2);
+  }
+  assert.match(readFileSync("components/PregnancyMenu.tsx", "utf8"), /testID="pregnancy-log-history" style=\{g\.pregnancyLog\}/);
+});
+
+test("theme tokens distinguish check-in bleeding accents from the separate calendar today marker", () => {
+  for (const [name, theme] of Object.entries(themes)) {
+    assert.equal(theme.colors.todayPeriod, undefined);
+    assert.equal(theme.colors.todayFertile, undefined);
+    assert.equal(theme.colors.checkInBleedingAccent.toLowerCase(), former[name].todayPeriod.toLowerCase());
+    assert.ok(theme.colors.today);
+  }
+  for (const [tone, red] of [["past", "#75614D"], ["future", "#777777"]]) {
+    assert.equal(entryMarkerTones[tone].checkInBleedingAccent, red);
+  }
 });
