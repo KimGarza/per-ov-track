@@ -5,8 +5,13 @@ import { useAppTheme } from "./ThemeProvider";
 import { bookRatio } from "./JournalSpread";
 
 export function journalPaperWidth(width: number, height: number) {
-  return width ? Math.min(Math.max(1, width - (width > 650 ? 32 : 10)), Math.max(640, (height - 105) * bookRatio), 1200) : 1200;
+  return width ? Math.min(Math.max(1, width - (width >= 600 ? 24 : 4)), Math.max(650, (height - 95) * bookRatio), 1240) : 1240;
 }
+
+// A compact viewport pans across one page; a landscape or wide tablet
+// shows the complete spread while preserving its aspect ratio.
+export const journalIsCompact = (width: number) => width > 0 && width < 600;
+export const journalTopGap = (height: number) => Math.max(18, Math.min(29, height * 0.035));
 
 export function JournalHeader({ width, inset, onClose, busy }: { width: number; inset: number; onClose: () => void; busy?: boolean }) {
   const { styles: g, theme } = useAppTheme();

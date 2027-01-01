@@ -3,7 +3,7 @@
     "name": "Crimson Rhythm",
     "slug": "per-ov-track",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/crimson-app-icon.png",
     "scheme": "crimsonrhythm",
     "userInterfaceStyle": "automatic",

@@ -26,7 +26,7 @@ import { HeaderIcon } from "./HeaderIcons";
 import { JournalTools, defaultDiaryStyle } from "./JournalTools";
 import { useAppTheme } from "./ThemeProvider";
 import { useToday } from "./useToday";
-import { JournalHeader, journalPaperWidth } from "./JournalHeader";
+import { JournalHeader, journalPaperWidth, journalIsCompact, journalTopGap } from "./JournalHeader";
 import { JournalCover, JournalTesting } from "./JournalCover";
 import { useDevShortcut } from "@/hooks/useDevShortcut";
 import { DecisionDialog } from "./DecisionDialog";
@@ -169,7 +169,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const navigating = useRef(false);
   const saving = useRef<Promise<void> | undefined>(undefined);
   const history = useRef<{ undo: JournalRecord[]; redo: JournalRecord[] }>({ undo: [], redo: [] });
-  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const window = useWindowDimensions();
+  const [viewport, setViewport] = useState({ width: window.width, height: window.height });
   const savedRecord: JournalRecord = {
     entry: data.diary?.[day] ?? "",
     format: data.diaryStyles?.[day] ?? defaultDiaryStyle,
@@ -180,9 +181,9 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const future = day > today;
   const editable = journal.ready && !busy && draft.ready && !future && !front;
   const paperWidth = journalPaperWidth(viewport.width, viewport.height);
-  const compact = viewport.width > 0 && viewport.width < 650;
+  const compact = journalIsCompact(viewport.width);
 
-  const { fontScale } = useWindowDimensions();
+  const { fontScale } = window;
   const [contentsPage, setContentsPage] = useState(0);
   const [contentsQuery, setContentsQuery] = useState("");
   const [securityAnchor, setSecurityAnchor] = useState<AnchorRect | null>(null);
@@ -192,7 +193,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   const rowsPerSheet = contentsSlots(paperWidth / bookRatio, fontScale);
   // The book images include transparent margins around the cover.
   const coverLeft = paperWidth * bookLeftInset(name);
-  const coverTop = paperWidth / bookRatio * bookTopInset(name);
+  const coverTop = paperWidth * (compact ? 2 : 1) / bookRatio * bookTopInset(name);
   const contentsEntries = useMemo(() => contentsFor(data), [data]);
   const todaysAddress = useRef<{ day: string; address: PageAddress } | undefined>(undefined);
   const positions = useMemo(() => new Map(contentsEntries.map(entry => [entry.bookNumber ?? entry.number, entry])), [contentsEntries]);
@@ -484,8 +485,8 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
   return (
     <View {...testing.tapProps} onLayout={({ nativeEvent: { layout: { width, height } } }) =>
       setViewport(current => current.width === width && current.height === height ? current : { width, height })}
-      style={[g.screen, { backgroundColor: theme.colors.background }]}>
-      <FaithBackdrop />
+      style={g.screen}>
+      {name !== "grace" && <FaithBackdrop />}
       <JournalInputStyles />
       {confirmation && <DecisionDialog title={confirmation.type === "delete" ? "Delete this entry?" : "Discard changes?"}
         busy={busy} onCancel={cancelConfirmation} onConfirm={confirm}
@@ -494,7 +495,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View {...testing.tapProps} style={[spread.surface, { maxWidth: paperWidth + 24 }]} >
             <JournalHeader width={paperWidth} inset={coverLeft} onClose={closeJournal} busy={busy} />
-            <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[spread.screenContent, { paddingTop: Math.max(8, Math.min(24, (viewport.height - paperWidth) * 0.035)) }]}>
+            <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[spread.screenContent, { paddingTop: journalTopGap(viewport.height) }]}>
               {journal.rememberFailed && <Text style={g.caption}>This device couldn’t save your key. Unlock again next time.</Text>}
               {journal.syncPending && <Text style={g.caption}>Saved on this device. Sync pending.</Text>}
               {journal.unreadable && <Text accessibilityRole="alert" style={g.errorText}>
@@ -516,10 +517,10 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                 </Pressable>}
               </View>}
               <View style={{ width: "100%", maxWidth: paperWidth }}>
-                <View style={[spread.bookToolbar, { marginLeft: coverLeft, marginRight: 7, marginTop: 8, marginBottom: 6 - coverTop }]}>
+                <View style={[spread.bookToolbar, { marginLeft: compact ? 4 : coverLeft, marginRight: 4, marginTop: 8, marginBottom: 0, minHeight: compact ? 92 : 50 }]}>
                   {!front && <JournalTools value={{ ...formatFor(format, activePage), ...typingStyle }} disabled={!editable || !!confirmation} compact={compact}
                     defaultSize={editing?.field === "title" ? 15 : 16} onBullets={toggleBullets} onChange={applyFormatting} />}
-                  <View style={{ flexDirection: compact && !front ? "column-reverse" : "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", marginLeft: "auto", flexShrink: 0, gap: 4 }}>
+                  <View style={{ flexDirection: compact && !front ? "column-reverse" : "row", alignItems: "center", justifyContent: front ? "flex-start" : "space-between", alignSelf: "stretch", marginLeft: "auto", flexShrink: 0, gap: 4 }}>
                     {!front && <Pressable accessibilityRole="button" accessibilityLabel="Return to journal Contents"
                       disabled={busy} style={spread.glossaryButton} onPress={() => requestExit("contents")}>
                       <Svg width={28} height={28} viewBox="0 0 24 24" aria-hidden>
@@ -542,9 +543,13 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   </Svg>}>Lock journal</ActionButton>
                   <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery</ActionButton>
                 </OptionPopover>}
-                {!front && editing && <JournalPageEditActions right={editing.page === number + 1}
-                  disabled={!editable || !!confirmation} inset={compact ? 8 : coverLeft + 8}
-                  onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
+                {/* Reserve the action strip in both read and edit modes so the paper
+                    stays at the same vertical position when its buttons appear. */}
+                {!front && <View style={{ height: 44, marginBottom: -Math.min(coverTop, 32), zIndex: 1 }}>
+                  {editing && <JournalPageEditActions
+                    disabled={!editable || !!confirmation} inset={compact ? 8 : coverLeft + 8}
+                    onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
+                </View>}
                 <JournalSpread key={name + ":" + day + ":" + number + ":" + indexPage} themeName={name}
                   compact={compact} panEnabled={!editing && !confirmation && !busy}
                   focusedSide={!front && activePage === number + 1 ? 1 : 0}
@@ -640,6 +645,6 @@ const spread = StyleSheet.create({
   surface: { flex: 1, alignSelf: "center", width: "100%", overflow: "hidden" },
   bookToolbar: { zIndex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 6 },
   glossaryButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  screenContent: { alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 },
+  screenContent: { alignItems: "center", paddingHorizontal: 3, paddingTop: 14, paddingBottom: 16 },
   saveMessage: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6 },
 });

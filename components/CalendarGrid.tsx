@@ -39,6 +39,7 @@ export function CalendarGrid({
   onSelect,
   maxSelectableDate,
   rowHeight: requestedRowHeight,
+  fixedMonthHeight = false,
   historicalBefore,
   datePicker = false,
   onBlankPress,
@@ -64,6 +65,7 @@ export function CalendarGrid({
   previewKind?: CycleKind | null;
   onSelect: (key: string) => void;
   rowHeight?: number;
+  fixedMonthHeight?: boolean;
 }) {
   const { name, theme } = useAppTheme();
   const rowHeight = requestedRowHeight ?? theme.calendar.defaultRowHeight;
@@ -83,6 +85,7 @@ export function CalendarGrid({
       (firstWeekday + totalDays) /
         7,
     ) * 7;
+  const cellHeight = fixedMonthHeight ? rowHeight * 42 / count : rowHeight;
   return (
     <>
       <View style={s.grid}>
@@ -102,7 +105,7 @@ export function CalendarGrid({
         {Array.from({ length: count }, (_, index) => {
           const day = index - firstWeekday + 1;
           if (day < 1 || day > totalDays)
-            return onBlankPress ? <Pressable key={index} accessible={false} tabIndex={-1} onPress={onBlankPress} style={[s.cell, { height: rowHeight }]} /> : <View key={index} style={[s.cell, { height: rowHeight }]} />;
+            return onBlankPress ? <Pressable key={index} accessible={false} tabIndex={-1} onPress={onBlankPress} style={[s.cell, { height: cellHeight }]} /> : <View key={index} style={[s.cell, { height: cellHeight }]} />;
           const key = dateKey(
             new Date(month.getFullYear(), month.getMonth(), day),
           );
@@ -174,7 +177,7 @@ export function CalendarGrid({
               key={key}
               style={[
                 s.cell,
-                { height: rowHeight },
+                { height: cellHeight },
                 isToday && { paddingBottom: 8 },
               ]}
             >
@@ -271,7 +274,7 @@ export function CalendarGrid({
                   accessible={false}
                   style={{ pointerEvents: "none",
                     position: "absolute",
-                    bottom: 2,
+                    bottom: 2 + (cellHeight - rowHeight) / 2,
                     width: todayDotSize,
                     height: todayDotSize,
                     borderRadius: todayDotSize / 2,

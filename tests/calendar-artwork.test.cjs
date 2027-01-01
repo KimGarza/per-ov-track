@@ -121,7 +121,7 @@ test("both calendar dividers retain the selected ink color and requested opacity
 
 test("today retains the same recorded and predicted marker colors and receives only its independent dot", () => {
   const exports = {};
-  const view = ({ children, testID }) => React.createElement("div", { "data-testid": testID }, children);
+  const view = ({ children, testID, style }) => React.createElement("div", { "data-testid": testID, "data-height": Object.assign({}, ...[style].flat()).height }, children);
   const baseTheme = {
     colors: {
       calendarInk: "#4a0e0a", calendarPeriod: "#bd2c3f", calendarPeriodFlow: { spotting: "#f8647b", light: "#d9344d", normal: "#af1f35", heavy: "#750d1d" },
@@ -150,6 +150,15 @@ test("today retains the same recorded and predicted marker colors and receives o
     if (name === "./CycleMarkers") return { bleedingColor: (amount, colors) => colors[["spotting", "light", "normal", "heavy"][amount - 1]], OtherBleedingMarker: () => null };
     throw Error(name);
   } });
+  for (const [month, weeks] of [[new Date(2026, 1, 1), 4], [new Date(2027, 0, 1), 6], [new Date(2027, 1, 1), 5]]) {
+    const html = renderToStaticMarkup(React.createElement(exports.CalendarGrid, {
+      month, today: "2028-01-01", days: {}, onSelect() {}, rowHeight: 50, fixedMonthHeight: true,
+    }));
+    const heights = [...html.matchAll(/data-height="([0-9.]+)"/g)].map(match => Number(match[1]));
+    // Includes all seven cells in each real week, with the same total height.
+    assert.equal(heights.length, weeks * 7);
+    assert.ok(Math.abs(heights.reduce((sum, h) => sum + h, 0) / 7 - 300) < 0.001);
+  }
   const today = "2027-01-06", earlier = "2027-01-05", next = "2027-01-07";
   for (const [kind, flow, logged, expected] of [
     ["menstrual", "spotting", true, "#f8647b"], ["menstrual", "light", true, "#d9344d"],

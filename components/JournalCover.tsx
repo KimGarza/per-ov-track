@@ -15,7 +15,7 @@ import { simulateJournal, type JournalFault } from "@/src/services/sync/engine";
 import { useAuth } from "@/src/providers/AuthProvider";
 import { useSync } from "@/src/providers/SyncProvider";
 import { FaithBackdrop } from "./FaithBackdrop";
-import { JournalHeader, journalPaperWidth } from "./JournalHeader";
+import { JournalHeader, journalPaperWidth, journalIsCompact, journalTopGap } from "./JournalHeader";
 import { bookLeftInset, bookRatio, bookTopInset } from "./JournalSpread";
 
 type Journal = ReturnType<typeof useEncryptedJournal>;
@@ -47,7 +47,7 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   journal: Journal; onClose: () => void; onUnlockAttempt: () => void; onUnlockFailed: () => void; animating: boolean;
 }) {
   const testing = useDevShortcut(true, true);
-  const { styles: g, theme, name } = useAppTheme();
+  const { styles: g, name } = useAppTheme();
   const window = useWindowDimensions();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height });
   const width = journalPaperWidth(viewport.width, viewport.height);
@@ -55,8 +55,8 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   // The closed illustrations include a ribbon below the hardcover.
   const openHeight = width / bookRatio;
   const naturalCoverHeight = openHeight * (1033 / 1170) / (name === "sanctuary" ? 1260 / 1448 : 1205 / 1448);
-  const compact = viewport.width > 0 && viewport.width < 650;
-  const naturalCoverWidth = compact ? Math.max(1, width - 14) : naturalCoverHeight * 1086 / 1448;
+  const compact = journalIsCompact(viewport.width);
+  const naturalCoverWidth = compact ? Math.max(1, width - 4) : Math.min(width - 4, naturalCoverHeight * 1086 / 1448 * 1.04);
   const artwork = name === "sanctuary" ? silver : gold;
   // Both illustrations place the window on the centerline; it ends at ~53%
   // of the image. Anchor the field independently of its unlock button.
@@ -150,13 +150,13 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   }
 
   return <View {...testing.tapProps} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}
-    style={[g.screen, { backgroundColor: theme.colors.background }]}>
-    <FaithBackdrop />
+    style={g.screen}>
+    {name !== "grace" && <FaithBackdrop />}
     <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View {...testing.tapProps} style={{ width: "100%", maxWidth: width + 24, alignSelf: "center", flex: 1 }}>
           <JournalHeader width={width} inset={width * bookLeftInset(name)} onClose={onClose} busy={busy || animating} />
-          <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 7, paddingTop: 14, paddingBottom: 16 }}>
+          <ScrollView {...testing.tapProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", paddingHorizontal: 3, paddingTop: journalTopGap(viewport.height) + (compact ? 82 : 44), paddingBottom: 16 }}>
             <Animated.View style={{ alignSelf: "center", width: coverWidth, height: coverHeight,
               marginTop: openHeight * bookTopInset(name) - coverHeight * 0.026,
               opacity: opening.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),

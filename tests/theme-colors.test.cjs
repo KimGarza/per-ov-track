@@ -54,7 +54,7 @@ test("independent theme colors preserve former RGB values except explicitly requ
 
 test("Grace & Bloom applies only the requested base color values", () => {
   const expected = {
-    background: "#f6a5a4", surface: "#ffbaba", calendarSurface: "#ffe4c8",
+    background: "#f6a5a4", surface: "#ffcfcf", calendarSurface: "#ffe4c8",
     calendarEdge: "#d30a0a", calendarInterior: "#ffbaba", text: "#4a101d",
     muted: "#351310", placeholder: "#A4867B", calendarInk: "#4a0e0a",
     calendarLuteal: "#c4c4c4", calendarPeriod: "rgb(189, 44, 63)",

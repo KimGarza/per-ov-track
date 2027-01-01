@@ -320,7 +320,7 @@ export function BillingContent({ paywall = false, trialOption, previewShortcut }
               <View key={plan.id} style={g.planOption} {...shortcut.tapProps}>
                 <Text style={g.sectionHeading}>{plan.title}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 4 }}>
-                  <Text style={g.heading}>{item?.product.priceString ?? plan.price}</Text>
+                  <Text style={g.heading}>{!previewing && item && (testMode === "test-store" || item.product.currencyCode !== "USD") ? item.product.priceString : plan.price}</Text>
                   <Text style={g.body}>/ {plan.period}</Text>
                 </View>
                 <ActionButton
