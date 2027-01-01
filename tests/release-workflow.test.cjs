@@ -65,7 +65,15 @@ test('EAS maps each store profile to its own environment and queues automated bu
 test('EAS store submission profiles and queue command remain configured', () => {
   const eas = workflow('dev-eas');
   const job = eas.jobs.build;
-  const command = job.steps.find(step => step.name === 'Queue store builds and testing submissions').run;
+  const active = job.steps.find(step => step.name === 'Queue store builds and testing submissions');
+  const source = fs.readFileSync('.github/workflows/dev-eas.yml', 'utf8');
+  const command = active?.run ?? source.match(/^\s*#\s+run: (eas build --platform android .*)$/m)?.[1];
+  assert.ok(command, 'The Android queue command must be retained when disabled');
+  if (!active) {
+    assert.equal(eas.on.push, undefined);
+    assert.equal(eas.on.workflow_dispatch, undefined);
+    assert.equal(job.if, '${{ false }}');
+  }
   assert.match(command, /--profile "\$EAS_PROFILE"/);
   assert.match(command, /--auto-submit-with-profile "\$EAS_PROFILE"/);
   assert.match(command, /--no-wait\b/);

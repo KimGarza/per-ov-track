@@ -1,4 +1,3 @@
-import { DetailIcon } from "./DetailIcon";
 import { createElement, type ComponentRef, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -38,19 +37,19 @@ export function JournalInputStyles() {
   `) : null;
 }
 
-export function JournalPageEditActions({ right, disabled, inset, onSave, onDiscard }: {
-  right: boolean; disabled: boolean; inset: number; onSave: () => void; onDiscard: () => void;
+export function JournalPageEditActions({ disabled, inset, onSave, onDiscard }: {
+  disabled: boolean; inset: number; onSave: () => void; onDiscard: () => void;
 }) {
   const { theme } = useAppTheme();
   return <View testID="journal-page-edit-actions" style={{ flexDirection: "row", alignItems: "center",
-    justifyContent: right ? "flex-end" : "flex-start", paddingHorizontal: inset, gap: 4 }}>
+    justifyContent: "flex-start", paddingHorizontal: inset, gap: 8 }}>
     <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={disabled}
-      onPress={onSave} style={styles.externalAction}>
-      <DetailIcon name="save" size={25} color="#596487" />
+      onPress={onSave} style={[styles.externalAction, { backgroundColor: theme.colors.primaryAction, borderColor: theme.colors.primaryAction, opacity: disabled ? 0.5 : 1 }]}>
+      <Text style={{ color: theme.colors.primaryActionText, fontSize: 15, fontWeight: "600" }}>Save</Text>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={disabled}
-      onPress={onDiscard} style={styles.externalAction}>
-      <Text style={{ color: theme.colors.onBackground, fontSize: 28, fontWeight: "600", textAlign: "center" }}>×</Text>
+      onPress={onDiscard} style={[styles.externalAction, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface, opacity: disabled ? 0.5 : 1 }]}>
+      <Text style={{ color: theme.colors.onBackground, fontSize: 15, fontWeight: "600" }}>Discard</Text>
     </Pressable>
   </View>;
 }
@@ -156,7 +155,7 @@ const styles = StyleSheet.create({
   right: { right: "11%" },
   pageActions: { flexDirection: "row", alignItems: "center", alignSelf: "flex-end", height: 24, gap: 4, maxWidth: "100%" },
   iconButton: { width: 22, height: 24, alignItems: "center", justifyContent: "center" },
-  externalAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  externalAction: { minWidth: 68, minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   pageAction: { color: "#842438", fontSize: 21, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },
