@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Image, Platform, Pressable, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Defs, FeColorMatrix, Filter, G, Image as SvgImage, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -73,8 +73,7 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
   const [viewportWidth, setViewportWidth] = useState(0);
   const width = compact ? viewportWidth * 2 : viewportWidth;
   const [side, setSide] = useState<0 | 1>(focusedSide);
-  const sideRef = useRef<0 | 1>(focusedSide);
-  const pan = useRef(new Animated.Value(0)).current;
+  const [pan] = useState(() => new Animated.Value(0));
   const filterId = "journal-tint-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { openBook, turnSheets } = journalArtwork[themeName];
   const useLegacyTint = themeName === "burgundy";
@@ -130,18 +129,12 @@ export function JournalSpread({ themeName, canGoBack, canGoNext, onTurn, childre
     if (direction < 0 ? canGoBack : canGoNext) onTurn(direction, play);
   }, [canGoBack, canGoNext, onTurn, play]);
   const snap = useCallback((next: 0 | 1) => {
-    sideRef.current = next;
     setSide(next);
     if (reduce) pan.setValue(-next * viewportWidth);
     else Animated.timing(pan, { toValue: -next * viewportWidth, duration: 210, useNativeDriver: true }).start();
     onFocusSide?.(next);
   }, [pan, viewportWidth, onFocusSide, reduce]);
   useEffect(() => {
-    pan.setValue(compact ? -sideRef.current * viewportWidth : 0);
-  }, [compact, pan, viewportWidth]);
-  useEffect(() => {
-    if (sideRef.current === focusedSide) return;
-    sideRef.current = focusedSide;
     setSide(focusedSide);
     pan.setValue(compact ? -focusedSide * viewportWidth : 0);
   }, [compact, focusedSide, pan, viewportWidth]);
