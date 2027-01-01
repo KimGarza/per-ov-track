@@ -27,11 +27,11 @@ concurrency:
 
 jobs:
   deploy-db:
-    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage"]'), github.ref_name)
+    if: github.ref_type == 'branch' && (contains(fromJSON('["dev", "stage"]'), github.ref_name) || (github.ref_name == 'main' && github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name }}
+    environment: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
     env:
-      TARGET_ENV: ${{ github.ref_name }}
+      TARGET_ENV: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
       DB_OPERATION: ${{ github.event_name == 'push' && 'apply' || inputs.operation }}
     steps:
       - uses: actions/checkout@v4

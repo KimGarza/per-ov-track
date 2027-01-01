@@ -5,6 +5,7 @@ on:
     branches:
       - dev
       - stage
+      - main
     paths:
       - '.github/workflows/deploy-infra.yml'
       - 'server/api/**'
@@ -50,13 +51,14 @@ jobs:
 
   deploy-infra:
     needs: scope
-    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage"]'), github.ref_name) && needs.scope.outputs.deploy == 'true'
+    if: github.ref_type == 'branch' && contains(fromJSON('["dev", "stage", "main"]'), github.ref_name) && needs.scope.outputs.deploy == 'true'
     runs-on: ubuntu-latest
 
     strategy:
       matrix:
         environment: ${{ fromJSON(
-          github.ref_name == 'dev' && '["dev"]' || '["stage"]'
+          github.ref_name == 'dev' && '["dev"]' ||
+          github.ref_name == 'stage' && '["stage"]' || '["prod"]'
           ) }}
 
     environment: ${{ matrix.environment }}
