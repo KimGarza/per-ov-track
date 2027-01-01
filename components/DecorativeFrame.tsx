@@ -135,7 +135,7 @@ export function CalendarArtwork() {
     <View aria-hidden onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
       style={[StyleSheet.absoluteFill, { margin: inset, overflow: "hidden", borderRadius: theme.radius.card - inset, pointerEvents: "none" }]}>
       <TintedArtwork source={vintageLilyArtwork} width={1254} height={1254}
-        tint={theme.colors.accentOnBackground} opacity={0.1} crop />
+        tint={theme.colors.accentOnBackground} opacity={0.15} crop />
       <Image source={calendarCornerArtwork} resizeMode="contain"
         style={{ position: "absolute", top: 0, left: 0, width: corner, height: corner, transform: [{ rotate: "180deg" }] }} />
       <Image source={calendarLilyArtwork} resizeMode="contain"

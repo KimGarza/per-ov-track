@@ -50,10 +50,11 @@ export function MonthNavigation({
           width: "100%",
         }}
       >
-        {!headerActions?.compact && <TitleFlourish small />}
+        <TitleFlourish small compact={headerActions?.compact} />
         <Text
           numberOfLines={1}
-          adjustsFontSizeToFit={!headerActions || navigation?.unit === "cycle"}
+          adjustsFontSizeToFit={!headerActions || headerActions.compact || navigation?.unit === "cycle"}
+          minimumFontScale={headerActions?.compact ? 0.75 : undefined}
           style={[
             s.month,
             { flexShrink: 1, minWidth: 0 },
@@ -62,7 +63,7 @@ export function MonthNavigation({
         >
           {monthLabel}
         </Text>
-        {!headerActions?.compact && <TitleFlourish small mirrored />}
+        <TitleFlourish small mirrored compact={headerActions?.compact} />
       </View>
       {navigation?.subtitle && <Text style={{ fontSize: 12, textAlign: "center", color: theme.colors.text }}>{navigation.subtitle}</Text>}
     </Pressable>

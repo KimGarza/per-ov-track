@@ -45,9 +45,9 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
   const open = (slot: MenuSlot) => anchors.current[slot]?.measureInWindow((x, y, width, height) =>
     setMenu({ slot, anchor: { x, y, width, height } }));
   return <View style={{ flex: 1, minWidth: 0 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", paddingHorizontal: 4, paddingVertical: 2, justifyContent: compact ? "space-between" : "flex-start", borderWidth: 1, borderRadius: 10,
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: compact ? "wrap" : "nowrap", paddingHorizontal: 4, paddingVertical: 2, justifyContent: "space-between", columnGap: compact ? 0 : 8, borderWidth: 1, borderRadius: 10,
       backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}>
-      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, flex: compact ? undefined : 1.5, justifyContent: "space-between" }}>
       {tools.map(({ slot, label }, index) => (
         <View key={slot} style={{ flexDirection: "row", alignItems: "center" }}>
           {index > 0 && <View style={{ width: 1, height: 18, backgroundColor: theme.colors.border }} />}
@@ -67,7 +67,7 @@ export function JournalTools({ value, onChange, disabled, onBullets, defaultSize
         </View>
       ))}
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", width: compact ? "100%" : undefined, flex: compact ? undefined : 1, justifyContent: "space-between" }}>
       {(["bold", "italic", "underline"] as const).map((slot, index) => <Pressable key={slot}
         accessibilityRole="button" accessibilityLabel={slot} accessibilityState={{ selected: !!value[slot], disabled }}
         disabled={disabled} onPress={() => onChange({ ...value, [slot]: !value[slot] }, slot)}

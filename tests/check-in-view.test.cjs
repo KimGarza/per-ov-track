@@ -18,16 +18,15 @@ vm.runInNewContext(
   }).outputText,
   { exports: cycle, Date },
 );
-function render(day, { data, starts = [] } = {}) {
+function render(day, { data, starts = [], saveDay = async () => {}, onClose = () => {},
+  markSaved = () => {}, onButton = () => {}, onSaveError = () => {} } = {}) {
   const styles = new Proxy({}, { get: () => ({}) });
   const text = ({ children }) => React.createElement("span", null, children);
   const view = ({ children }) => React.createElement("div", null, children);
-  const button = ({ children, accessibilityLabel, disabled }) =>
-    React.createElement(
-      "button",
-      { "aria-label": accessibilityLabel, disabled },
-      children,
-    );
+  const button = ({ children, accessibilityLabel, disabled, onPress }) => {
+    onButton({ children, disabled, onPress });
+    return React.createElement("button", { "aria-label": accessibilityLabel, disabled }, children);
+  };
   const loadComponent = file => {
     const output = {};
     const source = fs.readFileSync(path.join(__dirname, "../components", file), "utf8");
@@ -48,7 +47,7 @@ function render(day, { data, starts = [] } = {}) {
         if (name === "./PregnancyMenu") return { PregnancyMenu: () => null };
         if (name === "@/utils/menstrualPregnancySave") return { pregnancyEndTarget: () => undefined };
         if (name === "@/utils/pregnancyEdits") return { applyPregnancyEdit: () => ({}), pregnancyStatusForDay: () => undefined };
-        if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined };
+        if (name === "@/utils/cycleAnchors") return { isAtypicalEntry: () => undefined, menstrualPregnancyConfirmation: () => undefined };
         if (name === "@/utils/predictionActions") return { addPredictionExclusion: () => [] };
         if (name === "./PeriodTiming") return loadComponent("PeriodTiming.tsx");
         if (name === "./FieldBox") return { FieldButton: button };
@@ -59,7 +58,7 @@ function render(day, { data, starts = [] } = {}) {
           return require(name);
         if (name === "@/src/services/sync/engine") return { DraftResetError: class extends Error {} };
         if (name === "./DraftReview") return { DraftReview: () => null };
-        if (name.endsWith("/diagnostics")) return { userError: () => "" };
+        if (name.endsWith("/diagnostics")) return { userError: error => { onSaveError(error); return "Could not save"; } };
         if (name.endsWith("/cycleModel"))
           return {
             cycleContext: () => ({ starts }),
@@ -78,7 +77,7 @@ function render(day, { data, starts = [] } = {}) {
               conflicted: false,
               commitGuard: () => undefined,
               pendingCommit: () => undefined,
-              markSaved: () => {},
+              markSaved,
               reset: async () => {},
             }),
           };
@@ -125,6 +124,7 @@ function render(day, { data, starts = [] } = {}) {
           return {
             useCycleData: () => ({
               ready: true,
+              saveDay,
               onboarding: {},
               data: data ?? {
                 days: { "2000-01-01": "menstrual" },
@@ -162,7 +162,7 @@ function render(day, { data, starts = [] } = {}) {
   };
   const exports = loadComponent("DayEditor.tsx");
   return renderToStaticMarkup(
-    React.createElement(exports.DayEditor, { day, onClose: () => {} }),
+    React.createElement(exports.DayEditor, { day, onClose }),
   );
 }
 test("past day opens read-only with saved values and an Edit action", () => {
@@ -222,4 +222,34 @@ test("a last-day check-in shows the recorded start and offers a date picker inst
   assert.match(html, /This period started \(optional\)/);
   assert.match(html, /Change start date/);
   assert.doesNotMatch(html, /<textarea[^>]*This period started/);
+});
+
+test("successful check-ins close today's and recent past editors; failures keep the editor open", async () => {
+  const today = cycle.dateKey(new Date());
+  for (const [day, fails] of [[today, false], [cycle.addDays(today, -2), false], [today, true]]) {
+    const events = [];
+    let press;
+    const failure = new Error("save failed");
+    render(day, {
+      data: { days: {}, journal: {} },
+      onButton: ({ children, onPress, disabled }) => {
+        if (typeof children === "string" && children.includes("Save check-in")) {
+          assert.equal(!!disabled, false);
+          press = onPress;
+        }
+      },
+      saveDay: async savedDay => {
+        assert.equal(savedDay, day);
+        events.push("save");
+        if (fails) throw failure;
+      },
+      markSaved: () => events.push("marked"),
+      onClose: () => events.push("close"),
+      onSaveError: error => { assert.equal(error, failure); events.push("error"); },
+    });
+    assert.equal(typeof press, "function");
+    press();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, fails ? ["save", "error"] : ["save", "marked", "close"]);
+  }
 });
