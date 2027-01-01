@@ -543,10 +543,12 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   </Svg>}>Lock journal</ActionButton>
                   <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery</ActionButton>
                 </OptionPopover>}
-                {!front && editing && <View style={{ minHeight: 44, marginBottom: -Math.min(coverTop, 32), zIndex: 1 }}>
-                  <JournalPageEditActions
+                {/* Reserve the action strip in both read and edit modes so the paper
+                    stays at the same vertical position when its buttons appear. */}
+                {!front && <View style={{ height: 44, marginBottom: -Math.min(coverTop, 32), zIndex: 1 }}>
+                  {editing && <JournalPageEditActions
                     disabled={!editable || !!confirmation} inset={compact ? 8 : coverLeft + 8}
-                    onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />
+                    onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
                 </View>}
                 <JournalSpread key={name + ":" + day + ":" + number + ":" + indexPage} themeName={name}
                   compact={compact} panEnabled={!editing && !confirmation && !busy}

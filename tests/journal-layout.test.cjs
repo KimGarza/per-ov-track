@@ -99,3 +99,8 @@ test("journal geometry keeps a two-page spread in landscape and compact panning 
   assert.match(route, /name="journal" options=\{\{ animation: "none", orientation: "default"/);
   assert.match(route, /orientation: "portrait"/);
 });
+
+test("entering or leaving journal edit mode does not move the paper", () => {
+  const book = readFileSync("components/JournalBook.tsx", "utf8");
+  assert.match(book, /\{!front && <View style=\{\{ height: 44,[^\n]+\n\s+\{editing && <JournalPageEditActions/);
+});
