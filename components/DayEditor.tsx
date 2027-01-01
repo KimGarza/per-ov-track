@@ -83,7 +83,6 @@ function DayEditorForm({
   const [moreSymptoms, setMoreSymptoms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const dismiss = () => {
     if (draft.dirty) setConfirmDiscard(true);
@@ -112,10 +111,6 @@ function DayEditorForm({
     setEditing(false);
     setError(null);
     setMoreSymptoms(false);
-  };
-  const afterSave = () => {
-    if (past) { setEditing(false); setSaved(true); }
-    else onClose();
   };
   const save = async (consent?: string) => {
     if (busy || !ready || !editing || future || needsStartChoice || needsAnchorChoice) return;
@@ -152,7 +147,7 @@ function DayEditorForm({
         applyPregnancyDraft,
       );
       draft.markSaved();
-      afterSave();
+      onClose();
     } catch (e) {
       setError(
         userError(
@@ -242,7 +237,6 @@ function DayEditorForm({
       <View style={g.stack}>
         {past && !editing && <ActionButton style={{ alignSelf: "stretch" }} onPress={() => {
           setEditing(true);
-          setSaved(false);
         }}>✎ Edit</ActionButton>}
         {pregnancyConflict && <View style={g.stack}>
           <Text accessibilityRole="alert" style={g.errorText}>A pregnancy edit from this device conflicts with a synced report.</Text>
@@ -311,12 +305,7 @@ function DayEditorForm({
         <CheckInWellbeingFields entry={entry} setEntry={setEntry} disabled={disabled} editing={editing}
           past={past} initialField={initialField} moreSymptoms={moreSymptoms} setMoreSymptoms={setMoreSymptoms}
           />
-        {editing && draft.pendingCommit() && !saved && <Text style={g.caption}>Draft · Save check-in to log these changes.</Text>}
-        {saved && (
-          <Text accessibilityLiveRegion="polite" style={g.caption}>
-            Changes saved.
-          </Text>
-        )}
+        {editing && draft.pendingCommit() && <Text style={g.caption}>Draft · Save check-in to log these changes.</Text>}
         {!!draft.error && (
           <Text accessibilityRole="alert" style={g.errorText}>
             {draft.error}

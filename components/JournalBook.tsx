@@ -20,7 +20,7 @@ import { reportError } from "@/src/services/diagnostics";
 import { DraftResetError } from "@/src/services/sync/engine";
 import { type DiaryFormatting, type DiaryPage, type DiaryStyle } from "@/utils/cycle";
 import { adjustJournalFonts, changedJournalRange, styleJournalRange, type JournalRecord } from "@/utils/journalFormatting";
-import { JournalInputStyles, JournalPage, type JournalSelection, type JournalTextField } from "./JournalPage";
+import { JournalInputStyles, JournalPage, JournalPageEditActions, type JournalSelection, type JournalTextField } from "./JournalPage";
 import { FaithBackdrop } from "./FaithBackdrop";
 import { HeaderIcon } from "./HeaderIcons";
 import { JournalTools, defaultDiaryStyle } from "./JournalTools";
@@ -467,9 +467,7 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
       resumeEditing={resumeEditing?.page === pageNumber ? resumeEditing : undefined}
       onActivate={field => activatePage(pageNumber, field)}
       canAttemptEdit={editable && !confirmation}
-      onSave={() => { void navigate(finishEditing, true); }}
       onUndoRedo={undoRedo}
-      onDiscard={() => discard()}
       onDelete={() => setConfirmation({ page: pageNumber, type: "delete" })}
       confirmation={confirmation?.page === pageNumber ? confirmation.type : undefined}
       onChange={(field, value) => changeText(pageNumber, field, value)}
@@ -544,6 +542,9 @@ function JournalWorkspace({ onClose, initialDay, openForReview = false, journal 
                   </Svg>}>Lock journal</ActionButton>
                   <ActionButton variant="quiet" onPress={() => { setSettingsAnchor(null); requestExit("change"); }}>Change password &amp; recovery</ActionButton>
                 </OptionPopover>}
+                {!front && editing && <JournalPageEditActions right={editing.page === number + 1}
+                  disabled={!editable || !!confirmation} inset={compact ? 8 : coverLeft + 8}
+                  onSave={() => { void navigate(finishEditing, true); }} onDiscard={discard} />}
                 <JournalSpread key={name + ":" + day + ":" + number + ":" + indexPage} themeName={name}
                   compact={compact} panEnabled={!editing && !confirmation && !busy}
                   focusedSide={!front && activePage === number + 1 ? 1 : 0}

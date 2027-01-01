@@ -38,8 +38,25 @@ export function JournalInputStyles() {
   `) : null;
 }
 
+export function JournalPageEditActions({ right, disabled, inset, onSave, onDiscard }: {
+  right: boolean; disabled: boolean; inset: number; onSave: () => void; onDiscard: () => void;
+}) {
+  const { theme } = useAppTheme();
+  return <View testID="journal-page-edit-actions" style={{ flexDirection: "row", alignItems: "center",
+    justifyContent: right ? "flex-end" : "flex-start", paddingHorizontal: inset, gap: 4 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={disabled}
+      onPress={onSave} style={styles.externalAction}>
+      <DetailIcon name="save" size={25} color="#596487" />
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={disabled}
+      onPress={onDiscard} style={styles.externalAction}>
+      <Text style={{ color: theme.colors.onBackground, fontSize: 28, fontWeight: "600", textAlign: "center" }}>×</Text>
+    </Pressable>
+  </View>;
+}
+
 export function JournalPage({ number, displayNumber, right, page, formatting, editing, focusField, resumeEditing, canEdit, canAttemptEdit, date, onActivate,
-  onChange, onDate, onChangeDate, onSelection, onSave, onDiscard, onDelete, onUndoRedo, confirmation }: {
+  onChange, onDate, onChangeDate, onSelection, onDelete, onUndoRedo, confirmation }: {
   number: number;
   displayNumber: number;
   right: boolean;
@@ -56,8 +73,6 @@ export function JournalPage({ number, displayNumber, right, page, formatting, ed
   onChange: (field: JournalTextField, value: string) => void;
   onDate: () => void;
   onChangeDate: (date: "today" | "clear") => void;
-  onSave: () => void;
-  onDiscard: () => void;
   onDelete: () => void;
   confirmation?: "delete" | "discard";
   onSelection: (value: JournalSelection) => void;
@@ -75,21 +90,12 @@ export function JournalPage({ number, displayNumber, right, page, formatting, ed
   const selection = (field: JournalTextField, start: number, end: number) =>
     onSelection({ page: number, field, start, end });
   return <View style={[styles.page, right ? styles.right : styles.left]}>
-    <View style={styles.pageActions}>
-      {editing ? <>
-        <Pressable accessibilityRole="button" accessibilityLabel="Save journal entry" disabled={!canEdit || !!confirmation}
-          onPress={onSave} style={styles.iconButton} hitSlop={4}>
-          <DetailIcon name="save" size={20} color="#596487" />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Discard journal changes" disabled={!canEdit || !!confirmation}
-          onPress={onDiscard} style={styles.iconButton} hitSlop={4}>
-          <Text style={[styles.pageAction, { color: danger }]}>×</Text>
-        </Pressable>
-      </> : canEdit && !!(page.title || page.entry) && <Pressable ref={options} accessibilityRole="button" accessibilityLabel="Entry options"
+    {!editing && <View style={styles.pageActions}>
+      {canEdit && !!(page.title || page.entry) && <Pressable ref={options} accessibilityRole="button" accessibilityLabel="Entry options"
         onPress={() => openMenu("entry")} style={styles.iconButton} hitSlop={4}>
         <Text style={styles.pageAction}>⋮</Text>
       </Pressable>}
-    </View>
+    </View>}
     {menu && <OptionPopover anchor={menu.rect} align={menu.type === "date" ? "center" : "auto"} onClose={() => setMenu(undefined)}>
       {menu.type === "entry" ? <Pressable accessibilityRole="button" style={g.outlineButton} onPress={() => { setMenu(undefined); onDelete(); }}>
         <Text style={[g.label, { color: danger }]}>Delete entry</Text>
@@ -150,6 +156,7 @@ const styles = StyleSheet.create({
   right: { right: "11%" },
   pageActions: { flexDirection: "row", alignItems: "center", alignSelf: "flex-end", height: 24, gap: 4, maxWidth: "100%" },
   iconButton: { width: 22, height: 24, alignItems: "center", justifyContent: "center" },
+  externalAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   pageAction: { color: "#842438", fontSize: 21, textAlign: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", minHeight: 26, gap: 3 },
   titlePreview: { flex: 1, minWidth: 0 },

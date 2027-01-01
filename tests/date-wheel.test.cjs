@@ -66,6 +66,10 @@ test("embedded fields show a readable date, while Jump to Date opens directly to
     initial: cycle.parseDate("2026-12-01"), visible: true, minDate: "2025-01-01", onClose: () => {}, onJump: () => {},
   }));
   assert.match(dialog, /Close date picker/);
+  assert.match(dialog, /data-testid="jump-selected-date"/);
+  assert.match(dialog, /data-testid="jump-title-divider"/);
+  assert.ok(dialog.indexOf('data-testid="jump-selected-date"') < dialog.indexOf("Close date picker"));
+  assert.ok(dialog.indexOf("Close date picker") < dialog.indexOf('data-testid="jump-title-divider"'));
   assert.match(dialog, /Month December|Month Dec/);
   assert.match(dialog, /Day 22/);
   assert.match(dialog, /Year 2026/);
