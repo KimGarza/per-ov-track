@@ -21,7 +21,7 @@ function load(path) {
   }).outputText, { exports, require(name) {
     if (name === "react" || name === "react/jsx-runtime") return require(name);
     if (name === "react-native") return { View: view, Pressable: view, ScrollView: view, StyleSheet: { create: s => s }, Platform: { OS: "web" } };
-    if (name === "@/components/Themed") return { Text: view };
+    if (name === "@/components/Themed" || name === "./Themed") return { Text: view };
     if (name === "@/constants/Theme") return { designTokens: { fonts: { body: "sans-serif" } } };
     if (name === "./ThemeProvider") return { useAppTheme: () => ({ theme, styles: {} }) };
     if (name === "./DetailIcon") return { DetailIcon: view };
