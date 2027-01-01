@@ -71,3 +71,14 @@ test("external journal actions align with the edited page and retain save/discar
   const disabled = JournalPageEditActions({ right: false, disabled: true, inset: 8, onSave() {}, onDiscard() {} });
   assert.ok(disabled.props.children.every(child => child.props.disabled));
 });
+
+test("themed open journal artwork uses statically required WebP files", () => {
+  const source = readFileSync("components/JournalSpread.tsx", "utf8");
+  for (const directory of ["grace-and-bloom", "gothic-sanctuary"]) {
+    const path = "assets/images/" + directory + "/open-journal.webp";
+    assert.ok(source.includes('require("../' + path + '")'));
+    const bytes = readFileSync(path);
+    assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
+    assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+  }
+});

@@ -17,14 +17,14 @@ const fallbackTurnSheets: JournalArtwork["turnSheets"] = [
 ];
 const journalArtwork: Record<ThemeName, JournalArtwork> = {
   grace: {
-    openBook: require("../assets/images/grace-and-bloom/open-journal.png"),
+    openBook: require("../assets/images/grace-and-bloom/open-journal.webp"),
     turnSheets: [
       require("../assets/images/grace-and-bloom/journal-left-turn.webp"),
       require("../assets/images/grace-and-bloom/journal-right-turn.webp"),
     ],
   },
   sanctuary: {
-    openBook: require("../assets/images/gothic-sanctuary/open-journal.png"),
+    openBook: require("../assets/images/gothic-sanctuary/open-journal.webp"),
     turnSheets: [
       require("../assets/images/gothic-sanctuary/journal-left-turn.webp"),
       require("../assets/images/gothic-sanctuary/journal-right-turn.webp"),
