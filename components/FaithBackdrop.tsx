@@ -7,12 +7,15 @@ const paperTexture = require('../assets/images/grace-and-bloom/paper-texture.png
 
 export function FaithBackdrop() {
   const { name, theme } = useAppTheme();
-  const { background, backgroundLight, backgroundDeep } = theme.colors;
+  const { background, backgroundLight, backgroundDeep, backgroundTopTint } = theme.colors;
   const gradient = `linear-gradient(150deg, ${backgroundDeep} 0%, ${background} 72%, ${backgroundLight} 100%)`;
   const gradientStyle = Platform.OS === 'web'
     ? { backgroundImage: gradient }
     : { experimental_backgroundImage: gradient };
+  const topTint = `linear-gradient(180deg, ${backgroundTopTint} 0%, transparent 100%)`;
+  const topTintStyle = Platform.OS === 'web' ? { backgroundImage: topTint } : { experimental_backgroundImage: topTint };
   return <View accessible={false} style={[{ pointerEvents: "none" }, StyleSheet.absoluteFill, { backgroundColor: background, overflow: 'hidden', isolation: 'isolate' }, gradientStyle]}>
+    {backgroundTopTint !== 'transparent' && <View testID="background-top-tint" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: 180 }, topTintStyle]} />}
     {name === 'grace' && <PaperOverlay />}
     {name === 'burgundy' && <StainedGlassOverlay />}
     {name === 'sanctuary' && <VelvetOverlay />}

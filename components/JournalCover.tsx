@@ -55,7 +55,8 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   // The closed illustrations include a ribbon below the hardcover.
   const openHeight = width / bookRatio;
   const naturalCoverHeight = openHeight * (1033 / 1170) / (name === "sanctuary" ? 1260 / 1448 : 1205 / 1448);
-  const naturalCoverWidth = naturalCoverHeight * 1086 / 1448;
+  const compact = viewport.width > 0 && viewport.width < 650;
+  const naturalCoverWidth = compact ? Math.max(1, width - 14) : naturalCoverHeight * 1086 / 1448;
   const artwork = name === "sanctuary" ? silver : gold;
   // Both illustrations place the window on the centerline; it ends at ~53%
   // of the image. Anchor the field independently of its unlock button.
@@ -98,7 +99,8 @@ export function JournalCover({ journal, onClose, onUnlockAttempt, onUnlockFailed
   const creating = !failed && panel === "create" && !code;
   // On narrow devices two fields need a little more room than a single unlock
   // field. Keep the whole cover proportional rather than letting fields overflow.
-  const coverHeight = creating ? Math.min(Math.max(naturalCoverHeight, 340), (viewport.width - 24) * 1448 / 1086) : naturalCoverHeight;
+  const proportionalHeight = naturalCoverWidth * 1448 / 1086;
+  const coverHeight = creating && !compact ? Math.min(Math.max(naturalCoverHeight, 340), (viewport.width - 24) * 1448 / 1086) : proportionalHeight;
   const coverWidth = creating ? coverHeight * 1086 / 1448 : naturalCoverWidth;
   const keyWidth = Math.min(36, coverWidth * 0.15);
   const lockSize = coverWidth * 0.105;
